@@ -116,3 +116,59 @@ test('market radar: unlicensed evidence cannot be verified; calendar links to to
   expect(body.items.length).toBeGreaterThan(0);
   expect(['candidate', 'confirmed']).toContain(body.items[0].date_status);
 });
+
+test('buyer center: consent toggle, data export, deletion needs step-up (then cancelled)', async ({ page, browser }, info) => {
+  test.skip(info.project.name !== 'desktop', 'writes data; desktop only');
+  await page.goto('/dev/login?as=buyer&next=/me');
+  await expect(page).toHaveURL(/\/me/);
+  await expect(page.getByRole('heading', { name: '買家中心', level: 1 })).toBeVisible();
+
+  // consent: opt-in toggle flips and is remembered
+  const sw = page.getByRole('switch', { name: /降價通知/ });
+  const before = await sw.getAttribute('aria-checked');
+  await sw.click();
+  await expect(page.getByRole('switch', { name: /降價通知/ })).toHaveAttribute('aria-checked', before === 'true' ? 'false' : 'true');
+
+  // export: completes at once and downloads own data only
+  const exportBtn = page.getByRole('button', { name: '建立下載檔' });
+  if (await exportBtn.isEnabled()) await exportBtn.click();
+  const link = page.getByRole('link', { name: '下載' }).first();
+  await expect(link).toBeVisible();
+  const res = await page.request.get((await link.getAttribute('href'))!);
+  expect(res.status()).toBe(200);
+  expect(res.headers()['cache-control']).toContain('no-store');
+  const data = await res.json();
+  expect(data.format).toBe('snowrealm-personal-data');
+  expect(data.account.display_name).toContain('買家');
+
+  // someone else cannot download it
+  const stranger = await browser.newContext();
+  const anon = await stranger.request.get((await link.getAttribute('href'))!);
+  expect(anon.status()).toBe(401);
+  await stranger.request.get('/dev/login?as=creatorB');
+  expect((await stranger.request.get((await link.getAttribute('href'))!)).status()).toBe(404); // signed in, but not theirs
+  await stranger.close();
+
+  // deletion: needs a fresh step-up and a typed confirmation; we cancel it so the dev account survives
+  const pending = page.getByText('已送出刪除請求，處理中。');
+  if (!(await pending.count())) {
+    await page.getByRole('button', { name: /重新驗證身分/ }).click();
+    await page.getByLabel('輸入「刪除」確認').fill('刪除');
+    await page.getByRole('button', { name: '送出刪除請求' }).click();
+    await expect(page.getByText('已收到請求')).toBeVisible();
+  }
+  const row = page.locator('tr').filter({ hasText: '刪除帳號與資料' }).filter({ hasText: '已收到' });
+  await row.getByRole('button', { name: '取消' }).click();
+  await expect(page.getByText('已取消').first()).toBeVisible();
+});
+
+test('buyer center without sign-in only shows device data', async ({ browser }) => {
+  const ctx = await browser.newContext();
+  const p = await ctx.newPage();
+  await p.goto('/me');
+  await expect(p.getByRole('heading', { name: '這台裝置上的資料' })).toBeVisible();
+  await expect(p.getByRole('heading', { name: '隱私與我的資料' })).toHaveCount(0);
+  const api = await p.request.post('/v1/me/privacy-requests', { data: { type: 'export' }, headers: { origin: 'http://localhost:3100' } });
+  expect(api.status()).toBe(401);
+  await ctx.close();
+});

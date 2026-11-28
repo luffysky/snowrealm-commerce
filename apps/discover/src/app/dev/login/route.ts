@@ -8,7 +8,10 @@ export async function GET(req: NextRequest) {
   const as = req.nextUrl.searchParams.get('as') ?? '';
   const subject = (DEV_SUBJECTS as Record<string, string>)[as];
   if (!subject) return new NextResponse('unknown dev user', { status: 400 });
-  const res = NextResponse.redirect(new URL('/admin', req.url), 303);
+  // only same-site relative paths (no protocol-relative //host) to avoid an open redirect
+  const next = req.nextUrl.searchParams.get('next') ?? '';
+  const target = /^\/(?![/\\])[\w\-/?=&%.]*$/.test(next) ? next : as === 'buyer' ? '/me' : '/admin';
+  const res = NextResponse.redirect(new URL(target, req.url), 303);
   res.cookies.set(DEV_COOKIE, subject, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 8 * 3600 });
   return res;
 }

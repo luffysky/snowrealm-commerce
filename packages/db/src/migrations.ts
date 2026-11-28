@@ -866,6 +866,91 @@ insert into role_permissions (role_key, permission_key)
    where exists (select 1 from roles where role_key = 'owner') on conflict do nothing;
 `;
 
+/**
+ * Buyer privacy (SPEC §19 consent_records / privacy_requests, §23 SEC-06, QA-10).
+ * - consent_records is append-only: the current state of a purpose is its latest row
+ * - privacy_requests: one open request per kind per user; deadlines come from the market rule
+ *   (TW PDPA: access/export 15 days, correction/deletion 30 days, each extendable once)
+ * - deletion needs a recent step-up and is executed by platform staff; the runtime role can only
+ *   create or cancel its own requests (trigger), never mark them done
+ * - deletion_ledger keeps only ids so a restored backup can re-apply deletions
+ */
+const m0009_privacy = /* sql */ `
+create table consent_records (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id),
+  purpose text not null check (purpose in ('analytics','personalization','price_alerts','marketing_email')),
+  state text not null check (state in ('granted','withdrawn')),
+  policy_version text not null,
+  source text not null default 'buyer_center',
+  recorded_at timestamptz not null default now()
+);
+create index consent_records_current on consent_records(user_id, purpose, recorded_at desc);
+
+create table privacy_requests (
+  id uuid primary key default gen_random_uuid(),
+  subject_id uuid not null references users(id),
+  kind text not null check (kind in ('access','export','correct','delete')),
+  status text not null default 'received' check (status in ('received','in_progress','completed','rejected','cancelled')),
+  market_id text not null references markets(id),
+  details text not null default '' check (length(details) <= 1000),
+  due_at timestamptz not null,
+  extended_until timestamptz,
+  extension_reason text,
+  step_up_at timestamptz,
+  resolution_note text,
+  resolution_ref text,
+  handled_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  completed_at timestamptz,
+  check (kind <> 'delete' or step_up_at is not null),
+  check (extended_until is null or (extended_until > due_at and extension_reason is not null))
+);
+create unique index privacy_requests_one_open on privacy_requests(subject_id, kind) where status in ('received','in_progress');
+create index privacy_requests_queue on privacy_requests(status, due_at);
+
+create table deletion_ledger (
+  subject_id uuid primary key,
+  request_id uuid not null,
+  executed_at timestamptz not null default now()
+);
+
+alter table consent_records enable row level security;
+alter table consent_records force row level security;
+create policy consent_records_self on consent_records using (user_id = app_user_id()) with check (user_id = app_user_id());
+alter table privacy_requests enable row level security;
+alter table privacy_requests force row level security;
+create policy privacy_requests_self on privacy_requests using (subject_id = app_user_id()) with check (subject_id = app_user_id());
+alter table deletion_ledger enable row level security;
+alter table deletion_ledger force row level security;
+
+grant select, insert on consent_records to app_runtime;
+grant select, insert on privacy_requests to app_runtime;
+grant update (status, updated_at) on privacy_requests to app_runtime;
+
+-- the runtime role (a signed-in buyer) may only cancel its own request while it is still "received"
+create or replace function privacy_requests_guard() returns trigger language plpgsql as $$
+begin
+  if current_user = 'app_runtime' then
+    if tg_op = 'INSERT' and (new.status <> 'received' or new.resolution_ref is not null or new.handled_by is not null) then
+      raise exception 'new privacy requests start as received' using errcode = '42501';
+    end if;
+    if tg_op = 'UPDATE' and not (old.status = 'received' and new.status = 'cancelled') then
+      raise exception 'only a received request can be cancelled by its subject' using errcode = '42501';
+    end if;
+  end if;
+  new.updated_at := now();
+  return new;
+end $$;
+create trigger privacy_requests_guard before insert or update on privacy_requests for each row execute function privacy_requests_guard();
+
+insert into permissions (permission_key, description)
+  select 'privacy:manage', '處理隱私請求' where exists (select 1 from roles where role_key = 'owner') on conflict do nothing;
+insert into role_permissions (role_key, permission_key)
+  select 'owner', 'privacy:manage' where exists (select 1 from roles where role_key = 'owner') on conflict do nothing;
+`;
+
 export const MIGRATIONS: Migration[] = [
   { id: '0001_core', sql: m0001_core },
   { id: '0002_merchandising', sql: m0002_merchandising },
@@ -875,4 +960,5 @@ export const MIGRATIONS: Migration[] = [
   { id: '0006_blog', sql: m0006_blog },
   { id: '0007_comments', sql: m0007_comments },
   { id: '0008_market_radar', sql: m0008_market_radar },
+  { id: '0009_privacy', sql: m0009_privacy },
 ];

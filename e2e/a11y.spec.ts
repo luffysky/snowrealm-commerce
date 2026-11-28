@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test';
 const PAGES = [
   '/', '/search', '/search?category=laptops', '/compare', '/wishlist', '/deals',
   '/tools/budget', '/tools/gifts', '/tools/pc-builder',
-  '/journal', '/journal?q=露營', '/journal/snowrealm-official/laptop-buying-guide-2026', '/calendar',
+  '/journal', '/journal?q=露營', '/journal/snowrealm-official/laptop-buying-guide-2026', '/calendar', '/me',
 ];
 
 for (const path of PAGES) {
@@ -46,3 +46,19 @@ for (const tab of ['sources', 'observations', 'calendar']) {
     expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes[0]?.target.join(' ')}`)).toEqual([]);
   });
 }
+
+test('buyer center (signed in) and privacy desk pass axe', async ({ page }) => {
+  await page.goto('/dev/login?as=buyer&next=/me');
+  await expect(page.getByRole('heading', { name: '買家中心', level: 1 })).toBeVisible();
+  for (const url of ['/me']) {
+    await page.goto(url, { waitUntil: 'networkidle' });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).exclude('nextjs-portal').analyze();
+    expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes[0]?.target.join(' ')}`)).toEqual([]);
+  }
+  await page.goto('/dev/login?as=official&next=/admin/privacy');
+  await page.goto('/admin/privacy', { waitUntil: 'networkidle' });
+  await expect(page.getByRole('heading', { name: '隱私請求', level: 1 })).toBeVisible();
+  const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).exclude('nextjs-portal').analyze();
+  expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes[0]?.target.join(' ')}`)).toEqual([]);
+});

@@ -14,6 +14,9 @@
 | 留言者個資 | 不收 Email、不存 IP；限流用的代號為 sha256(秘鑰＋日期＋IP)，每天換、匿名角色無法讀取該欄 | `tests/comments.test.ts` | 隱私請求流程 |
 | 研究資料授權違規 | 來源授權逐用途旗標（內部／公開／衍生、價格／評論／榜單），DB CHECK：未核准不得開任何旗標；未核准內部使用的觀測不能驗證；公開只走 SECURITY DEFINER 函式且只回傳已驗證＋允許公開的資料；撤銷授權立即下架 | `tests/market-radar.test.ts` | 法務逐來源確認 |
 | 節日資訊誤導 | 預設「候選」；確認需官方公告網址；改期自動退回候選並清除公告連結；只寫 outbox 通知 Studio，不自動發布 | `tests/market-radar.test.ts` | — |
+| 個資請求濫用／越權 | 請求只能由本人（RLS）建立；trigger 擋下執行期角色把狀態改成完成；刪除需 10 分鐘內的重新驗證（HMAC cookie，綁定使用者）；下載檔即時經 RLS 產生、no-store、7 天後失效；他人下載回 404 | `tests/privacy.test.ts`、`e2e/flows.spec.ts` | 正式 OIDC step-up |
+| 刪除後資料回流 | 刪除帳本只存 ID；備份還原後 `reapplyDeletions` 重新去識別化；outbox 事件只含 ID | `tests/privacy.test.ts` | 下游系統訂閱 `privacy.deletion_requested.v1` |
+| 開放重新導向（開發登入） | `next` 只接受站內相對路徑，擋 `//host` 與反斜線 | `apps/discover/src/app/dev/login/route.ts` | — |
 | 匯出 CSV 公式注入 | 以 `= + - @` 開頭的儲存格加上 `'` 前綴 | `tests/wishlist.test.ts` | — |
 | 憑證外洩 | `credential_ref` 僅允許 `vault://`；`.env*` 不入 git；事件只含 ID；CI 掃描目前檔案與完整歷史 | migration CHECK、`.gitignore`、`scripts/scan-secrets.mjs`、gitleaks | Vault |
 | 濫用/Bot | 公開工具與 `/go` 有每 IP 記憶體限流 | `apps/discover/src/lib/api.ts` | WAF / 邊緣限流（單機記憶體限流在多實例下無效） |

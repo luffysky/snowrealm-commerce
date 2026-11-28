@@ -19,6 +19,7 @@
     "@sr/core": "workspace:*",
     "@sr/db": "workspace:*",
     "@sr/market-radar": "workspace:*",
+    "@sr/privacy": "workspace:*",
     "@sr/seo": "workspace:*",
     "@sr/tools": "workspace:*",
     "lucide-react": "1.83.0",

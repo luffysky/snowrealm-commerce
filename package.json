@@ -29,6 +29,7 @@
     "@sr/core": "workspace:*",
     "@sr/db": "workspace:*",
     "@sr/market-radar": "workspace:*",
+    "@sr/privacy": "workspace:*",
     "@sr/seo": "workspace:*",
     "@sr/tools": "workspace:*",
     "@types/node": "^24.0.0",

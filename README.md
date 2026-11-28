@@ -11,7 +11,7 @@
 
 ```bash
 pnpm install
-pnpm test          # 150 個測試：RLS 租戶隔離、vertical slice、搜尋、內容流程、部落格、留言、SEO、PC 相容性、預算、優惠、送禮、願望清單、Market Radar、契約
+pnpm test          # 161 個測試：RLS 租戶隔離、vertical slice、搜尋、內容流程、部落格、留言、SEO、PC 相容性、預算、優惠、送禮、願望清單、Market Radar、隱私請求、契約
 pnpm dev           # http://localhost:3100
 pnpm scan:secrets  # 掃描已追蹤檔案中的金鑰與憑證
 PW_CHANNEL=chrome pnpm e2e   # Playwright E2E + axe（桌面＋手機）；用本機 Chrome，或先 pnpm exec playwright install chromium
@@ -20,6 +20,7 @@ PW_CHANNEL=chrome pnpm e2e   # Playwright E2E + axe（桌面＋手機）；用�
 開發資料庫是內嵌的 PGlite（真 Postgres），首次啟動自動 migrate + 合成 seed，存在系統暫存資料夾 `<temp>/snowrealm-commerce-dev/pglite`（必須在專案資料夾外，否則開發伺服器的檔案監看會不停重新整理頁面）。刪掉該資料夾即重置。
 
 - 首頁 `/`、搜尋 `/search`、商品 `/products/{id}`、比較 `/compare`、願望清單 `/wishlist`、選購指南 `/journal`
+- 買家中心 `/me`：本機清單、通知偏好、查詢／下載／更正／刪除我的資料（開發用買家：`/dev/login?as=buyer`）；隱私請求後台 `/admin/privacy`
 - 購物節日曆 `/calendar`（API：`/v1/calendar`）；Market Radar 後台 `/admin/radar`：來源授權矩陣、觀測資料、節日確認
 - 工具：預算計算 `/tools/budget`、PC 配備搭配器 `/tools/pc-builder`、送禮推薦 `/tools/gifts`、優惠探索 `/deals`
 - 首頁橫幅圖片：放在 `apps/discover/public/banners/hero-1.webp` ～ `hero-4.webp`（沒有檔案時自動用插畫背景）
@@ -43,6 +44,7 @@ modules/tools          T01 規格比較、商品總成本、八大工具註冊
 modules/affiliate      點擊紀錄、報表解析與匯入（去重、退佣、unknown 歸因）
 modules/analytics      聯盟成效（點擊／轉換／佣金分開、按幣別）
 modules/market-radar   研究來源授權矩陣、市場觀測、購物節日曆（SR-009）
+modules/privacy        同意紀錄、隱私請求與期限、刪除帳本（SEC-06）
 docs/                  ADR-001、threat model、BACKLOG（SR-001～009 狀態）
 tests/                 跨模組整合測試
 ```

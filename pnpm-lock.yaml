@@ -41,6 +41,9 @@ importers:
       '@sr/market-radar':
         specifier: workspace:*
         version: link:modules/market-radar
+      '@sr/privacy':
+        specifier: workspace:*
+        version: link:modules/privacy
       '@sr/seo':
         specifier: workspace:*
         version: link:modules/seo
@@ -86,6 +89,9 @@ importers:
       '@sr/market-radar':
         specifier: workspace:*
         version: link:../../modules/market-radar
+      '@sr/privacy':
+        specifier: workspace:*
+        version: link:../../modules/privacy
       '@sr/seo':
         specifier: workspace:*
         version: link:../../modules/seo
@@ -167,6 +173,15 @@ importers:
         version: link:../../packages/db
 
   modules/market-radar:
+    dependencies:
+      '@sr/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@sr/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+
+  modules/privacy:
     dependencies:
       '@sr/contracts':
         specifier: workspace:*

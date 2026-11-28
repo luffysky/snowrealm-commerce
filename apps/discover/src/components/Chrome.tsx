@@ -44,7 +44,7 @@ export function Header({ markets, categories }: { markets: Market[]; categories:
           <Link href="/search" className="icon-link only-mobile" aria-label="搜尋"><Search size={20} /></Link>
           <span className="icon-link hide-mobile" role="img" aria-label="通知（尚未開放）" title="通知（尚未開放）"><Bell size={20} aria-hidden="true" /></span>
           <Link href="/wishlist" className="icon-link" aria-label="願望清單"><Heart size={20} aria-hidden="true" /><WishCount /></Link>
-          <Link href="/admin" className="avatar" aria-label="我的帳號"><UserRound size={20} aria-hidden="true" /></Link>
+          <Link href="/me" className="avatar" aria-label="買家中心（我的帳號）"><UserRound size={20} aria-hidden="true" /></Link>
         </div>
       </div>
     </header>

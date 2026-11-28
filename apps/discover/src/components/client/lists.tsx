@@ -120,3 +120,10 @@ export function addToWishlist(ids: readonly string[]): number {
   if (add.length) write(WISH, [...cur, ...add].slice(-100));
   return add.length;
 }
+
+export function useCompareList() { return useStored(CMP, EMPTY_CMP); }
+/** Clears the guest lists kept in this browser. */
+export function clearLocalLists(which: 'wishlist' | 'compare' | 'all') {
+  if (which !== 'compare') write(WISH, []);
+  if (which !== 'wishlist') write(CMP, []);
+}

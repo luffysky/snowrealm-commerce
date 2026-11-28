@@ -334,6 +334,36 @@ components:
       responses:
         '200': { description: ok }
         '400': { $ref: '#/components/responses/Problem' }
+  /me/privacy/export/{id}:
+    get:
+      tags: [self]
+      summary: Download the subject's own data (JSON attachment, generated on request through RLS, no-store; 7 days after the export request)
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses: { '200': { description: JSON attachment }, '401': { description: sign in required }, '404': { description: not found or expired } }
+  /v1/me/privacy-requests:
+    get:
+      tags: [self]
+      summary: The signed-in subject's own privacy requests (RLS)
+      responses: { '200': { description: ok }, '401': { description: sign in required } }
+    post:
+      tags: [self]
+      summary: File a privacy request; access/export complete immediately, delete needs a step-up from the last 10 minutes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [type]
+              properties:
+                type: { type: string, enum: [access, export, correct, delete] }
+                details: { type: string, maxLength: 1000 }
+      responses:
+        '201': { description: created }
+        '401': { description: sign in or step-up required }
+        '409': { description: a request of this type is already open }
   /v1/calendar:
     get:
       tags: [public]
