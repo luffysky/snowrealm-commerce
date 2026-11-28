@@ -3,7 +3,7 @@ import { defineConfig, devices } from '@playwright/test';
 /**
  * E2E + accessibility (QA-11). Runs against the dev server (synthetic PGlite data).
  * Locally: `PW_CHANNEL=chrome pnpm e2e` uses the installed Chrome instead of downloading a browser.
- * CI: `pnpm exec playwright install --with-deps chromium` first.
+ * CI uses the Google Chrome preinstalled on GitHub's Ubuntu runners (PW_CHANNEL=chrome).
  */
 const PORT = Number(process.env.E2E_PORT ?? 3100);
 const channel = process.env.PW_CHANNEL || undefined;

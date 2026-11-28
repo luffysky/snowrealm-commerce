@@ -23,8 +23,9 @@ jobs:
       - run: pnpm build
 
   e2e:
-    # QA-11: user flows + axe (WCAG 2.1 AA, serious/critical) on desktop and mobile, synthetic data
-    runs-on: ubuntu-latest
+    # QA-11: user flows + axe (WCAG 2.1 AA, serious/critical) on desktop and mobile, synthetic data.
+    # Uses the Google Chrome that GitHub's Ubuntu images ship, so no browser download is needed.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -32,9 +33,9 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: pnpm }
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
+      - run: google-chrome --version
       - run: pnpm e2e
-        env: { CI: '1' }
+        env: { CI: '1', PW_CHANNEL: chrome }
       - if: failure()
         uses: actions/upload-artifact@v4
         with: { name: playwright-traces, path: test-results, retention-days: 7 }
