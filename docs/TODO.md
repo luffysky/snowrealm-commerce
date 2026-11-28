@@ -30,7 +30,7 @@
 - [x] T06 本站點擊排行（方法公開，非銷量）
 - [x] 首頁改版（依參考圖）、輪播、跑馬燈、手機版
 - [x] 首頁橫幅輪播（4 組標題＋按鈕；圖片放 `public/banners/hero-1~4.webp`）
-- [ ] 放入首頁橫幅照片（需要把 4 張圖存成檔案）
+- [x] 首頁橫幅照片（4 張轉成 webp，`public/banners/hero-1~4.webp`）
 - [x] Favicon、Apple touch icon、PWA manifest、離線頁、Service Worker（開發環境為自我移除）
 - [x] 版面互相遮擋檢查（375／1024／1300／1536／1600px，主要頁面皆無遮擋）
 - [x] 修正：開發環境整頁每 2–3 秒自動重新整理
