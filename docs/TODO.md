@@ -12,7 +12,8 @@
 - [x] Threat model 初稿、CSP、安全標頭（SR-004）
 - [x] CI workflow、PR 範本（SR-008）
 - [x] 推送到 GitHub `luffysky/snowrealm-commerce`
-- [ ] 確認 GitHub Actions CI 實際通過
+- [x] GitHub Actions CI 實際通過（check + e2e，dfe1dfb）
+- [x] 修正：CI build 偶發失敗（build 時多個處理程序共用 PGlite 資料夾，改為各自用記憶體資料庫）
 - [!] Neon 正式資料庫 adapter + `app_definer` 角色（Owner：後端 DB 稍後做）
 - [!] SnowRealm Identity OIDC 正式登入（SR-002，需盤點既有 Identity）
 - [~] SR-002 盤點：Insight／AI島 部落格已完成（`docs/blog-reference-insight-ai-island.md`）；Identity、Games 未盤點
@@ -84,5 +85,4 @@
 - [x] 單元與整合測試（138 項）
 - [x] 手機 375px／桌面 1440px 無橫向捲動
 - [x] Playwright E2E + axe 無障礙檢查（QA-11）：12 個頁面 × 桌面／手機，WCAG 2.1 AA 無嚴重問題；CI 已加 e2e job
-- [ ] 確認 CI 的 e2e job 實際通過
 - [ ] 負載與 CWV 量測
