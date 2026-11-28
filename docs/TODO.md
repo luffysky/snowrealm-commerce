@@ -2,7 +2,7 @@
 
 依 SPEC V1.1 §30 路線圖整理。每輪工作結束更新；`[x]` 已完成並驗證、`[ ]` 未完成、`[~]` 部分完成、`[!]` BLOCKED（需外部授權或 Owner 決定）。
 
-最後更新：2026-11-29（第 10 輪）
+最後更新：2026-11-29（第 11 輪）
 
 ## P0 基礎
 - [x] Monorepo、模組化單體、ADR-001、README（SR-001）
@@ -95,6 +95,7 @@
 ## 品質
 - [x] 單元與整合測試（182 項）
 - [x] 手機 375px／桌面 1440px 無橫向捲動
-- [x] Playwright E2E + axe 無障礙檢查（QA-11）：14 個公開頁面＋買家中心、Market Radar、隱私後台 × 桌面／手機（67 項），WCAG 2.1 AA 無嚴重問題；CI 已加 e2e job
+- [x] Playwright E2E + axe 無障礙檢查（QA-11）：14 個公開頁面＋買家中心、Market Radar、隱私後台 × 桌面／手機（68 項），WCAG 2.1 AA 無嚴重問題；CI 已加 e2e job
 - [x] 負載與 CWV 量測（`scripts/perf.mjs`、`docs/perf.md`）：所有頁面 LCP／CLS 達標；首頁手機 LCP 9.3 s → 2.3 s、HTML 947 → 237 KB、吞吐量 49 → 61 req/s
-- [ ] 手機 TBT 300–570 ms（預算 200 ms）：減少 hydration（卡片按鈕改事件委派、延後非首屏元件）
+- [x] 手機 TBT：找到主因是版面計算（字型 fallback），不是 JS；內文改通用字型＋首屏以下延後排版，達標頁面 1／8 → 6／8
+- [ ] `/journal`、文章頁手機 TBT 245／332 ms：剩下的是標題襯線字＋粗體的字型成本；上線後先看 field INP 再決定是否改設計

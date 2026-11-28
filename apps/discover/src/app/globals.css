@@ -26,7 +26,10 @@
   --r-1: 8px; --r-2: 12px; --r-3: 16px; --r-4: 22px;
   --shadow-1: 0 1px 2px rgba(24, 47, 40, .06), 0 2px 8px rgba(24, 47, 40, .05);
   --shadow-2: 0 6px 24px rgba(24, 47, 40, .12);
-  --font-sans: "PingFang TC", "Noto Sans TC", "Noto Sans CJK TC", "Microsoft JhengHei", system-ui, sans-serif;
+  /* Generic families + lang="zh-Hant-TW": each device uses its own Traditional Chinese UI font
+     (PingFang TC, Microsoft JhengHei, Noto Sans CJK). Naming fonts a device doesn't have made the
+     first layout ~3x slower on Windows (docs/perf.md). */
+  --font-sans: system-ui, sans-serif;
   --font-serif: var(--font-serif-loaded), "Noto Serif TC", "Songti TC", Georgia, serif;
   --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
   color-scheme: light;
@@ -925,3 +928,11 @@ details.panel > summary { cursor: pointer; }
 .landscape { object-fit: cover; object-position: center; display: block; }
 .art { display: block; max-width: 100%; height: auto; }
 .journal-lead-media .art { object-fit: cover; }
+
+/* ── rendering performance (docs/perf.md) ──
+   Below-the-fold blocks skip layout/paint until they are near the viewport; "auto" remembers the real
+   size after the first render so scrolling back doesn't jump. Cuts the first long layout task on phones. */
+.site-footer { content-visibility: auto; contain-intrinsic-size: auto 900px; }
+.pgrid > * { content-visibility: auto; contain-intrinsic-size: auto 420px; }
+main > .section, .wrap > .section, .comments, .article-foot { content-visibility: auto; contain-intrinsic-size: auto 700px; }
+.search-aside { content-visibility: auto; contain-intrinsic-size: auto 800px; }
