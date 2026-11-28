@@ -18,6 +18,7 @@ export const IDS = {
   product: (n: number) => id('c0000001', n),
   article: (n: number) => id('f0000001', n),
   promo: (n: number) => id('f0000002', n),
+  series: (n: number) => id('f0000003', n),
 } as const;
 
 export const DEV_SUBJECTS = {
@@ -552,6 +553,8 @@ export async function seed(db: Db): Promise<boolean> {
     ]);
 
     // ── content (synthetic guides; buying guidance only, no claims of hands-on testing) ──
+    await insert(q, 'article_series', [{ id: IDS.series(1), tenant_id: IDS.tenants.official, slug: 'beginner-guides', title: '新手選購入門',
+      description: '從筆電、相機到露營裝備，先搞懂怎麼挑，再比價格與總成本。' }]);
     for (const a of ARTICLES) {
       const tenant = a.tenant === 'official' ? IDS.tenants.official : IDS.tenants.creatorB;
       const author = a.tenant === 'official' ? IDS.users.official : IDS.users.creatorB;
@@ -562,6 +565,7 @@ export async function seed(db: Db): Promise<boolean> {
         published_version: published ? 1 : null, approved_version: published ? 1 : null, approved_hash: published ? hash : null,
         approved_by: published ? author : null, published_at: published ? a.published_at : null, author_user_id: author,
         category_id: a.category ? CAT[a.category] : null, hero_art: a.art, hero_accent: a.accent,
+        series_id: a.series ? IDS.series(a.series[0]) : null, series_order: a.series ? a.series[1] : null,
       }]);
       await insert(q, 'article_versions', [{
         tenant_id: tenant, article_id: IDS.article(a.n), version: 1, title: a.title, excerpt: a.excerpt,
@@ -581,17 +585,20 @@ export function seedContentHash(v: { title: string; excerpt: string; blocks: unk
   return createHash('sha256').update(JSON.stringify([v.title, v.excerpt, v.blocks, v.source_refs])).digest('hex');
 }
 
-type SeedBlock = { type: 'p' | 'h2' | 'tip'; text: string } | { type: 'list'; items: string[] } | { type: 'product'; product_id: string; note?: string };
+type SeedBlock = { type: 'p' | 'h2' | 'h3' | 'tip'; text: string } | { type: 'callout'; variant: 'info' | 'warn' | 'success'; text: string }
+  | { type: 'list'; items: string[] } | { type: 'product'; product_id: string; note?: string };
 interface ArticleSeed {
   n: number; tenant: 'official' | 'creatorB'; slug: string; status: 'draft' | 'published';
   title: string; excerpt: string; category: CatKey | null; art: string; accent: string; published_at: string;
   blocks: SeedBlock[]; source_refs: Array<{ label: string }>; feature?: 'featured' | 'candidate';
+  /** [series no, order] */
+  series?: [number, number];
 }
 
 const NOTE_REFS = [{ label: '本站合成規格資料（synthetic-fixture）' }, { label: '本站合成報價資料（synthetic-offer-feed）' }];
 
 export const ARTICLES: ArticleSeed[] = [
-  { n: 1, tenant: 'official', slug: 'laptop-buying-guide-2026', status: 'published', category: 'laptop', art: 'laptop', accent: '#3D8BC9', published_at: '2026-11-26T02:00:00Z',
+  { n: 1, tenant: 'official', slug: 'laptop-buying-guide-2026', status: 'published', series: [1, 1], category: 'laptop', art: 'laptop', accent: '#3D8BC9', published_at: '2026-11-26T02:00:00Z',
     title: '2026 筆電怎麼選：工作、創作、遊戲一次看懂',
     excerpt: '從用途倒推規格：記憶體、螢幕、重量與總成本，四個步驟找到適合你的筆電。',
     source_refs: NOTE_REFS,
@@ -606,10 +613,12 @@ export const ARTICLES: ArticleSeed[] = [
       { type: 'h2', text: '步驟三：比總成本，不只比標價' },
       { type: 'p', text: '同一台筆電在不同商城的標價可能很接近，但運費、跨境稅費與折扣會讓實付金額不同。商品頁的「總成本試算」只加總來源有標示的費用；只要有一項是未知，我們就不會說它比較便宜。' },
       { type: 'tip', text: '用「加入比較」把 2–4 台候選放在一起，差異欄位會自動標色，未知欄位一眼就看得出來。' },
+      { type: 'h3', text: '跨境購買要多看一眼' },
+      { type: 'callout', variant: 'warn', text: '跨境商城的標價可能未含進口稅費，若來源沒有標示，本站會列為未知費用；請以結帳頁金額為準。' },
       { type: 'h2', text: '步驟四：預留升級與售後空間' },
       { type: 'list', items: ['記憶體是否可擴充：來源未提供時請向商城確認', '保固與退貨：依外部商城與當地法規，購買前先看清楚', '連接埠數量：外接螢幕、讀卡機等需求先列出來'] },
     ] },
-  { n: 2, tenant: 'official', slug: 'camera-for-creators', status: 'published', category: 'camera', art: 'camera', accent: '#37474F', published_at: '2026-11-24T02:00:00Z',
+  { n: 2, tenant: 'official', slug: 'camera-for-creators', status: 'published', series: [1, 2], category: 'camera', art: 'camera', accent: '#37474F', published_at: '2026-11-24T02:00:00Z',
     title: '影像創作者的相機入門：全片幅與 APS-C 怎麼挑',
     excerpt: '拍 Vlog 還是拍作品？從感光元件、錄影規格與重量，整理入門相機的取捨。',
     source_refs: NOTE_REFS,
@@ -623,7 +632,7 @@ export const ARTICLES: ArticleSeed[] = [
       { type: 'p', text: '機身價格只是開始，記憶卡、備用電池、收音設備都要算進去。跨境購買時，運費與稅費是否已含在標價內，請以商品頁的總成本欄位為準；未知費用不會被當成零。' },
       { type: 'tip', text: '先決定你主要拍什麼，再從這兩類中挑；不確定時，輕巧的機身通常會被更常帶出門。' },
     ] },
-  { n: 3, tenant: 'official', slug: 'light-camping-checklist', status: 'published', category: 'outdoor', art: 'tent', accent: '#A1887F', published_at: '2026-11-22T02:00:00Z',
+  { n: 3, tenant: 'official', slug: 'light-camping-checklist', status: 'published', series: [1, 3], category: 'outdoor', art: 'tent', accent: '#A1887F', published_at: '2026-11-22T02:00:00Z',
     title: '輕裝露營清單：從新手到進階',
     excerpt: '帳篷、背包與隨身咖啡，按重量與用途分層準備，第一次露營就上手。',
     source_refs: NOTE_REFS,

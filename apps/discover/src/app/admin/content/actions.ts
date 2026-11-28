@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import {
+  activePreviewLinks, createPreviewLink, createSeries, revokePreviewLinks, setArticleSeries,
   createArticle, decideOfficialFeature, nominateForOfficial, parseDraftText, saveVersion, transition,
   type Action, type FeatureDecision,
 } from '@sr/content';
@@ -81,4 +82,49 @@ export async function featureAction(form: FormData): Promise<void> {
   revalidatePath('/admin/content');
   revalidatePath('/journal');
   redirect(`/admin/content?workspace=${OFFICIAL_TENANT_SLUG}${msg ? `&error=${encodeURIComponent(msg)}` : ''}`);
+}
+
+// ── series & preview links ───────────────────────────────────────────────
+
+export async function createSeriesAction(form: FormData): Promise<void> {
+  const ws = str(form, 'workspace') || undefined;
+  let msg = '';
+  try {
+    const ctx = await requireTenant('content:edit', ws);
+    await withTenant(await getDb(), ctx, (q) => createSeries(q, ctx, { slug: str(form, 'slug'), title: str(form, 'title'), description: str(form, 'description') }));
+  } catch (e) {
+    msg = e instanceof ProblemError ? e.message : '操作失敗';
+  }
+  revalidatePath('/admin/content');
+  redirect(`/admin/content?workspace=${ws ?? ''}${msg ? `&error=${encodeURIComponent(msg)}` : ''}`);
+}
+
+export async function setSeriesAction(form: FormData): Promise<void> {
+  const ws = str(form, 'workspace') || undefined;
+  const id = str(form, 'id');
+  let msg = '';
+  try {
+    const ctx = await requireTenant('content:edit', ws);
+    const seriesId = str(form, 'series_id') || null;
+    await withTenant(await getDb(), ctx, (q) => setArticleSeries(q, ctx, id, seriesId, seriesId ? Number(str(form, 'series_order')) : null));
+  } catch (e) {
+    msg = e instanceof ProblemError ? e.message : '操作失敗';
+  }
+  revalidatePath('/admin/content');
+  redirect(`/admin/content?workspace=${ws ?? ''}&edit=${id}${msg ? `&error=${encodeURIComponent(msg)}` : ''}`);
+}
+
+/** Returns the raw token once; it is never stored or shown again (only its hash is kept). */
+export async function previewLinkAction(workspace: string, articleId: string, revoke = false):
+  Promise<{ ok: true; url?: string; expires_at?: string; active: number } | { ok: false; message: string }> {
+  try {
+    const ctx = await requireTenant('content:edit', workspace || undefined);
+    return await withTenant(await getDb(), ctx, async (q) => {
+      if (revoke) { await revokePreviewLinks(q, ctx, articleId); return { ok: true as const, active: await activePreviewLinks(q, articleId) }; }
+      const r = await createPreviewLink(q, ctx, articleId, 48);
+      return { ok: true as const, url: `/journal/preview/${r.token}`, expires_at: r.expires_at, active: await activePreviewLinks(q, articleId) };
+    });
+  } catch (e) {
+    return { ok: false, message: e instanceof ProblemError ? e.message : '操作失敗' };
+  }
 }

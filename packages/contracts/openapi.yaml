@@ -283,6 +283,11 @@ paths:
       responses:
         '200': { description: ids published in this run }
         '401': { description: missing or wrong secret }
+  /journal/feed.xml:
+    get:
+      tags: [public]
+      summary: RSS 2.0 feed of the official journal (official guides + featured creator posts)
+      responses: { '200': { description: application/rss+xml } }
   /llms.txt:
     get:
       tags: [public]

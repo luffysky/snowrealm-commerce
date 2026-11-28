@@ -1,11 +1,12 @@
 import Link from 'next/link';
 import { listCategories } from '@sr/catalog';
-import { allowedActions, blocksToDraftText, getArticleForEdit, listTenantArticles, type Action, type ArticleStatus } from '@sr/content';
+import { allowedActions, blocksToDraftText, getArticleForEdit, listSeries, listTenantArticles, type Action, type ArticleStatus } from '@sr/content';
 import { withTenant, withUser } from '@sr/db';
 import { getDb, OFFICIAL_TENANT_SLUG } from '@/lib/db.ts';
 import { when } from '@/lib/format.ts';
 import { devAuthEnabled, getSession } from '@/lib/session.ts';
-import { featureAction, transitionAction } from './actions.ts';
+import { createSeriesAction, featureAction, setSeriesAction, transitionAction } from './actions.ts';
+import { PreviewLink } from './PreviewLink.tsx';
 import { ArticleForm } from './ArticleForm.tsx';
 
 export const dynamic = 'force-dynamic';
@@ -30,9 +31,11 @@ export default async function ContentAdmin({ searchParams }: { searchParams: Pro
   const perms = new Set(await withUser(db, session.user.id, async (q) =>
     (await q.query<{ permission_key: string }>(`select permission_key from role_permissions where role_key = $1`, [m.role_key])).rows.map((r) => r.permission_key)));
   const ctx = { tenantId: m.tenant_id, userId: session.user.id };
-  const { articles, editing, categories } = await withTenant(db, ctx, async (q) => {
+  const { articles, editing, categories, series, previews } = await withTenant(db, ctx, async (q) => {
     const ed = sp.edit ? await getArticleForEdit(q, sp.edit).catch(() => null) : null;
-    return { articles: await listTenantArticles(q), editing: ed, categories: await listCategories(q) };
+    const previews = new Map((await q.query<{ article_id: string; n: number }>(
+      `select article_id, count(*)::int as n from article_preview_tokens where revoked_at is null and expires_at > now() group by article_id`)).rows.map((r) => [r.article_id, r.n]));
+    return { articles: await listTenantArticles(q), editing: ed, categories: await listCategories(q), series: await listSeries(q), previews };
   });
   const isPlatform = m.tenant_slug === OFFICIAL_TENANT_SLUG && m.role_key === 'owner';
   // platform review queue: published creator articles and their official-feature status (owner connection; platform decision)
@@ -90,6 +93,7 @@ export default async function ContentAdmin({ searchParams }: { searchParams: Pro
                           </form>
                         ))}
                       </div>
+                      {a.status !== 'archived' && perms.has('content:edit') && <PreviewLink workspace={m.tenant_slug} articleId={a.id} active={previews.get(a.id) ?? 0} />}
                     </td>
                   </tr>
                 );
@@ -108,6 +112,48 @@ export default async function ContentAdmin({ searchParams }: { searchParams: Pro
               category_slug: editing.category_slug, version: editing.current_version, status: editing.status } : undefined} />
         ) : <div className="empty">你的角色沒有 content:edit 權限。</div>}
       </section>
+
+      {perms.has('content:edit') && (
+        <section className="section" style={{ paddingTop: 24 }}>
+          <div className="section-head"><h2>系列文章</h2><span className="small muted">把相關文章串成系列，文章頁會顯示系列清單與上一篇／下一篇；調整系列不影響審核狀態</span></div>
+          <div className="series-admin">
+            <div className="panel box">
+              <h3>現有系列</h3>
+              {series.length === 0 ? <p className="small muted">還沒有系列。</p> : (
+                <ul className="small">{series.map((s) => <li key={s.id}><b>{s.title}</b> <span className="muted mono">/{s.slug}</span>・{s.article_count} 篇</li>)}</ul>
+              )}
+              <form action={createSeriesAction} className="stack" style={{ marginTop: 10 }}>
+                <input type="hidden" name="workspace" value={m.tenant_slug} />
+                <div className="form-grid">
+                  <label>系列名稱<input name="title" required maxLength={80} /></label>
+                  <label>網址代稱<input name="slug" required pattern="[a-z0-9][a-z0-9-]{1,60}" placeholder="例如 laptop-basics" /></label>
+                </div>
+                <label>簡介<input name="description" maxLength={300} /></label>
+                <button type="submit" className="btn btn-outline btn-sm" style={{ alignSelf: 'flex-start' }}>新增系列</button>
+              </form>
+            </div>
+            {editing && (
+              <div className="panel box">
+                <h3>「{editing.title}」所屬系列</h3>
+                <form action={setSeriesAction} className="stack">
+                  <input type="hidden" name="workspace" value={m.tenant_slug} />
+                  <input type="hidden" name="id" value={editing.id} />
+                  <div className="form-grid">
+                    <label>系列
+                      <select name="series_id" defaultValue={editing.series_id ?? ''}>
+                        <option value="">（不屬於系列）</option>
+                        {series.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
+                      </select>
+                    </label>
+                    <label>第幾篇<input name="series_order" type="number" min={1} max={999} defaultValue={editing.series_order ?? 1} /></label>
+                  </div>
+                  <button type="submit" className="btn btn-outline btn-sm" style={{ alignSelf: 'flex-start' }}>儲存系列設定</button>
+                </form>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
 
       {isPlatform && (
         <section className="section">

@@ -11,7 +11,7 @@
 
 ```bash
 pnpm install
-pnpm test          # 113 個測試：RLS 租戶隔離、vertical slice、搜尋、內容流程、SEO、PC 相容性、預算、優惠、送禮、契約
+pnpm test          # 123 個測試：RLS 租戶隔離、vertical slice、搜尋、內容流程、部落格、SEO、PC 相容性、預算、優惠、送禮、契約
 pnpm dev           # http://localhost:3100
 ```
 
@@ -20,7 +20,8 @@ pnpm dev           # http://localhost:3100
 - 首頁 `/`、搜尋 `/search`、商品 `/products/{id}`、比較 `/compare`、願望清單 `/wishlist`、選購指南 `/journal`
 - 工具：預算計算 `/tools/budget`、PC 配備搭配器 `/tools/pc-builder`、送禮推薦 `/tools/gifts`、優惠探索 `/deals`
 - 首頁橫幅圖片：放在 `apps/discover/public/banners/hero-1.webp` ～ `hero-4.webp`（沒有檔案時自動用插畫背景）
-- 內容後台 `/admin/content`：撰寫、送審、核准、排程、發布、封存；官方推薦審核
+- 選購指南：文章搜尋 `/journal?q=`、RSS `/journal/feed.xml`、目錄／閱讀進度／系列文章
+- 內容後台 `/admin/content`：撰寫、送審、核准、排程、發布、封存；官方推薦審核；系列文章；草稿預覽連結（48 小時、可撤銷）
 - SEO 後台 `/admin/seo`：每個頁面的 SEO／GEO／AEO 欄位、AI 輔助草稿、檢查清單、發布
 - `/sitemap.xml`、`/robots.txt`、`/llms.txt`；排程發布 `/api/cron/publish-scheduled`（需 `CRON_SECRET`）
 - Admin `/admin`：開發用合成登入（官方營運 / 創作者 B / 買家），可匯入合成報表 #1、#2

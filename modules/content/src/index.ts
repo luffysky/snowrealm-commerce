@@ -4,6 +4,7 @@ import type { Db, Queryable, TenantContext } from '@sr/db';
 import { Blocks, contentHash, SourceRef, type Block } from './blocks.ts';
 
 export * from './blocks.ts';
+export * from './blog.ts';
 
 export type ArticleStatus = 'draft' | 'review' | 'approved' | 'scheduled' | 'published' | 'archived';
 export type Action = 'submit' | 'reject' | 'approve' | 'publish' | 'schedule' | 'unschedule' | 'archive';
@@ -200,9 +201,11 @@ export async function listTenantArticles(q: Queryable): Promise<ArticleRow[]> {
 }
 
 export async function getArticleForEdit(q: Queryable, id: string) {
-  const r = (await q.query<ArticleRow & { blocks: Block[]; source_refs: SourceRef[]; category_slug: string | null; hero_art: string; hero_accent: string }>(
+  const r = (await q.query<ArticleRow & { blocks: Block[]; source_refs: SourceRef[]; category_slug: string | null; hero_art: string; hero_accent: string;
+    series_id: string | null; series_order: number | null }>(
     `select a.id, a.slug, a.status, a.current_version, a.published_version, a.scheduled_at, a.published_at, a.updated_at,
-            v.title, v.excerpt, v.blocks, v.source_refs, c.slug as category_slug, a.hero_art, a.hero_accent, null as feature_status
+            v.title, v.excerpt, v.blocks, v.source_refs, c.slug as category_slug, a.hero_art, a.hero_accent, null as feature_status,
+            a.series_id, a.series_order
        from articles a join article_versions v on v.article_id = a.id and v.version = a.current_version
        left join categories c on c.id = a.category_id
       where a.id = $1 and a.tenant_id = app_tenant_id()`, [id])).rows[0];

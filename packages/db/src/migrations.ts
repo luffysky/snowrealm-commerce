@@ -606,10 +606,88 @@ create index promotions_window on promotions(status, ends_at, starts_at);
 grant select on promotions to app_runtime;
 `;
 
+/**
+ * Blog upgrades (informed by the Insight / AI島 review, docs/blog-reference-insight-ai-island.md):
+ * - series as a first-class table with ordering
+ * - search_text maintained by a trigger from title + excerpt + blocks (works for every writer, CJK-safe ILIKE)
+ * - preview links: random token stored only as a hash, expiring and revocable; anonymous access only
+ *   through a narrow SECURITY DEFINER function
+ */
+const m0006_blog = /* sql */ `
+create table article_series (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  slug text not null check (slug ~ '^[a-z0-9][a-z0-9-]{1,60}$'),
+  title text not null check (length(title) between 2 and 80),
+  description text not null default '',
+  created_at timestamptz not null default now(),
+  unique (tenant_id, id),
+  unique (tenant_id, slug)
+);
+alter table articles add column series_id uuid, add column series_order int check (series_order is null or series_order between 1 and 999),
+  add constraint articles_series_fk foreign key (tenant_id, series_id) references article_series(tenant_id, id);
+
+alter table article_versions add column search_text text not null default '';
+create or replace function article_versions_search_text() returns trigger language plpgsql as $$
+begin
+  new.search_text := lower(concat_ws(' ', new.title, new.excerpt, (
+    select string_agg(concat_ws(' ', b->>'text', b->>'note',
+             (select string_agg(i, ' ') from jsonb_array_elements_text(coalesce(b->'items', '[]'::jsonb)) i)), ' ')
+      from jsonb_array_elements(new.blocks) b)));
+  return new;
+end $$;
+create trigger article_versions_search before insert or update of title, excerpt, blocks on article_versions
+  for each row execute function article_versions_search_text();
+update article_versions set title = title;
+
+create table article_preview_tokens (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  article_id uuid not null,
+  token_hash text not null unique,
+  expires_at timestamptz not null,
+  revoked_at timestamptz,
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  foreign key (tenant_id, article_id) references articles(tenant_id, id),
+  check (expires_at > created_at)
+);
+
+alter table article_series enable row level security;
+alter table article_series force row level security;
+create policy article_series_tenant on article_series using (tenant_id = app_tenant_id()) with check (tenant_id = app_tenant_id());
+create policy article_series_public on article_series for select using (
+  exists (select 1 from tenants t where t.id = article_series.tenant_id and t.status = 'active'));
+
+alter table article_preview_tokens enable row level security;
+alter table article_preview_tokens force row level security;
+create policy article_preview_tokens_tenant on article_preview_tokens using (tenant_id = app_tenant_id()) with check (tenant_id = app_tenant_id());
+
+grant select, insert, update on article_series to app_runtime;
+grant select, insert, update (revoked_at) on article_preview_tokens to app_runtime;
+
+-- Anonymous preview: the hash of a valid, unexpired, unrevoked token returns the CURRENT version (draft
+-- included) of that one article. Nothing else is reachable through it.
+create or replace function preview_article(p_token_hash text)
+returns table(article_id uuid, tenant_slug text, tenant_name text, tenant_kind text, slug text, status text, version int,
+              title text, excerpt text, blocks jsonb, source_refs jsonb, hero_art text, hero_accent text, expires_at timestamptz)
+language sql stable security definer set search_path = public as $$
+  select a.id, t.slug, t.name, t.kind, a.slug, a.status, v.version, v.title, v.excerpt, v.blocks, v.source_refs, a.hero_art, a.hero_accent, p.expires_at
+    from article_preview_tokens p
+    join articles a on a.id = p.article_id
+    join tenants t on t.id = a.tenant_id and t.status = 'active'
+    join article_versions v on v.article_id = a.id and v.version = a.current_version
+   where p.token_hash = p_token_hash and p.revoked_at is null and p.expires_at > now()
+$$;
+revoke all on function preview_article(text) from public;
+grant execute on function preview_article(text) to app_runtime;
+`;
+
 export const MIGRATIONS: Migration[] = [
   { id: '0001_core', sql: m0001_core },
   { id: '0002_merchandising', sql: m0002_merchandising },
   { id: '0003_content', sql: m0003_content },
   { id: '0004_seo', sql: m0004_seo },
   { id: '0005_promotions', sql: m0005_promotions },
+  { id: '0006_blog', sql: m0006_blog },
 ];

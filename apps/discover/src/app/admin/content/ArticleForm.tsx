@@ -4,9 +4,11 @@ import { useActionState } from 'react';
 import { saveArticleAction, type FormState } from './actions.ts';
 
 const SYNTAX = `## 小標題
+### 次標題
 一般段落直接輸入，空一行換新段落。
 - 清單項目
 > 小提醒（會顯示成提示框）
+> [!warn] 注意事項（也可用 [!info]、[!success]）
 [[product:商品ID|編輯備註]]`;
 
 export function ArticleForm(props: {
@@ -43,7 +45,7 @@ export function ArticleForm(props: {
       <label>內文
         <textarea name="body_text" rows={14} defaultValue={a?.body_text} required spellCheck={false} placeholder={SYNTAX} />
       </label>
-      <p className="tiny muted">格式：<code>## 小標題</code>、<code>- 清單</code>、<code>&gt; 提示</code>、<code>[[product:商品ID|備註]]</code>。不支援 HTML，所有內容都以安全區塊呈現。</p>
+      <p className="tiny muted">格式：<code>## 小標題</code>、<code>### 次標題</code>、<code>- 清單</code>、<code>&gt; 提示</code>、<code>&gt; [!warn] 注意</code>（info／success）、<code>[[product:商品ID|備註]]</code>。3 個以上標題會自動產生目錄。不支援 HTML，所有內容都以安全區塊呈現。</p>
       <div className="row">
         <button className="btn btn-ink" type="submit" disabled={pending}>{pending ? '儲存中…' : a ? `儲存為 v${a.version + 1}` : '建立草稿'}</button>
       </div>
