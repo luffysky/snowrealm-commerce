@@ -19,7 +19,7 @@
 - [~] SR-002 盤點：Insight／AI島 部落格已完成（`docs/blog-reference-insight-ai-island.md`）；Identity、Games 未盤點
 - [ ] Vault（憑證只存 `vault://` 參照，Vault 本體未做）
 - [x] Secret scanning / SCA 加入 CI（`pnpm scan:secrets` 掃目前檔案、gitleaks 掃完整歷史、`pnpm audit` 高風險以上即失敗）
-- [ ] 確認 CI 的 gitleaks 歷史掃描實際通過（本機 Docker 未啟動，未能先跑）
+- [x] CI 的 gitleaks 歷史掃描實際通過（ee30cfa：check、e2e、secrets-history 全綠）
 - [ ] Outbox dispatcher（重試、DLQ、replay）
 
 ## P1 Discover・Catalog・Affiliate・Content
