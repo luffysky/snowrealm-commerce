@@ -1,9 +1,11 @@
 import Link from 'next/link';
+import { Suspense } from 'react';
 import { Bell, BookOpen, ChevronDown, Compass, GraduationCap, Grid2x2, Heart, PlayCircle, Search, ShieldCheck, Sparkles, UserRound, Users, Wrench } from 'lucide-react';
 import type { Market } from '@sr/catalog';
 import { Landscape } from './art/Landscape.tsx';
 import { Logo } from './art/Logo.tsx';
 import { WishCount } from './client/lists.tsx';
+import { NavMenu } from './client/NavMenu.tsx';
 import { Icon } from './ui.tsx';
 
 export function Header({ markets, categories }: { markets: Market[]; categories: Array<{ slug: string; name: string; icon: string }> }) {
@@ -14,14 +16,15 @@ export function Header({ markets, categories }: { markets: Market[]; categories:
         <Logo />
         <Link href="/search" className="pill-discover">Discover 探索</Link>
         <nav className="main-nav" aria-label="主要導覽">
-          <details className="nav-menu">
-            <summary><Grid2x2 size={17} aria-hidden="true" />商品分類<ChevronDown size={14} aria-hidden="true" /></summary>
+          <Suspense fallback={<span><Grid2x2 size={17} aria-hidden="true" />商品分類</span>}>
+          <NavMenu summary={<><Grid2x2 size={17} aria-hidden="true" />商品分類<ChevronDown size={14} aria-hidden="true" /></>}>
             <div className="nav-panel">
               {categories.map((c) => (
                 <Link key={c.slug} href={`/search?category=${c.slug}`}><Icon name={c.icon} size={18} />{c.name}</Link>
               ))}
             </div>
-          </details>
+          </NavMenu>
+          </Suspense>
           <Link href="/#tools"><Wrench size={17} aria-hidden="true" />購物工具</Link>
           <span className="nav-soon" title="內容模組 P1 規劃中"><BookOpen size={17} aria-hidden="true" />部落格</span>
           <span className="nav-soon" title="Studio P4 規劃中"><PlayCircle size={17} aria-hidden="true" />影音</span>

@@ -9,6 +9,7 @@ import { Landscape } from '@/components/art/Landscape.tsx';
 import { ProductArt } from '@/components/art/ProductArt.tsx';
 import { HotSearches, SearchForm } from '@/components/Chrome.tsx';
 import { ProductCard } from '@/components/ProductCard.tsx';
+import { Carousel } from '@/components/client/Carousel.tsx';
 import { Icon } from '@/components/ui.tsx';
 import { DEFAULT_MARKET, getDb } from '@/lib/db.ts';
 
@@ -49,7 +50,7 @@ export default async function Home() {
     ranking: await clickRanking(q, DEFAULT_MARKET, 30, 5),
     creators: (await q.query<{ name: string; slug: string }>(`select name, slug from tenants where kind = 'creator' and status = 'active' order by name`)).rows,
   }));
-  const multi = [...data.all].sort((a, b) => b.offer_count - a.offer_count).slice(0, 5);
+  const multi = [...data.all].sort((a, b) => b.offer_count - a.offer_count).slice(0, 10);
   const fresh = [...data.all].sort((a, b) => (b.released_at ?? '').localeCompare(a.released_at ?? '')).slice(0, 6);
   const rankArt = new Map(data.all.map((p) => [p.id, p]));
 
@@ -124,9 +125,9 @@ export default async function Home() {
             <div><h2><Sparkles size={22} aria-hidden="true" />編輯精選・本週推薦</h2><p className="sub">編輯挑選的入口，排序不受佣金影響</p></div>
             <Link className="more" href="/search?tag=editor_pick">查看更多精選 <ChevronRight size={16} /></Link>
           </div>
-          <div className="hscroll">
+          <Carousel label="編輯精選・本週推薦" interval={4500}>
             {data.picks.map((p) => <ProductCard key={p.id} p={p} compact />)}
-          </div>
+          </Carousel>
         </section>
 
         {/* ── multi-platform ── */}
@@ -135,9 +136,9 @@ export default async function Home() {
             <div><h2><Flame size={22} aria-hidden="true" />多平台比價精選</h2><p className="sub">同一商品在多個通路的有效報價，最低價在前</p></div>
             <Link className="more" href="/search?sort=price_asc">依價格瀏覽 <ChevronRight size={16} /></Link>
           </div>
-          <div className="pgrid pgrid-5">
+          <Carousel label="多平台比價精選" interval={6000}>
             {multi.map((p) => <ProductCard key={p.id} p={p} />)}
-          </div>
+          </Carousel>
         </section>
 
         {/* ── tools ── */}
