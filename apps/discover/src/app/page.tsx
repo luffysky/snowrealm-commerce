@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import Link from 'next/link';
 import {
   ArrowRight, BadgePercent, CalendarDays, ChartNoAxesColumn, ChevronRight, Compass, Cpu, Flame, Gift, GitCompareArrows, Heart,
@@ -10,6 +12,7 @@ import { ProductArt } from '@/components/art/ProductArt.tsx';
 import { HotSearches, SearchForm } from '@/components/Chrome.tsx';
 import { ProductCard } from '@/components/ProductCard.tsx';
 import { Carousel } from '@/components/client/Carousel.tsx';
+import { HeroCarousel, type HeroSlide } from '@/components/client/HeroCarousel.tsx';
 import { Icon } from '@/components/ui.tsx';
 import { DEFAULT_MARKET, getDb, OFFICIAL_TENANT_SLUG } from '@/lib/db.ts';
 import { listJournal } from '@sr/content';
@@ -28,6 +31,27 @@ export async function generateMetadata() {
   }, await publishedSeo('home', 'home'));
 }
 
+/** Home banner slides. Images live in public/banners/; copy is honest about what is live vs coming soon. */
+const HERO_SLIDES: HeroSlide[] = [
+  { key: 'discover', image: '/banners/hero-1.webp', position: '70% center', eyebrow: 'DISCOVER · COMPARE · CHOOSE SMARTER',
+    title: '探索全球好物，用更聰明的方式購物', sub: '跨平台比價、規格逐欄對齊、總成本一目了然；來源沒有的資訊標示為未知，不替你猜。',
+    ctas: [{ label: '開始探索', href: '/search', primary: true }, { label: '規格比較', href: '/compare' }] },
+  { key: 'advisor', image: '/banners/hero-2.webp', position: '85% center', eyebrow: 'AI 購物顧問・即將推出',
+    title: '告訴我需求、預算與情境，為你整理最適合的選擇', sub: 'AI 顧問上線前，先用預算計算與規格比較，依據都看得見。',
+    ctas: [{ label: '預算計算', href: '/tools/budget', primary: true }, { label: '選購指南', href: '/journal' }] },
+  { key: 'gifts', image: '/banners/hero-3.webp', position: '35% center', eyebrow: '年終送禮季',
+    title: '依場合、興趣與預算，找到剛剛好的禮物', sub: '不需要姓名或生日；附上推薦理由，搭配有期限的優惠一起看。',
+    ctas: [{ label: '送禮推薦', href: '/tools/gifts', primary: true }, { label: '優惠探索', href: '/deals' }] },
+  { key: 'pc', image: '/banners/hero-4.webp', position: '75% center', eyebrow: 'PC 配備搭配器',
+    title: '打造你的理想電腦，相容性一次檢查', sub: '腳位、記憶體、機殼尺寸與電源餘裕自動比對；缺規格就標示無法確認。',
+    ctas: [{ label: '開始組裝', href: '/tools/pc-builder', primary: true }, { label: '看顯示卡', href: '/search?category=gpus' }] },
+];
+
+/** Only reference banner files that exist: a missing file 404s, and in dev every 404 triggers a full reload. */
+function heroSlides(): HeroSlide[] {
+  return HERO_SLIDES.map((s) => ({ ...s, image: s.image && existsSync(join(process.cwd(), 'public', s.image)) ? s.image : undefined }));
+}
+
 const COLLECTIONS = [
   { title: '筆電選購指南', sub: '工作・創作・遊戲一次搞定', href: '/search?category=laptops', art: 'laptop', accent: '#3D8BC9' },
   { title: '攝影創作專區', sub: '相機・鏡頭・配件', href: '/search?category=cameras', art: 'camera', accent: '#8D6E63' },
@@ -41,10 +65,11 @@ const TOOL_TILES = [
   { icon: Scale, name: '跨平台比價', sub: '多通路價格與總成本', href: '/search' },
   { icon: Medal, name: '本站點擊排行', sub: '方法公開，非銷量', href: '/#rankings' },
   { icon: Heart, name: '願望清單', sub: '收藏追蹤・存在本機', href: '/wishlist' },
+  { icon: BadgePercent, name: '優惠探索', sub: '有期限・過期下架', href: '/deals' },
   { icon: Wallet, name: '購物預算計算器', sub: '控管預算・最佳搭配', href: '/tools/budget' },
   { icon: Cpu, name: 'PC 配備搭配器', sub: '組裝清單・相容性檢查', href: '/tools/pc-builder' },
   { icon: Wand2, name: 'AI 購物顧問', sub: '依需求給出建議', href: null },
-  { icon: Gift, name: '送禮推薦', sub: '場合・對象・預算', href: null },
+  { icon: Gift, name: '送禮推薦', sub: '場合・興趣・預算', href: '/tools/gifts' },
 ];
 
 const GUIDES = [
@@ -72,24 +97,11 @@ export default async function Home() {
   return (
     <>
       {/* ── hero ── */}
-      <section className="hero">
-        <Landscape variant="hero" className="hero-bg" />
-        <div className="wrap hero-inner">
-          <div>
-            <p className="eyebrow">DISCOVER · COMPARE · CHOOSE SMARTER</p>
-            <h1>探索全球好物<br />用更聰明的方式購物</h1>
-            <p className="hero-lead">跨平台比價、規格逐欄對齊、總成本一目了然。來源沒有提供的資訊，我們標示為未知，不會替你猜。</p>
-            <SearchForm size="lg" />
-            <HotSearches />
-          </div>
-          <div className="hero-visual" aria-hidden="true">
-            <div className="hero-badge">跨平台比價 × 規格比較<br />創作者推薦 × 來源透明</div>
-            <ProductArt kind="laptop" accent="#3D8BC9" backdrop={false} className="hv-1" />
-            <ProductArt kind="camera" accent="#8D6E63" backdrop={false} className="hv-2" />
-            <ProductArt kind="coffee" accent="#4E342E" backdrop={false} className="hv-3" />
-          </div>
-        </div>
-      </section>
+      <h1 className="sr-only">SnowRealm Commerce：探索全球好物，用更聰明的方式購物</h1>
+      <HeroCarousel slides={heroSlides()} backdrop={<Landscape variant="hero" />}>
+        <SearchForm size="lg" />
+        <HotSearches />
+      </HeroCarousel>
 
       {/* ── tool strip ── */}
       <div className="tool-strip">
@@ -97,7 +109,7 @@ export default async function Home() {
         <Link href="/compare"><GitCompareArrows size={28} aria-hidden="true" /><span><b>規格比較</b><small>未知就標未知</small></span></Link>
         <Link href="/tools/budget"><Wallet size={28} aria-hidden="true" /><span><b>預算計算</b><small>三種組合・總成本</small></span></Link>
         <Link href="/tools/pc-builder"><Cpu size={28} aria-hidden="true" /><span><b>PC 配備搭配器</b><small>相容性檢查</small></span></Link>
-        <div className="soon"><Gift size={28} aria-hidden="true" /><span><b>送禮推薦</b><small>即將推出</small></span></div>
+        <Link href="/tools/gifts"><Gift size={28} aria-hidden="true" /><span><b>送禮推薦</b><small>不需個資</small></span></Link>
         <div className="soon"><Sparkles size={28} aria-hidden="true" /><span><b>AI 購物顧問</b><small>即將推出</small></span></div>
       </div>
 

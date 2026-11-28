@@ -2,7 +2,7 @@
 
 依 SPEC V1.1 §30 路線圖整理。每輪工作結束更新；`[x]` 已完成並驗證、`[ ]` 未完成、`[~]` 部分完成、`[!]` BLOCKED（需外部授權或 Owner 決定）。
 
-最後更新：2026-11-29（第 3 輪）
+最後更新：2026-11-29（第 4 輪）
 
 ## P0 基礎
 - [x] Monorepo、模組化單體、ADR-001、README（SR-001）
@@ -15,6 +15,7 @@
 - [ ] 確認 GitHub Actions CI 實際通過
 - [!] Neon 正式資料庫 adapter + `app_definer` 角色（Owner：後端 DB 稍後做）
 - [!] SnowRealm Identity OIDC 正式登入（SR-002，需盤點既有 Identity）
+- [~] SR-002 盤點：Insight／AI島 部落格已完成（`docs/blog-reference-insight-ai-island.md`）；Identity、Games 未盤點
 - [ ] Vault（憑證只存 `vault://` 參照，Vault 本體未做）
 - [ ] Secret scanning / SCA 加入 CI
 - [ ] Outbox dispatcher（重試、DLQ、replay）
@@ -26,6 +27,11 @@
 - [x] T01 規格比較、比較清單、願望清單（訪客本機）
 - [x] T06 本站點擊排行（方法公開，非銷量）
 - [x] 首頁改版（依參考圖）、輪播、跑馬燈、手機版
+- [x] 首頁橫幅輪播（4 組標題＋按鈕；圖片放 `public/banners/hero-1~4.webp`）
+- [ ] 放入首頁橫幅照片（需要把 4 張圖存成檔案）
+- [x] Favicon、Apple touch icon、PWA manifest、離線頁、Service Worker（開發環境為自我移除）
+- [x] 版面互相遮擋檢查（375／1024／1300／1536／1600px，主要頁面皆無遮擋）
+- [x] 修正：開發環境整頁每 2–3 秒自動重新整理
 - [x] Content 模組：文章狀態機、核准綁定內容、排程函式、官方推薦獨立審核
 - [x] 選購指南前台 `/journal`、文章頁、內容後台 `/admin/content`
 - [x] 排程發布接上 Cron（`/api/cron/publish-scheduled` + `vercel.json`，需設定 `CRON_SECRET`）
@@ -43,11 +49,20 @@
 ## P2 買家中心・八大工具完整版
 - [x] T02 預算計算（`/tools/budget`：省錢／平衡／預算內進階，已知總成本、超額與未知費用明示）
 - [x] T03 PC Builder（`/tools/pc-builder`：11 條版本化規則，缺規格標「無法確認」、電源餘裕、總成本）
-- [ ] T05 送禮推薦
-- [ ] T07 優惠探索
+- [x] T05 送禮推薦（`/tools/gifts`：場合、興趣、預算，不收個資，附推薦理由）
+- [x] T07 優惠探索（`/deals`：有來源與期限、過期自動下架、折價碼、即將開始）
 - [ ] T08 願望清單登入同步、分享、匯出
 - [ ] 買家中心（帳號、隱私請求、通知）
 - [ ] 評論摘要（需授權來源）、翻新品比較
+
+## 部落格強化（參考 Insight／AI島）
+- [ ] 文章目錄、閱讀時間、閱讀進度（由區塊產生）
+- [ ] 系列文章與上下篇導覽
+- [ ] 中文全文搜尋（pg_trgm 或分詞）
+- [ ] Callout 區塊（info／warn／success）、作者身分（本人／官方／編輯部）
+- [ ] 草稿預覽連結（隨機、會過期、可撤銷）
+- [ ] RSS、電子報訂閱
+- [ ] 留言（預設待審核、稽核紀錄）
 
 ## P3 Creators・Page Builder・Academy
 - [ ] 創作者品牌站（獨立 slug、自訂網域）
@@ -63,7 +78,7 @@
 - [ ] 自有品牌、企業 SaaS（P9）
 
 ## 品質
-- [x] 單元與整合測試（102 項）
+- [x] 單元與整合測試（113 項）
 - [x] 手機 375px／桌面 1440px 無橫向捲動
 - [ ] Playwright E2E + axe 無障礙檢查（QA-11）
 - [ ] 負載與 CWV 量測

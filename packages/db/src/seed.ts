@@ -17,6 +17,7 @@ export const IDS = {
   link: (n: number) => id('e0000001', n),
   product: (n: number) => id('c0000001', n),
   article: (n: number) => id('f0000001', n),
+  promo: (n: number) => id('f0000002', n),
 } as const;
 
 export const DEV_SUBJECTS = {
@@ -505,6 +506,15 @@ export async function seed(db: Db): Promise<boolean> {
         }
       }
     }
+    // ── promotions (synthetic; each has a source, observed time and end time) ──
+    for (const p of PROMOS) {
+      await insert(q, 'promotions', [{
+        id: IDS.promo(p.n), offer_id: IDS.offer(p.offer), kind: p.kind, title: p.title, description: p.description ?? '',
+        coupon_code: p.code ?? null, was_price_minor: p.was ? String(BigInt(p.was) * 100n) : null,
+        discount_minor: p.off ? String(BigInt(p.off) * 100n) : null, discount_percent: p.pct ?? null, currency: 'TWD',
+        starts_at: p.starts, ends_at: p.ends, terms: p.terms ?? '', source_id: SRC_OFFERS, observed_at: OBSERVED, status: p.status ?? 'active',
+      }]);
+    }
     await insert(q, 'compatibility_rules', [
       { rule_key: 'gpu.length_fits_case', version: 1, category_pair: 'gpus:cases', expression: { lte: ['gpu.length_mm', 'case.max_gpu_length_mm'] }, source: 'synthetic-fixture' },
     ]);
@@ -650,6 +660,26 @@ export const ARTICLES: ArticleSeed[] = [
       { type: 'product', product_id: IDS.product(2), note: '16 吋、90 Wh' },
       { type: 'tip', text: '這篇通過官方推薦審核，所以出現在官方選購指南；購買連結仍使用創作者 B 自己的聯盟連結。' },
     ] },
+];
+
+interface PromoSeed {
+  n: number; offer: number; kind: 'price_drop' | 'coupon' | 'card_rebate' | 'bundle' | 'event'; title: string; description?: string;
+  code?: string; was?: number; off?: number; pct?: number; starts: string; ends: string; terms?: string; status?: 'active' | 'withdrawn';
+}
+/** Fixed dates around 2026-11-29 (Black Friday / Cyber Monday / 雙12). Tests pass an explicit "now". */
+export const PROMOS: PromoSeed[] = [
+  { n: 1, offer: 101, kind: 'price_drop', title: '黑五限時降價', was: 49900, starts: '2026-11-27T00:00:00+08:00', ends: '2026-12-01T23:59:59+08:00', terms: '數量有限，售完為止（合成）' },
+  { n: 2, offer: 102, kind: 'card_rebate', title: '指定信用卡回饋 8%', pct: 8, starts: '2026-11-01T00:00:00+08:00', ends: '2026-12-31T23:59:59+08:00', terms: '回饋上限與適用卡別依商城公告（合成）' },
+  { n: 3, offer: 120, kind: 'coupon', title: '降噪耳機折價券', code: 'QUIET500', off: 500, starts: '2026-11-25T00:00:00+08:00', ends: '2026-12-02T23:59:59+08:00', terms: '滿 NT$10,000 可用，每帳號限用一次（合成）' },
+  { n: 4, offer: 125, kind: 'event', title: 'Cyber Monday 相機節', description: '指定相機機身加贈記憶卡（合成）', starts: '2026-11-30T00:00:00+08:00', ends: '2026-12-03T23:59:59+08:00' },
+  { n: 5, offer: 106, kind: 'price_drop', title: 'OLED 筆電週末特價', was: 42900, starts: '2026-11-28T00:00:00+08:00', ends: '2026-11-30T23:59:59+08:00' },
+  { n: 6, offer: 137, kind: 'coupon', title: '露營咖啡季', code: 'CAMP200', off: 200, starts: '2026-11-20T00:00:00+08:00', ends: '2026-12-15T23:59:59+08:00', terms: '限指定商品（合成）' },
+  { n: 7, offer: 139, kind: 'price_drop', title: '帳篷雙12預熱', was: 10980, starts: '2026-12-01T00:00:00+08:00', ends: '2026-12-12T23:59:59+08:00' },
+  { n: 8, offer: 151, kind: 'bundle', title: '處理器＋主機板組合優惠', description: '同時購買指定主機板折 NT$800（合成）', off: 800, starts: '2026-11-15T00:00:00+08:00', ends: '2026-12-20T23:59:59+08:00' },
+  { n: 9, offer: 161, kind: 'price_drop', title: 'DDR5 記憶體降價', was: 3790, starts: '2026-11-22T00:00:00+08:00', ends: '2026-12-06T23:59:59+08:00' },
+  { n: 10, offer: 129, kind: 'card_rebate', title: '行動支付回饋 5%', pct: 5, starts: '2026-11-10T00:00:00+08:00', ends: '2026-12-10T23:59:59+08:00' },
+  { n: 11, offer: 133, kind: 'price_drop', title: '雙11 檯燈特價（已結束）', was: 2390, starts: '2026-11-01T00:00:00+08:00', ends: '2026-11-12T23:59:59+08:00' },
+  { n: 12, offer: 147, kind: 'coupon', title: '外套折價券（商城已撤回）', code: 'SHELL300', off: 300, starts: '2026-11-20T00:00:00+08:00', ends: '2026-12-31T23:59:59+08:00', status: 'withdrawn' },
 ];
 
 const HEADER = 'record_type,external_id,ref_external_id,metric_type,occurred_at,sub_id,order_amount,commission,currency,status,reason';

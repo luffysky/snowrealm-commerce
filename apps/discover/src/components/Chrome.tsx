@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Suspense } from 'react';
-import { Bell, BookOpen, ChevronDown, Compass, GraduationCap, Grid2x2, Heart, PlayCircle, Search, ShieldCheck, Sparkles, UserRound, Users, Wrench } from 'lucide-react';
+import { BadgePercent, Bell, BookOpen, ChevronDown, Compass, Grid2x2, Heart, Search, ShieldCheck, Sparkles, UserRound, Users, Wrench } from 'lucide-react';
 import type { Market } from '@sr/catalog';
 import { Landscape } from './art/Landscape.tsx';
 import { Logo } from './art/Logo.tsx';
@@ -27,9 +27,8 @@ export function Header({ markets, categories }: { markets: Market[]; categories:
           </Suspense>
           <Link href="/#tools"><Wrench size={17} aria-hidden="true" />購物工具</Link>
           <Link href="/journal"><BookOpen size={17} aria-hidden="true" />選購指南</Link>
-          <span className="nav-soon" title="Studio P4 規劃中"><PlayCircle size={17} aria-hidden="true" />影音</span>
+          <Link href="/deals"><BadgePercent size={17} aria-hidden="true" />優惠</Link>
           <Link href="/#creators"><Users size={17} aria-hidden="true" />創作者</Link>
-          <span className="nav-soon" title="Academy P3 規劃中"><GraduationCap size={17} aria-hidden="true" />Academy 學院</span>
         </nav>
         <div className="header-actions">
           <label className="market-select">
@@ -125,7 +124,7 @@ export function Footer() {
         </nav>
         <nav aria-label="購物工具">
           <h3>購物工具</h3>
-          <Link href="/compare">商品比較器</Link><Link href="/search">跨平台比價</Link><Link href="/wishlist">願望清單</Link><span>PC 配備搭配器（規劃中）</span>
+          <Link href="/compare">商品比較器</Link><Link href="/tools/budget">預算計算</Link><Link href="/tools/pc-builder">PC 配備搭配器</Link><Link href="/tools/gifts">送禮推薦</Link><Link href="/deals">優惠探索</Link><Link href="/wishlist">願望清單</Link>
         </nav>
         <nav aria-label="關於">
           <h3>關於 SnowRealm</h3>

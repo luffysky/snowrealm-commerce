@@ -9,9 +9,9 @@ export const TOOLS = [
   { id: 'T02', key: 'budget', name: '預算計算', status: 'live', href: '/tools/budget' },
   { id: 'T03', key: 'pc-builder', name: 'PC Builder', status: 'live', href: '/tools/pc-builder' },
   { id: 'T04', key: 'advisor', name: 'AI 購物顧問', status: 'planned', href: null },
-  { id: 'T05', key: 'gifts', name: '送禮推薦', status: 'planned', href: null },
+  { id: 'T05', key: 'gifts', name: '送禮推薦', status: 'live', href: '/tools/gifts' },
   { id: 'T06', key: 'rankings', name: '商品排行', status: 'live', href: '/#rankings' },
-  { id: 'T07', key: 'deals', name: '優惠探索', status: 'planned', href: null },
+  { id: 'T07', key: 'deals', name: '優惠探索', status: 'live', href: '/deals' },
   { id: 'T08', key: 'wishlist', name: '願望清單', status: 'planned', href: null },
 ] as const;
 
@@ -131,3 +131,5 @@ export async function totalCost(q: Queryable, input: { offer_ids: string[]; mark
 
 export * from './pc.ts';
 export * from './budget.ts';
+export * from './deals.ts';
+export * from './gifts.ts';

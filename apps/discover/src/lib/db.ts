@@ -1,4 +1,6 @@
 import 'server-only';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { syncModuleRegistry } from '@sr/core';
 import { migrate, openDb, seed, type Db } from '@sr/db';
 
@@ -11,7 +13,9 @@ export function getDb(): Promise<Db> {
       // SR-003: Neon adapter is BLOCKED until the runtime role / definer-owner setup is signed off.
       throw new Error('DATABASE_URL is set but the Neon adapter is not enabled yet (BLOCKED, see docs/adr/ADR-001).');
     }
-    const db = await openDb(process.env.PGLITE_DIR ?? '.data/pglite');
+    // Keep the dev database OUTSIDE the project tree: the dev server's file watcher would otherwise
+    // see PGlite's writes as source changes and refresh the page in a loop.
+    const db = await openDb(process.env.PGLITE_DIR ?? join(tmpdir(), 'snowrealm-commerce-dev', 'pglite'));
     await migrate(db);
     await syncModuleRegistry(db);
     await seed(db);
