@@ -136,3 +136,37 @@ export async function experimentAction(form: FormData) {
             : m.closeExperiment(q, ctx, id, { action: str(form, 'action') === 'complete' ? 'complete' : 'stop', conclusion: str(form, 'conclusion') as 'inconclusive', note: str(form, 'note'), today }));
   }, { create: '已建立實驗草稿', register: '已事前登記，計畫已鎖定', result: '已記錄結果', close: '實驗已結束' }[op] ?? '已處理');
 }
+
+export async function surveyAction(form: FormData) {
+  const op = str(form, 'op');
+  const id = str(form, 'id');
+  const perm = op === 'open' || op === 'close' ? 'radar:manage' : 'radar:edit';
+  let msg = '';
+  let target = `/admin/radar?tab=surveys${id ? `&survey=${id}` : ''}`;
+  try {
+    const ctx = await requireTenant(perm, OFFICIAL_TENANT_SLUG);
+    await withTenant(await getDb(), ctx, async (q): Promise<unknown> => {
+      if (op === 'create') {
+        const r = await radar.createFromTemplate(q, ctx, { template: str(form, 'template'), key: str(form, 'key'), title: str(form, 'title') || undefined, target_responses: num(form, 'target'), market_id: 'TW' });
+        target = `/admin/radar?tab=surveys&survey=${r.id}`;
+        return r;
+      }
+      if (op === 'open') {
+        const closes = str(form, 'closes_on');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(closes)) throw new ProblemError('bad_request', '請選結束日');
+        return radar.openSurvey(q, ctx, id, new Date(), new Date(`${closes}T23:59:59+08:00`));
+      }
+      if (op === 'close') return radar.closeSurvey(q, ctx, id);
+      if (op === 'interview') {
+        const answers: Record<string, unknown> = {};
+        for (const k of new Set(form.keys())) if (/^[a-z]\d{1,2}$/.test(k) && str(form, k)) answers[k] = str(form, k);
+        return radar.recordInterview(q, ctx, id, str(form, 'participant'), answers);
+      }
+      throw new ProblemError('bad_request', 'unknown operation');
+    });
+  } catch (e) {
+    msg = message(e);
+  }
+  revalidatePath('/admin/radar');
+  redirect(`${target}&${msg ? `error=${encodeURIComponent(msg)}` : `ok=${encodeURIComponent('已處理')}`}`);
+}

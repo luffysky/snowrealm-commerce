@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, CircleHelp, Info, RotateCcw, XCircle } from 'lucide-react';
-import { formatMinor } from '@sr/contracts';
+import { formatMinor } from '@sr/contracts/money'; // zod-free entry: keeps schemas out of the browser bundle
 
 export type SlotOptions = Record<string, Array<{ variant_id: string; name: string; price_minor: string | null; currency: string | null; specs: string }>>;
 type Slot = { slot: string; label: string; required: boolean };

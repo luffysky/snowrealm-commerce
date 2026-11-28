@@ -121,7 +121,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
               <ProductArt kind={p.art} accent="#B58A50" />
             </div>
             <div className="gallery-main">
-              <ProductArt kind={p.art} accent={p.accent} label={`${p.name} 示意圖（非實拍）`} />
+              <ProductArt kind={p.art} accent={p.accent} label={`${p.name} 示意圖（非實拍）`} priority />
               {p.tags[0] && <TagBadge tag={p.tags[0]} />}
             </div>
           </div>

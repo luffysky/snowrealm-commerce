@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Noto_Sans_TC, Noto_Serif_TC } from 'next/font/google';
+import { Noto_Serif_TC } from 'next/font/google';
 import { listCategories, listMarkets } from '@sr/catalog';
 import { withPublic } from '@sr/db';
 import { Footer, Header } from '@/components/Chrome.tsx';
@@ -9,8 +9,10 @@ import { getDb } from '@/lib/db.ts';
 import { SITE_INDEXABLE, SITE_URL } from '@/lib/seo.ts';
 import './globals.css';
 
-const sans = Noto_Sans_TC({ weight: ['400', '500', '700'], subsets: ['latin'], variable: '--font-sans-loaded', display: 'swap', preload: false });
-const serif = Noto_Serif_TC({ weight: ['600', '700'], subsets: ['latin'], variable: '--font-serif-loaded', display: 'swap', preload: false });
+// Performance (docs/perf.md): body text uses the device's own CJK font; each Noto weight adds ~108
+// @font-face rules (~100 KB render-blocking CSS) plus font files. Only the brand serif is loaded,
+// in the one weight headings use.
+const serif = Noto_Serif_TC({ weight: ['700'], subsets: ['latin'], variable: '--font-serif-loaded', display: 'swap', preload: false });
 
 export const metadata: Metadata = {
   title: { default: 'SnowRealm Commerce — 探索全球好物，用更聰明的方式購物', template: '%s · SnowRealm Commerce' },
@@ -29,7 +31,7 @@ export const viewport: Viewport = { width: 'device-width', initialScale: 1, view
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const { markets, categories } = await withPublic(await getDb(), async (q) => ({ markets: await listMarkets(q), categories: await listCategories(q) }));
   return (
-    <html lang="zh-Hant-TW" className={`${sans.variable} ${serif.variable}`}>
+    <html lang="zh-Hant-TW" className={serif.variable}>
       <body>
         <a className="skip" href="#main">跳至主要內容</a>
         <div className="dev-banner" role="note" aria-label={BANNER}>

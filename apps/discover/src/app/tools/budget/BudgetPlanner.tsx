@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { AlertTriangle, CheckCircle2, Minus, Plus } from 'lucide-react';
-import { formatMinor } from '@sr/contracts';
+import { formatMinor } from '@sr/contracts/money'; // zod-free entry: keeps schemas out of the browser bundle
 
 interface Plan {
   key: string; label: string; known_total_minor: string; within_budget: boolean; over_by_minor: string; remaining_minor: string; unknown_fee_items: number;

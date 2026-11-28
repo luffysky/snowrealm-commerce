@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { BadgePercent, Check } from 'lucide-react';
-import { formatMinor } from '@sr/contracts';
+import { formatMinor } from '@sr/contracts/money'; // zod-free entry: keeps schemas out of the browser bundle
 import { ProductArt } from '@/components/art/ProductArt.tsx';
 import { WishButton } from '@/components/client/lists.tsx';
 

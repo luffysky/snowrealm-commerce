@@ -7,6 +7,7 @@ import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
 export interface HeroSlide {
   key: string;
   image?: string;           // /banners/hero-N.webp — omitted when the file is missing (illustrated scene shows instead)
+  imageSmall?: string;      // 960px version for phones
   position?: string;        // CSS object-position for the photo
   eyebrow: string;
   title: string;
@@ -18,6 +19,8 @@ export interface HeroSlide {
  * Home hero banner carousel. Cross-fades between slides; the search bar (children) stays put.
  * Autoplay pauses on hover/focus, when the tab is hidden, and is off for prefers-reduced-motion.
  * Inactive slides are `inert` so keyboard and screen readers only reach the visible one.
+ * Photos: the first slide's <img> is in the server HTML with high priority (it's the LCP element); phones
+ * get a 960px file. The next slide is fetched after the page has loaded, the rest only when they come up.
  */
 export function HeroCarousel({ slides, interval = 6500, backdrop, children }: { slides: HeroSlide[]; interval?: number; backdrop: ReactNode; children: ReactNode }) {
   const [i, setI] = useState(0);
@@ -26,6 +29,14 @@ export function HeroCarousel({ slides, interval = 6500, backdrop, children }: { 
   const [reduced, setReduced] = useState(false);
   const n = slides.length;
   const go = useCallback((k: number) => setI(((k % n) + n) % n), [n]);
+  const [seen, setSeen] = useState<Set<number>>(() => new Set([0]));
+
+  // warm the next slide once the page is idle, and every slide as soon as it becomes (or is about to become) active
+  useEffect(() => {
+    const add = (...ks: number[]) => setSeen((prev) => (ks.every((k) => prev.has(k)) ? prev : new Set([...prev, ...ks])));
+    if (document.readyState === 'complete') add(i, (i + 1) % n);
+    else { const on = () => add(i, (i + 1) % n); addEventListener('load', on, { once: true }); return () => removeEventListener('load', on); }
+  }, [i, n]);
 
   useEffect(() => {
     const mq = matchMedia('(prefers-reduced-motion: reduce)');
@@ -49,7 +60,12 @@ export function HeroCarousel({ slides, interval = 6500, backdrop, children }: { 
         <div key={s.key} className={`hc-slide ${k === i ? 'on' : ''}`} role="group" aria-roledescription="slide" aria-label={`${k + 1} / ${n}：${s.title}`}
           aria-hidden={k !== i} inert={k !== i}>
           {/* decorative photo; if the file is missing the illustrated backdrop shows through */}
-          {s.image && <div className="hc-photo" style={{ backgroundImage: `url(${s.image})`, backgroundPosition: s.position ?? 'center' }} />}
+          {s.image && seen.has(k) && (
+            <picture className="hc-photo">
+              {s.imageSmall && <source media="(max-width: 760px)" srcSet={s.imageSmall} />}
+              <img src={s.image} alt="" decoding="async" fetchPriority={k === 0 ? 'high' : 'low'} style={{ objectPosition: s.position ?? 'center' }} />
+            </picture>
+          )}
           <div className="wrap hc-copy">
             <p className="hc-eyebrow">{s.eyebrow}</p>
             <h2 className="hc-title">{s.title}</h2>

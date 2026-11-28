@@ -1,4 +1,4 @@
-import { formatMinor } from '@sr/contracts';
+import { formatMinor } from '@sr/contracts/money'; // zod-free entry: keeps schemas out of the browser bundle
 
 export const money = (minor: string | bigint, currency: string) => formatMinor(minor, currency);
 

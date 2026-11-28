@@ -11,9 +11,10 @@
 
 ```bash
 pnpm install
-pnpm test          # 170 個測試：RLS 租戶隔離、vertical slice、搜尋、內容流程、部落格、留言、SEO、PC 相容性、預算、優惠、送禮、願望清單、Market Radar、隱私請求、契約
+pnpm test          # 182 個測試：RLS 租戶隔離、vertical slice、搜尋、內容流程、部落格、留言、SEO、PC 相容性、預算、優惠、送禮、願望清單、Market Radar、隱私請求、契約
 pnpm dev           # http://localhost:3100
 pnpm scan:secrets  # 掃描已追蹤檔案中的金鑰與憑證
+node scripts/perf.mjs http://localhost:3200   # 對正式版 build 量 Core Web Vitals 與負載（見 docs/perf.md）
 PW_CHANNEL=chrome pnpm e2e   # Playwright E2E + axe（桌面＋手機）；用本機 Chrome，或先 pnpm exec playwright install chromium
 ```
 
@@ -21,7 +22,7 @@ PW_CHANNEL=chrome pnpm e2e   # Playwright E2E + axe（桌面＋手機）；用�
 
 - 首頁 `/`、搜尋 `/search`、商品 `/products/{id}`、比較 `/compare`、願望清單 `/wishlist`、選購指南 `/journal`
 - 買家中心 `/me`：本機清單、通知偏好、查詢／下載／更正／刪除我的資料（開發用買家：`/dev/login?as=buyer`）；隱私請求後台 `/admin/privacy`
-- 購物節日曆 `/calendar`（API：`/v1/calendar`）；Market Radar 後台 `/admin/radar`：來源授權矩陣、觀測資料、商機看板、實驗事前登記、競品矩陣、節日確認
+- 購物節日曆 `/calendar`（API：`/v1/calendar`）；Market Radar 後台 `/admin/radar`：來源授權矩陣、觀測資料、商機看板、實驗事前登記、問卷與訪談、競品矩陣、節日確認；匿名問卷 `/research/shopping-habits-2026`
 - 工具：預算計算 `/tools/budget`、PC 配備搭配器 `/tools/pc-builder`、送禮推薦 `/tools/gifts`、優惠探索 `/deals`
 - 首頁橫幅圖片：放在 `apps/discover/public/banners/hero-1.webp` ～ `hero-4.webp`（沒有檔案時自動用插畫背景）
 - 選購指南：文章搜尋 `/journal?q=`、RSS `/journal/feed.xml`、目錄／閱讀進度／系列文章、讀者留言（審核後公開）

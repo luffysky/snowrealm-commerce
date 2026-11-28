@@ -1090,6 +1090,110 @@ grant select, insert, update on competitors, research_opportunities, experiments
 grant select, insert on experiment_results to app_runtime;
 `;
 
+/**
+ * Consumer surveys and interview guides (SPEC §04 消費者洞察, SR-009, QA-15).
+ * - questions are frozen once a survey opens (trigger), so every response answers the same version
+ * - anonymous answers arrive only through submit_survey_response(): survey must be open and in its
+ *   window; respondents confirm 18+ and consent; a daily-rotating submitter hash limits repeats
+ * - each respondent gets a one-time withdrawal code (only its hash is stored); withdrawing wipes
+ *   the answers and removes them from every report
+ * - reports are aggregated by the module with a minimum group size (small counts suppressed)
+ */
+const m0011_surveys = /* sql */ `
+create table surveys (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  key text not null check (key ~ '^[a-z0-9][a-z0-9-]{1,60}$'),
+  kind text not null check (kind in ('survey','interview')),
+  template text not null,
+  title text not null check (length(title) between 4 and 80),
+  intro text not null default '',
+  consent_version text not null,
+  questions jsonb not null check (jsonb_typeof(questions) = 'array' and jsonb_array_length(questions) between 1 and 40),
+  target_responses int not null check (target_responses between 1 and 5000),
+  min_group_size int not null default 5 check (min_group_size between 3 and 50),
+  market_id text not null references markets(id),
+  state text not null default 'draft' check (state in ('draft','open','closed')),
+  opens_at timestamptz,
+  closes_at timestamptz,
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  unique (tenant_id, key),
+  check (state = 'draft' or (opens_at is not null and closes_at is not null and closes_at > opens_at))
+);
+
+create table survey_responses (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  survey_id uuid not null references surveys(id),
+  answers jsonb not null check (jsonb_typeof(answers) = 'object'),
+  consent_version text not null,
+  submitter_hash text,
+  withdraw_hash text unique,
+  participant_code text,
+  withdrawn_at timestamptz,
+  created_at timestamptz not null default now(),
+  check (withdrawn_at is null or answers = '{}'::jsonb)
+);
+create index survey_responses_survey on survey_responses(survey_id, withdrawn_at);
+create index survey_responses_submitter on survey_responses(submitter_hash, created_at);
+
+create or replace function surveys_freeze() returns trigger language plpgsql as $$
+begin
+  if old.state <> 'draft' and (new.questions, new.consent_version, new.min_group_size) is distinct from (old.questions, old.consent_version, old.min_group_size) then
+    raise exception 'survey questions are frozen once opened' using errcode = '42501';
+  end if;
+  if old.state = 'closed' and new.state <> 'closed' then
+    raise exception 'a closed survey cannot reopen' using errcode = '42501';
+  end if;
+  return new;
+end $$;
+create trigger surveys_freeze before update on surveys for each row execute function surveys_freeze();
+
+alter table surveys enable row level security;
+alter table surveys force row level security;
+create policy surveys_tenant on surveys using (tenant_id = app_tenant_id()) with check (tenant_id = app_tenant_id());
+create policy surveys_public on surveys for select using (
+  state = 'open' and kind = 'survey' and now() between opens_at and closes_at
+  and exists (select 1 from tenants t where t.id = surveys.tenant_id and t.status = 'active'));
+alter table survey_responses enable row level security;
+alter table survey_responses force row level security;
+create policy survey_responses_tenant on survey_responses using (tenant_id = app_tenant_id()) with check (tenant_id = app_tenant_id());
+
+grant select, insert, update on surveys to app_runtime;
+grant select (id, tenant_id, survey_id, answers, consent_version, participant_code, withdrawn_at, created_at) on survey_responses to app_runtime;
+grant insert on survey_responses to app_runtime;
+
+create or replace function submit_survey_response(p_survey uuid, p_answers jsonb, p_consent_version text, p_submitter text, p_withdraw_hash text)
+returns uuid language plpgsql volatile security definer set search_path = public as $$
+declare s record; v_id uuid;
+begin
+  select id, tenant_id, consent_version into s from surveys
+   where id = p_survey and state = 'open' and kind = 'survey' and now() between opens_at and closes_at;
+  if s.id is null then raise exception 'survey not open' using errcode = 'P0002'; end if;
+  if p_consent_version is distinct from s.consent_version then raise exception 'consent version mismatch' using errcode = '22023'; end if;
+  if length(coalesce(p_submitter, '')) < 16 or length(coalesce(p_withdraw_hash, '')) <> 64 then raise exception 'bad submitter' using errcode = '22023'; end if;
+  if (select count(*) from survey_responses where survey_id = p_survey and submitter_hash = p_submitter) >= 1 then
+    raise exception 'already answered' using errcode = 'P0001';
+  end if;
+  insert into survey_responses (tenant_id, survey_id, answers, consent_version, submitter_hash, withdraw_hash)
+  values (s.tenant_id, p_survey, p_answers, p_consent_version, p_submitter, p_withdraw_hash) returning id into v_id;
+  return v_id;
+end $$;
+revoke all on function submit_survey_response(uuid, jsonb, text, text, text) from public;
+grant execute on function submit_survey_response(uuid, jsonb, text, text, text) to app_runtime;
+
+create or replace function withdraw_survey_response(p_withdraw_hash text)
+returns boolean language plpgsql volatile security definer set search_path = public as $$
+begin
+  update survey_responses set answers = '{}'::jsonb, withdrawn_at = now(), submitter_hash = null
+   where withdraw_hash = p_withdraw_hash and withdrawn_at is null;
+  return found;
+end $$;
+revoke all on function withdraw_survey_response(text) from public;
+grant execute on function withdraw_survey_response(text) to app_runtime;
+`;
+
 export const MIGRATIONS: Migration[] = [
   { id: '0001_core', sql: m0001_core },
   { id: '0002_merchandising', sql: m0002_merchandising },
@@ -1101,4 +1205,5 @@ export const MIGRATIONS: Migration[] = [
   { id: '0008_market_radar', sql: m0008_market_radar },
   { id: '0009_privacy', sql: m0009_privacy },
   { id: '0010_research', sql: m0010_research },
+  { id: '0011_surveys', sql: m0011_surveys },
 ];

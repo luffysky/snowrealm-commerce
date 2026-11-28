@@ -95,7 +95,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ site: 
             <span className="article-share"><ShareButton title={a.title} /></span>
           </div>
         </div>
-        <div className="article-hero"><ProductArt kind={a.hero_art} accent={a.hero_accent} /></div>
+        <div className="article-hero"><ProductArt kind={a.hero_art} accent={a.hero_accent} priority /></div>
       </header>
 
       {hasProducts && (

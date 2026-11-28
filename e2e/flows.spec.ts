@@ -192,3 +192,49 @@ test('market radar research: board blocks unlicensed evidence; experiment plan s
   await page.goto('/admin/radar?tab=competitors');
   await expect(page.getByRole('table', { name: '競品矩陣' })).toContainText('PCPartPicker');
 });
+
+test('survey: adults + consent, withdrawal code works once, report updates', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'writes data; desktop only');
+  // a fresh "respondent" each run (one answer per person per day)
+  await page.setExtraHTTPHeaders({ 'x-forwarded-for': `10.${Date.now() % 250}.${Math.floor(Math.random() * 250)}.9` });
+  await page.goto('/research/shopping-habits-2026');
+  await page.getByLabel('比價網站').check();
+  await page.getByLabel('規格比較').check();
+  await page.getByLabel('4 分').first().check();
+  await page.getByRole('textbox').first().fill('運費資訊太晚才看到，請聯絡 test@example.com');
+  await page.getByLabel('我已年滿 18 歲').check();
+  await page.getByLabel('我已閱讀並同意以上研究說明').check();
+  await page.getByRole('button', { name: '送出問卷' }).click();
+  const code = (await page.locator('.withdraw-code code').textContent())!.trim();
+  expect(code).toMatch(/^[A-Z2-9]{5}-[A-Z2-9]{5}$/);
+
+  await page.goto('/research/withdraw');
+  await page.getByLabel('撤回代碼').fill(code);
+  await page.getByRole('button', { name: '撤回作答' }).click();
+  await expect(page.getByText('已撤回，你的答案已刪除。')).toBeVisible();
+  await page.goto('/research/withdraw');
+  await page.getByLabel('撤回代碼').fill(code);
+  await page.getByRole('button', { name: '撤回作答' }).click();
+  await expect(page.getByText('找不到這組代碼')).toBeVisible();
+
+  await page.goto('/dev/login?as=official&next=/admin/radar?tab=surveys');
+  await page.goto('/admin/radar?tab=surveys');
+  await expect(page.getByRole('heading', { name: /彙總報表/ })).toBeVisible();
+  await expect(page.locator('.bars').first()).toBeVisible();
+  await expect(page.getByText('< 5').first()).toBeVisible(); // small groups are hidden
+});
+
+test('art and banners load as cached images (no broken images, no inline landscape SVG)', async ({ page }) => {
+  for (const path of ['/', '/search', '/products/c0000001-0000-4000-8000-000000000001', '/journal']) {
+    await page.goto(path, { waitUntil: 'networkidle' });
+    await page.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 600) { window.scrollTo(0, y); await new Promise((r) => setTimeout(r, 60)); } });
+    await page.waitForLoadState('networkidle');
+    const broken = await page.evaluate(() => Array.from(document.images).filter((i) => i.complete && i.naturalWidth === 0 && i.getAttribute('src')).map((i) => i.getAttribute('src')));
+    expect(broken, path).toEqual([]);
+    const bigInline = await page.evaluate(() => Array.from(document.querySelectorAll("svg")).filter((s) => s.outerHTML.length > 8000).length);
+    expect(bigInline, `${path}: large inline SVGs`).toBe(0);
+  }
+  const art = await page.request.get('/art/p/laptop-3d8bc9.svg?v=1');
+  expect(art.headers()['content-type']).toContain('image/svg+xml');
+  expect(art.headers()['cache-control']).toContain('immutable');
+});

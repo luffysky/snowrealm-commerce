@@ -268,14 +268,18 @@ const KINDS: Record<string, Draw> = {
   ),
 };
 
-export function ProductArt({ kind, accent, className, backdrop = true, label }: {
-  kind: string; accent: string; className?: string; backdrop?: boolean; label?: string;
-}) {
+export const ART_KINDS = Object.keys(KINDS);
+/** Bump when drawings change so browsers fetch the new files. */
+export const ART_VERSION = 1;
+
+/** The drawing as a standalone SVG element; rendered once per (kind, accent) by /art/p/[file]. */
+export function ProductArtSvg({ kind, accent }: { kind: string; accent: string }) {
   const a = /^#[0-9a-f]{6}$/i.test(accent) ? accent : '#62756B';
   const id = `pa-${kind}-${a.slice(1)}`;
   const draw = KINDS[kind] ?? KINDS.box!;
+  const backdrop = true;
   return (
-    <svg className={className} viewBox="0 0 400 300" role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">
       <defs>
         <radialGradient id={`${id}-bg`} cx=".5" cy=".42" r=".75">
           <stop offset="0" stopColor={shade(a, 150)} stopOpacity=".55" />
@@ -296,5 +300,21 @@ export function ProductArt({ kind, accent, className, backdrop = true, label }: 
       <ellipse cx="200" cy="246" rx="150" ry="14" fill="#000" opacity=".12" />
       {draw(a, id)}
     </svg>
+  );
+}
+
+/**
+ * Product illustration as a cached image (one static SVG per kind + accent) instead of inline SVG —
+ * inline copies were repeated in the HTML and again in the React payload on every listing page.
+ * Lazy by default; pass `priority` for the art that is the main image above the fold.
+ */
+export function ProductArt({ kind, accent, className, label, priority = false }: {
+  kind: string; accent: string; className?: string; label?: string; priority?: boolean;
+}) {
+  const k = KINDS[kind] ? kind : 'box';
+  const a = /^#[0-9a-f]{6}$/i.test(accent) ? accent.slice(1).toLowerCase() : '62756b';
+  return (
+    <img className={`art ${className ?? ''}`} src={`/art/p/${k}-${a}.svg?v=${ART_VERSION}`} alt={label ?? ''} aria-hidden={label ? undefined : true}
+      width={400} height={300} decoding="async" loading={priority ? 'eager' : 'lazy'} fetchPriority={priority ? 'high' : undefined} />
   );
 }

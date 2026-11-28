@@ -334,6 +334,20 @@ components:
       responses:
         '200': { description: ok }
         '400': { $ref: '#/components/responses/Problem' }
+  /art/{file}:
+    get:
+      tags: [public]
+      summary: Decorative landscape art (landscape-hero|band|footer.svg), generated at build time, immutable cache
+      parameters:
+        - { in: path, name: file, required: true, schema: { type: string, enum: [landscape-hero.svg, landscape-band.svg, landscape-footer.svg] } }
+      responses: { '200': { description: SVG image }, '404': { description: unknown file } }
+  /art/p/{file}:
+    get:
+      tags: [public]
+      summary: Illustrated product art (<kind>-<rrggbb>.svg), rendered once per kind and accent, immutable cache
+      parameters:
+        - { in: path, name: file, required: true, schema: { type: string, pattern: '^[a-z]+-[0-9a-f]{6}\.svg$' } }
+      responses: { '200': { description: SVG image }, '404': { description: unknown kind } }
   /me/privacy/export/{id}:
     get:
       tags: [self]

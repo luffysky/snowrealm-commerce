@@ -12,7 +12,7 @@
 | SR-006 CMS / Site Builder 契約 | PARTIAL | Content 模組：文章與版本（RLS）、狀態機 draft→review→approved→scheduled→published→archived、核准綁定內容雜湊、排程 worker、官方推薦獨立審核；/journal 前台與 /admin/content 後台 | Site Builder / Page Builder（P3）；排程 worker 尚未接上 Cron（目前為可呼叫函式） |
 | SR-007 聯盟授權矩陣 | PARTIAL | mock-network adapter + CSV v1 parser；`affiliate_programs.capabilities` 欄位 | 蝦皮 / Amazon 等官方條款矩陣：BLOCKED（需人工查核官方政策） |
 | SR-008 CI / 驗收矩陣 / PR 範本 | PARTIAL | `.github/workflows/ci.yml`、PR 範本 | 分支保護、環境隔離（需 GitHub repo） |
-| SR-009 研究來源矩陣 | PARTIAL | `modules/market-radar`、migration 0008、`tests/market-radar.test.ts`、`/admin/radar` | 問卷／訪談草稿；外部來源授權待法務（競品矩陣、商機、實驗登記已完成） |
+| SR-009 研究來源矩陣 | PARTIAL | `modules/market-radar`、migration 0008、`tests/market-radar.test.ts`、`/admin/radar` | 外部來源授權待法務（競品矩陣、商機、實驗登記、問卷／訪談已完成） |
 
 ## 第一個 vertical slice — PASS（本機、合成資料）
 

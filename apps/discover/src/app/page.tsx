@@ -49,7 +49,12 @@ const HERO_SLIDES: HeroSlide[] = [
 
 /** Only reference banner files that exist: a missing file 404s, and in dev every 404 triggers a full reload. */
 function heroSlides(): HeroSlide[] {
-  return HERO_SLIDES.map((s) => ({ ...s, image: s.image && existsSync(join(process.cwd(), 'public', s.image)) ? s.image : undefined }));
+  const has = (f: string) => existsSync(join(process.cwd(), 'public', f));
+  return HERO_SLIDES.map((s) => {
+    const image = s.image && has(s.image) ? s.image : undefined;
+    const small = image?.replace(/\.webp$/, '-960.webp');
+    return { ...s, image, imageSmall: small && has(small) ? small : undefined };
+  });
 }
 
 const COLLECTIONS = [

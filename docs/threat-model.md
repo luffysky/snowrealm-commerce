@@ -18,6 +18,7 @@
 | 刪除後資料回流 | 刪除帳本只存 ID；備份還原後 `reapplyDeletions` 重新去識別化；outbox 事件只含 ID | `tests/privacy.test.ts` | 下游系統訂閱 `privacy.deletion_requested.v1` |
 | 開放重新導向（開發登入） | `next` 只接受站內相對路徑，擋 `//host` 與反斜線 | `apps/discover/src/app/dev/login/route.ts` | — |
 | 研究結論造假／挑數據 | 實驗計畫登記後由 DB trigger 鎖定（含 plan hash）；未到期或樣本不足只能「無法判定」；結果只能追加且需區間；商機核准需全部證據已驗證且來源授權，核准綁內容雜湊；CHECK 以 coalesce 防 NULL 繞過 | `tests/research.test.ts` | 第二人覆核（需多位官方成員） |
+| 問卷個資與重新識別 | 不問個資或敏感題（範本檢查）；文字作答自動移除 Email／電話／身分證／長數字；只收成年＋明確同意（版本綁定）；匿名只能透過 SECURITY DEFINER 函式寫入；一人一份用每日輪替雜湊；撤回代碼只存雜湊、撤回即清空答案；報表少於 k 人不顯示、文字題只給有審核權限者且打亂順序 | `tests/surveys.test.ts`、`e2e/flows.spec.ts` | 正式環境設定 `RESEARCH_SALT` |
 | 匯出 CSV 公式注入 | 以 `= + - @` 開頭的儲存格加上 `'` 前綴 | `tests/wishlist.test.ts` | — |
 | 憑證外洩 | `credential_ref` 僅允許 `vault://`；`.env*` 不入 git；事件只含 ID；CI 掃描目前檔案與完整歷史 | migration CHECK、`.gitignore`、`scripts/scan-secrets.mjs`、gitleaks | Vault |
 | 濫用/Bot | 公開工具與 `/go` 有每 IP 記憶體限流 | `apps/discover/src/lib/api.ts` | WAF / 邊緣限流（單機記憶體限流在多實例下無效） |

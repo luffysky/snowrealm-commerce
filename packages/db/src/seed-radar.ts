@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { TEMPLATE_SNAPSHOT } from './seed-survey-templates.ts';
 import type { Db } from './client.ts';
 import { IDS } from './seed.ts';
 
@@ -129,6 +131,7 @@ export const COMPETITOR_SEED: Array<[string, string | null, string, string]> = [
 
 /** Idempotent research seed: competitor candidates, two opportunities, one draft experiment (all synthetic). */
 export async function seedResearch(db: Db): Promise<boolean> {
+  await seedSurveys(db);
   const has = await db.query<{ n: number }>('select count(*)::int as n from competitors');
   if ((has.rows[0]?.n ?? 0) > 0) return false;
   await db.transaction(async (q) => {
@@ -157,6 +160,52 @@ export async function seedResearch(db: Db): Promise<boolean> {
         ['對照組（現行首頁）', '用途入口'],
         '筆電分類外連點擊率（每次首頁瀏覽）',
         '任一組跳出率比對照組高 20% 以上，或出現技術錯誤影響分組，就立即停止']);
+  });
+  return true;
+}
+
+/**
+ * Synthetic survey data: the consumer template opened with 12 made-up responses, and the creator
+ * interview guide as a draft. Templates are duplicated here (db must not depend on market-radar);
+ * a test keeps the question ids in sync.
+ */
+export const SEED_SURVEY_ANSWERS: Array<Record<string, unknown>> = [
+  { q1: '比價網站', q2: ['規格比較', '含運費的總成本'], q3: 5, q5: 'NT$30 以下', q6: 2, q7: '每月數次' },
+  { q1: '綜合電商站內搜尋', q2: ['真實使用評價'], q3: 4, q5: '不願意付費', q6: 1, q7: '每週' },
+  { q1: '比價網站', q2: ['含運費的總成本', '優惠期限'], q3: 5, q4: '運費要到結帳才知道（合成）', q5: 'NT$30–99', q6: 3, q7: '每月數次' },
+  { q1: '社群或朋友推薦', q2: ['真實使用評價', '規格比較'], q3: 3, q5: '不願意付費', q6: 1, q7: '每月一次' },
+  { q1: '比價網站', q2: ['規格比較', '相容性'], q3: 4, q4: '規格欄位名稱每家都不一樣（合成）', q5: 'NT$30 以下', q6: 3, q7: '每月數次' },
+  { q1: '綜合電商站內搜尋', q2: ['含運費的總成本'], q3: 5, q5: '不願意付費', q6: 2, q7: '每週' },
+  { q1: '比價網站', q2: ['規格比較', '含運費的總成本', '真實使用評價'], q3: 4, q5: 'NT$30 以下', q6: 2, q7: '每月數次' },
+  { q1: '綜合電商站內搜尋', q2: ['優惠期限'], q3: 3, q5: '不願意付費', q6: 1, q7: '每月一次' },
+  { q1: '比價網站', q2: ['含運費的總成本', '規格比較'], q3: 5, q4: '優惠券規則看不懂（合成）', q5: 'NT$30–99', q6: 4, q7: '每週' },
+  { q1: '綜合電商站內搜尋', q2: ['真實使用評價', '含運費的總成本'], q3: 4, q5: '不願意付費', q6: 1, q7: '每月數次' },
+  { q1: '比價網站', q2: ['相容性', '規格比較'], q3: 4, q5: 'NT$30 以下', q6: 3, q7: '更少' },
+  { q1: '綜合電商站內搜尋', q2: ['含運費的總成本'], q3: 5, q4: '同一商品不同賣家說明不一致（合成）', q5: '不願意付費', q6: 2, q7: '每月數次' },
+];
+
+export async function seedSurveys(db: Db): Promise<boolean> {
+  const has = await db.query<{ n: number }>('select count(*)::int as n from surveys');
+  if ((has.rows[0]?.n ?? 0) > 0) return false;
+  await db.transaction(async (q) => {
+    const sid = id('f0000008', 1);
+    await q.query(
+      `insert into surveys (id, tenant_id, key, kind, template, title, intro, consent_version, questions, target_responses, min_group_size, market_id, state, opens_at, closes_at, created_by)
+       values ($1,$2,'shopping-habits-2026','survey','consumer-shopping-v1',$3,$4,$5,$6,300,5,'TW','open','2026-11-20T00:00:00Z','2027-01-31T15:59:59Z',$7)`,
+      [sid, IDS.tenants.official, '購物比價習慣調查（合成）', TEMPLATE_SNAPSHOT.consumer.intro, TEMPLATE_SNAPSHOT.consentVersion,
+        JSON.stringify(TEMPLATE_SNAPSHOT.consumer.questions), IDS.users.official]);
+    let n = 0;
+    for (const a of SEED_SURVEY_ANSWERS) {
+      n++;
+      await q.query(`insert into survey_responses (tenant_id, survey_id, answers, consent_version, submitter_hash, withdraw_hash) values ($1,$2,$3,$4,$5,$6)`,
+        [IDS.tenants.official, sid, JSON.stringify(a), TEMPLATE_SNAPSHOT.consentVersion, `seed-respondent-${String(n).padStart(4, '0')}`,
+          createHash('sha256').update(`seed-withdraw-${n}`).digest('hex')]);
+    }
+    await q.query(
+      `insert into surveys (id, tenant_id, key, kind, template, title, intro, consent_version, questions, target_responses, min_group_size, market_id, created_by)
+       values ($1,$2,'creator-interviews-2026','interview','creator-interview-v1',$3,$4,$5,$6,20,3,'TW',$7)`,
+      [id('f0000008', 2), IDS.tenants.official, '創作者訪談（合成）', TEMPLATE_SNAPSHOT.creator.intro, TEMPLATE_SNAPSHOT.consentVersion,
+        JSON.stringify(TEMPLATE_SNAPSHOT.creator.questions), IDS.users.official]);
   });
   return true;
 }

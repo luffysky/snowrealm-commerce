@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Check, Download, Link2 } from 'lucide-react';
-import { formatMinor, minorToDecimal } from '@sr/contracts';
+import { formatMinor, minorToDecimal } from '@sr/contracts/money'; // zod-free entry: keeps schemas out of the browser bundle
 import { encodeShare, SHARE_MAX, wishlistCsv, wishlistJson, type WishlistRow } from '@sr/tools/wishlist';
 import { ProductArt } from '@/components/art/ProductArt.tsx';
 import { useWishlist, WishButton } from '@/components/client/lists.tsx';

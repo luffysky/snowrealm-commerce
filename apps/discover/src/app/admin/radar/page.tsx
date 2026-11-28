@@ -1,16 +1,17 @@
 import Link from 'next/link';
 import { AlertTriangle, Check, X } from 'lucide-react';
 import { withTenant, withUser } from '@sr/db';
-import { EVENT_KIND, LICENSE_STATUS, listCalendar, listCompetitors, listExperiments, listObservations, listOpportunities, listSources, SOURCE_KIND, type LicenseStatus } from '@sr/market-radar';
+import { EVENT_KIND, LICENSE_STATUS, listCalendar, listCompetitors, listExperiments, listObservations, listOpportunities, listSources, listSurveys, surveyReport, textAnswers, SOURCE_KIND, type LicenseStatus } from '@sr/market-radar';
 import { getDb, OFFICIAL_TENANT_SLUG } from '@/lib/db.ts';
 import { devAuthEnabled, getSession } from '@/lib/session.ts';
 import { CompetitorsTab, ExperimentsTab, OpportunitiesTab } from './ResearchTabs.tsx';
+import { SurveysTab } from './SurveysTab.tsx';
 import { addEventAction, recordObservationAction, reviewEventAction, reviewObservationAction, reviewSourceAction } from './actions.ts';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Market Radar' };
 
-const TABS = { sources: '來源與授權', observations: '觀測資料', opportunities: '商機看板', experiments: '實驗', competitors: '競品矩陣', calendar: '節日日曆' } as const;
+const TABS = { sources: '來源與授權', observations: '觀測資料', opportunities: '商機看板', experiments: '實驗', surveys: '問卷與訪談', competitors: '競品矩陣', calendar: '節日日曆' } as const;
 type Tab = keyof typeof TABS;
 const LIC_TONE: Record<LicenseStatus, string> = { approved: 'ok', pending: 'warn', unknown: '', restricted: 'warn', denied: '' };
 const FLAGS = [['allow_internal', '內部研究'], ['allow_public_display', '公開顯示'], ['allow_derived', '衍生指標'], ['show_prices', '價格'], ['show_reviews', '評論'], ['show_rankings', '榜單']] as const;
@@ -26,7 +27,7 @@ export default async function RadarAdmin({ searchParams }: { searchParams: Promi
     (await q.query<{ permission_key: string }>(`select permission_key from role_permissions where role_key = $1`, [m.role_key])).rows.map((r) => r.permission_key)));
   const canEdit = perms.has('radar:edit');
   const canManage = perms.has('radar:manage');
-  const { sources, drafts, reviewed, events, opportunities, experiments, competitors } = await withTenant(db, { tenantId: m.tenant_id, userId: session.user.id }, async (q) => ({
+  const { sources, drafts, reviewed, events, opportunities, experiments, competitors, surveys } = await withTenant(db, { tenantId: m.tenant_id, userId: session.user.id }, async (q) => ({
     sources: await listSources(q),
     drafts: await listObservations(q, { status: 'draft' }),
     reviewed: [...await listObservations(q, { status: 'verified' }), ...await listObservations(q, { status: 'rejected' })],
@@ -34,7 +35,19 @@ export default async function RadarAdmin({ searchParams }: { searchParams: Promi
     opportunities: tab === 'opportunities' || tab === 'experiments' ? await listOpportunities(q) : [],
     experiments: tab === 'experiments' ? await listExperiments(q) : [],
     competitors: tab === 'competitors' ? await listCompetitors(q) : [],
+    surveys: tab === 'surveys' ? await listSurveys(q) : [],
   }));
+  const selectedSurvey = tab === 'surveys'
+    ? (surveys.find((s) => s.id === sp.survey) ?? surveys.find((s) => s.state === 'open' && s.kind === 'survey') ?? surveys[0] ?? null) : null;
+  const ctx = { tenantId: m.tenant_id, userId: session.user.id, permissions: perms };
+  const { report, texts } = selectedSurvey
+    ? await withTenant(db, ctx, async (q) => {
+        const report = await surveyReport(q, selectedSurvey.id);
+        const texts: Record<string, string[]> = {};
+        if (canManage && !report.suppressed) for (const qq of selectedSurvey.questions.filter((x) => x.type === 'text')) texts[qq.id] = await textAnswers(q, ctx, selectedSurvey.id, qq.id);
+        return { report, texts };
+      })
+    : { report: null, texts: {} };
   const due = sources.filter((s) => s.review_due).length;
 
   return (
@@ -177,6 +190,7 @@ export default async function RadarAdmin({ searchParams }: { searchParams: Promi
 
       {tab === 'opportunities' && <OpportunitiesTab items={opportunities} observations={[...drafts, ...reviewed]} canEdit={canEdit} canManage={canManage} />}
       {tab === 'experiments' && <ExperimentsTab items={experiments} opportunities={opportunities} canEdit={canEdit} canManage={canManage} />}
+      {tab === 'surveys' && <SurveysTab items={surveys} selected={selectedSurvey} report={report} texts={texts} canEdit={canEdit} canManage={canManage} />}
       {tab === 'competitors' && <CompetitorsTab items={competitors} canEdit={canEdit} canManage={canManage} />}
 
       {tab === 'calendar' && (
