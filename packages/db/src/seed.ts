@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { Db, Queryable } from './client.ts';
 
 /**
@@ -15,6 +16,7 @@ export const IDS = {
   offer: (n: number) => id('d0000001', n),
   link: (n: number) => id('e0000001', n),
   product: (n: number) => id('c0000001', n),
+  article: (n: number) => id('f0000001', n),
 } as const;
 
 export const DEV_SUBJECTS = {
@@ -433,9 +435,117 @@ export async function seed(db: Db): Promise<boolean> {
       { tenant_id: IDS.tenants.creatorB, variant_id: IDS.variant(3), link_id: IDS.link(21), editorial_note: '剪片用的大螢幕首選（合成）', status: 'reviewed' },
       { tenant_id: IDS.tenants.creatorB, variant_id: IDS.variant(4), link_id: IDS.link(22), editorial_note: '學生預算款（合成）', status: 'candidate' },
     ]);
+
+    // ── content (synthetic guides; buying guidance only, no claims of hands-on testing) ──
+    for (const a of ARTICLES) {
+      const tenant = a.tenant === 'official' ? IDS.tenants.official : IDS.tenants.creatorB;
+      const author = a.tenant === 'official' ? IDS.users.official : IDS.users.creatorB;
+      const published = a.status === 'published';
+      const hash = seedContentHash(a);
+      await insert(q, 'articles', [{
+        id: IDS.article(a.n), tenant_id: tenant, slug: a.slug, status: a.status, current_version: 1,
+        published_version: published ? 1 : null, approved_version: published ? 1 : null, approved_hash: published ? hash : null,
+        approved_by: published ? author : null, published_at: published ? a.published_at : null, author_user_id: author,
+        category_id: a.category ? CAT[a.category] : null, hero_art: a.art, hero_accent: a.accent,
+      }]);
+      await insert(q, 'article_versions', [{
+        tenant_id: tenant, article_id: IDS.article(a.n), version: 1, title: a.title, excerpt: a.excerpt,
+        blocks: a.blocks, source_refs: a.source_refs, content_hash: hash, created_by: author,
+      }]);
+      if (a.feature) {
+        await insert(q, 'official_features', [{ article_id: IDS.article(a.n), source_tenant_id: tenant, status: a.feature,
+          reviewer_id: IDS.users.official, decided_at: a.published_at, note: '原創、來源清楚，保留原作者署名與連結（合成）' }]);
+      }
+    }
   });
   return true;
 }
+
+// Same algorithm as @sr/content contentHash (db must not depend on content); a test keeps them in sync.
+export function seedContentHash(v: { title: string; excerpt: string; blocks: unknown; source_refs: unknown }): string {
+  return createHash('sha256').update(JSON.stringify([v.title, v.excerpt, v.blocks, v.source_refs])).digest('hex');
+}
+
+type SeedBlock = { type: 'p' | 'h2' | 'tip'; text: string } | { type: 'list'; items: string[] } | { type: 'product'; product_id: string; note?: string };
+interface ArticleSeed {
+  n: number; tenant: 'official' | 'creatorB'; slug: string; status: 'draft' | 'published';
+  title: string; excerpt: string; category: CatKey | null; art: string; accent: string; published_at: string;
+  blocks: SeedBlock[]; source_refs: Array<{ label: string }>; feature?: 'featured' | 'candidate';
+}
+
+const NOTE_REFS = [{ label: '本站合成規格資料（synthetic-fixture）' }, { label: '本站合成報價資料（synthetic-offer-feed）' }];
+
+export const ARTICLES: ArticleSeed[] = [
+  { n: 1, tenant: 'official', slug: 'laptop-buying-guide-2026', status: 'published', category: 'laptop', art: 'laptop', accent: '#3D8BC9', published_at: '2026-11-26T02:00:00Z',
+    title: '2026 筆電怎麼選：工作、創作、遊戲一次看懂',
+    excerpt: '從用途倒推規格：記憶體、螢幕、重量與總成本，四個步驟找到適合你的筆電。',
+    source_refs: NOTE_REFS,
+    blocks: [
+      { type: 'p', text: '挑筆電最常見的錯誤，是先看價格或品牌，再回頭找理由。比較好的做法是先寫下你每天真正會做的事，再把它們換算成規格。這篇指南只根據本站規格資料整理選購原則，不是實測評測。' },
+      { type: 'h2', text: '步驟一：先決定用途' },
+      { type: 'list', items: ['文書、上網、視訊：16GB 記憶體已足夠，重量比效能重要', '影音剪輯、修圖：32GB 記憶體、色準螢幕、獨立顯示晶片', '3A 遊戲：獨立顯示晶片與高更新率螢幕，接受較重的機身'] },
+      { type: 'h2', text: '步驟二：看會影響每天體驗的規格' },
+      { type: 'p', text: '重量決定你願不願意帶出門，電池容量（Wh）決定能離插座多久，螢幕尺寸與更新率決定長時間使用的舒適度。來源沒有提供的規格，本站會標示為「未知」，請把它當成需要再確認的項目，而不是預設沒問題。' },
+      { type: 'product', product_id: IDS.product(8), note: '輕薄通勤：1.2 kg、OLED 螢幕' },
+      { type: 'product', product_id: IDS.product(7), note: '遊戲與創作兼顧，但重量約 2.5 kg' },
+      { type: 'h2', text: '步驟三：比總成本，不只比標價' },
+      { type: 'p', text: '同一台筆電在不同商城的標價可能很接近，但運費、跨境稅費與折扣會讓實付金額不同。商品頁的「總成本試算」只加總來源有標示的費用；只要有一項是未知，我們就不會說它比較便宜。' },
+      { type: 'tip', text: '用「加入比較」把 2–4 台候選放在一起，差異欄位會自動標色，未知欄位一眼就看得出來。' },
+      { type: 'h2', text: '步驟四：預留升級與售後空間' },
+      { type: 'list', items: ['記憶體是否可擴充：來源未提供時請向商城確認', '保固與退貨：依外部商城與當地法規，購買前先看清楚', '連接埠數量：外接螢幕、讀卡機等需求先列出來'] },
+    ] },
+  { n: 2, tenant: 'official', slug: 'camera-for-creators', status: 'published', category: 'camera', art: 'camera', accent: '#37474F', published_at: '2026-11-24T02:00:00Z',
+    title: '影像創作者的相機入門：全片幅與 APS-C 怎麼挑',
+    excerpt: '拍 Vlog 還是拍作品？從感光元件、錄影規格與重量，整理入門相機的取捨。',
+    source_refs: NOTE_REFS,
+    blocks: [
+      { type: 'p', text: '相機規格表很長，但對入門創作者真正關鍵的只有幾項：感光元件尺寸、錄影規格、機身重量，以及你願意為鏡頭再花多少錢。本文依本站規格資料整理，非實拍測試。' },
+      { type: 'h2', text: '感光元件：全片幅與 APS-C' },
+      { type: 'list', items: ['全片幅：弱光與景深表現較有餘裕，機身與鏡頭通常更大更貴', 'APS-C：機身輕巧、鏡頭選擇多，適合常帶出門與自拍 Vlog'] },
+      { type: 'product', product_id: IDS.product(15), note: '全片幅、6K 錄影，機身約 670 g' },
+      { type: 'product', product_id: IDS.product(16), note: 'APS-C、翻轉螢幕，機身約 350 g' },
+      { type: 'h2', text: '別忘了總預算' },
+      { type: 'p', text: '機身價格只是開始，記憶卡、備用電池、收音設備都要算進去。跨境購買時，運費與稅費是否已含在標價內，請以商品頁的總成本欄位為準；未知費用不會被當成零。' },
+      { type: 'tip', text: '先決定你主要拍什麼，再從這兩類中挑；不確定時，輕巧的機身通常會被更常帶出門。' },
+    ] },
+  { n: 3, tenant: 'official', slug: 'light-camping-checklist', status: 'published', category: 'outdoor', art: 'tent', accent: '#A1887F', published_at: '2026-11-22T02:00:00Z',
+    title: '輕裝露營清單：從新手到進階',
+    excerpt: '帳篷、背包與隨身咖啡，按重量與用途分層準備，第一次露營就上手。',
+    source_refs: NOTE_REFS,
+    blocks: [
+      { type: 'p', text: '第一次露營最容易帶太多。把裝備分成「一定要」、「舒適加分」、「進階再說」三層，可以讓行李減半。本文為整理型清單，非實地測試。' },
+      { type: 'h2', text: '一定要' },
+      { type: 'list', items: ['帳篷：人數多抓一人，防水係數看來源標示', '背包：30–40L 適合一晚行程', '頭燈與備用電池'] },
+      { type: 'product', product_id: IDS.product(22), note: '4 人空間、防水 3000 mm' },
+      { type: 'product', product_id: IDS.product(23), note: '40L、背負系統可調' },
+      { type: 'h2', text: '舒適加分' },
+      { type: 'product', product_id: IDS.product(21), note: '免插電的隨身咖啡機' },
+      { type: 'tip', text: '出發前查看營地規定與天氣；本站不提供安全或氣象建議。' },
+    ] },
+  { n: 4, tenant: 'official', slug: 'desk-setup-upgrade', status: 'draft', category: 'gaming', art: 'keyboard', accent: '#6D4C41', published_at: '2026-11-28T00:00:00Z',
+    title: '高效率桌面配置：鍵盤、手把、檯燈一次升級（草稿）',
+    excerpt: '草稿，尚未送審。',
+    source_refs: NOTE_REFS,
+    blocks: [{ type: 'p', text: '這是一篇草稿，用來示範內容在送審前不會公開。' }] },
+  { n: 5, tenant: 'creatorB', slug: 'student-laptop-picks', status: 'published', category: 'laptop', art: 'laptop', accent: '#2E7D6B', published_at: '2026-11-25T02:00:00Z',
+    title: '學生筆電怎麼挑：我的預算清單（合成）',
+    excerpt: '創作者 B 的個人選物：預算內兼顧螢幕與續航。已發布在創作者站，但未進入官方推薦。',
+    source_refs: [{ label: '創作者 B 自行整理（合成）' }],
+    blocks: [
+      { type: 'p', text: '這篇由創作者 B 撰寫並發布在自己的品牌站。它是公開文章，但沒有經過官方推薦審核，所以不會出現在官方 Discover 的選購指南列表。' },
+      { type: 'product', product_id: IDS.product(10), note: '15.6 吋、預算友善' },
+    ] },
+  { n: 6, tenant: 'creatorB', slug: 'editing-laptop-notes', status: 'published', category: 'laptop', art: 'laptop', accent: '#8E6BBF', published_at: '2026-11-27T02:00:00Z',
+    title: '剪片筆電的三個取捨（創作者 B，合成）',
+    excerpt: '大螢幕、電池與重量怎麼平衡？經官方推薦審核後收錄，保留原作者署名與連結。',
+    source_refs: [{ label: '創作者 B 自行整理（合成）' }],
+    feature: 'featured',
+    blocks: [
+      { type: 'p', text: '剪片時最常卡住的不是處理器，而是螢幕太小和電池撐不久。我的取捨是：螢幕至少 16 吋、電池 90Wh 以上，重量可以接受到 2 公斤。' },
+      { type: 'product', product_id: IDS.product(2), note: '16 吋、90 Wh' },
+      { type: 'tip', text: '這篇通過官方推薦審核，所以出現在官方選購指南；購買連結仍使用創作者 B 自己的聯盟連結。' },
+    ] },
+];
 
 const HEADER = 'record_type,external_id,ref_external_id,metric_type,occurred_at,sub_id,order_amount,commission,currency,status,reason';
 

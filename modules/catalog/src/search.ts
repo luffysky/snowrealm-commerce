@@ -18,6 +18,7 @@ export interface SearchFilters {
   category?: string;
   brands?: string[];
   tag?: string;
+  ids?: string[];
   minMinor?: bigint;
   maxMinor?: bigint;
   sort?: SortKey;
@@ -57,6 +58,7 @@ function where(f: SearchFilters, params: unknown[], skip?: Dim): string {
   if (f.category && skip !== 'category') w.push(`c.slug = ${add(f.category)}`);
   if (f.brands?.length && skip !== 'brand') w.push(`b.slug = any(${add(f.brands)}::text[])`);
   if (f.tag && skip !== 'tag') w.push(`${add(f.tag)} = any(p.tags)`);
+  if (f.ids) w.push(`p.id = any(${add(f.ids)}::uuid[])`);
   if (f.minMinor !== undefined) w.push(`best.best_price >= ${add(f.minMinor.toString())}::bigint`);
   if (f.maxMinor !== undefined) w.push(`best.best_price <= ${add(f.maxMinor.toString())}::bigint`);
   return w.join(' and ');

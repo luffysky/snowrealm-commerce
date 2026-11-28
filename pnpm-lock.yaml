@@ -20,6 +20,9 @@ importers:
       '@sr/catalog':
         specifier: workspace:*
         version: link:modules/catalog
+      '@sr/content':
+        specifier: workspace:*
+        version: link:modules/content
       '@sr/contracts':
         specifier: workspace:*
         version: link:packages/contracts
@@ -56,6 +59,9 @@ importers:
       '@sr/catalog':
         specifier: workspace:*
         version: link:../../modules/catalog
+      '@sr/content':
+        specifier: workspace:*
+        version: link:../../modules/content
       '@sr/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -123,6 +129,18 @@ importers:
       '@sr/db':
         specifier: workspace:*
         version: link:../../packages/db
+
+  modules/content:
+    dependencies:
+      '@sr/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@sr/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      zod:
+        specifier: ^4.1.0
+        version: 4.6.7
 
   modules/core:
     dependencies:

@@ -20,6 +20,7 @@
     "@sr/affiliate": "workspace:*",
     "@sr/analytics": "workspace:*",
     "@sr/catalog": "workspace:*",
+    "@sr/content": "workspace:*",
     "@sr/contracts": "workspace:*",
     "@sr/core": "workspace:*",
     "@sr/db": "workspace:*",

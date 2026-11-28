@@ -11,7 +11,9 @@ import { HotSearches, SearchForm } from '@/components/Chrome.tsx';
 import { ProductCard } from '@/components/ProductCard.tsx';
 import { Carousel } from '@/components/client/Carousel.tsx';
 import { Icon } from '@/components/ui.tsx';
-import { DEFAULT_MARKET, getDb } from '@/lib/db.ts';
+import { DEFAULT_MARKET, getDb, OFFICIAL_TENANT_SLUG } from '@/lib/db.ts';
+import { listJournal } from '@sr/content';
+import { ArticleCard } from '@/components/ArticleCard.tsx';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,6 +50,7 @@ export default async function Home() {
     picks: (await searchCatalog(q, { market: DEFAULT_MARKET, tag: 'editor_pick', perPage: 10 })).items,
     all: (await searchCatalog(q, { market: DEFAULT_MARKET, perPage: 48 })).items,
     ranking: await clickRanking(q, DEFAULT_MARKET, 30, 5),
+    articles: await listJournal(q, { officialSlug: OFFICIAL_TENANT_SLUG, limit: 4 }),
     creators: (await q.query<{ name: string; slug: string }>(`select name, slug from tenants where kind = 'creator' and status = 'active' order by name`)).rows,
   }));
   const multi = [...data.all].sort((a, b) => b.offer_count - a.offer_count).slice(0, 10);
@@ -204,15 +207,18 @@ export default async function Home() {
         {/* ── guides ── */}
         <section className="section">
           <div className="section-head">
-            <div><h2><CalendarDays size={22} aria-hidden="true" />選購入口・深度指南</h2><p className="sub">原創評測與指南將在內容審核流程上線後發布；目前先提供篩選入口</p></div>
+            <div><h2><CalendarDays size={22} aria-hidden="true" />編輯內容・深度選購指南</h2><p className="sub">依規格與總成本整理的選購建議；創作者文章經官方推薦審核後收錄</p></div>
+            <Link className="more" href="/journal">前往選購指南 <ChevronRight size={16} /></Link>
           </div>
           <div className="guide-grid">
-            {GUIDES.map((g) => (
-              <Link key={g.title} href={g.href} className="guide">
-                <div className="guide-media"><ProductArt kind={g.art} accent={g.accent} /><span className="tag tag-gold">{g.tag}</span></div>
-                <div className="guide-body"><b>{g.title}</b><small>{g.sub}</small></div>
-              </Link>
-            ))}
+            {data.articles.length
+              ? data.articles.map((a) => <ArticleCard key={a.id} a={a} />)
+              : GUIDES.map((g) => (
+                <Link key={g.title} href={g.href} className="guide">
+                  <div className="guide-media"><ProductArt kind={g.art} accent={g.accent} /><span className="tag tag-gold">{g.tag}</span></div>
+                  <div className="guide-body"><b>{g.title}</b><small>{g.sub}</small></div>
+                </Link>
+              ))}
           </div>
         </section>
 

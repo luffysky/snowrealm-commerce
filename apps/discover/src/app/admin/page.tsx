@@ -62,6 +62,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           {session.memberships.length > 1 && session.memberships.map((x) => (
             <Link key={x.tenant_slug} href={`/admin?workspace=${x.tenant_slug}`} className="chip" aria-current={x.tenant_slug === m.tenant_slug}>{x.tenant_name}</Link>
           ))}
+          <Link className="btn btn-ink btn-sm" href={`/admin/content?workspace=${m.tenant_slug}`}>內容管理</Link>
           <span className="muted">{session.user.display_name}</span>
           <a className="btn btn-outline btn-sm" href="/dev/logout">登出</a>
         </div>
