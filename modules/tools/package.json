@@ -4,6 +4,6 @@
   "private": true,
   "type": "module",
   "main": "src/index.ts",
-  "exports": { ".": "./src/index.ts" },
+  "exports": { ".": "./src/index.ts", "./wishlist": "./src/wishlist.ts" },
   "dependencies": { "@sr/contracts": "workspace:*", "@sr/db": "workspace:*" }
 }

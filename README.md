@@ -11,8 +11,9 @@
 
 ```bash
 pnpm install
-pnpm test          # 123 個測試：RLS 租戶隔離、vertical slice、搜尋、內容流程、部落格、SEO、PC 相容性、預算、優惠、送禮、契約
+pnpm test          # 138 個測試：RLS 租戶隔離、vertical slice、搜尋、內容流程、部落格、留言、SEO、PC 相容性、預算、優惠、送禮、願望清單、契約
 pnpm dev           # http://localhost:3100
+PW_CHANNEL=chrome pnpm e2e   # Playwright E2E + axe（桌面＋手機）；用本機 Chrome，或先 pnpm exec playwright install chromium
 ```
 
 開發資料庫是內嵌的 PGlite（真 Postgres），首次啟動自動 migrate + 合成 seed，存在系統暫存資料夾 `<temp>/snowrealm-commerce-dev/pglite`（必須在專案資料夾外，否則開發伺服器的檔案監看會不停重新整理頁面）。刪掉該資料夾即重置。
@@ -20,8 +21,9 @@ pnpm dev           # http://localhost:3100
 - 首頁 `/`、搜尋 `/search`、商品 `/products/{id}`、比較 `/compare`、願望清單 `/wishlist`、選購指南 `/journal`
 - 工具：預算計算 `/tools/budget`、PC 配備搭配器 `/tools/pc-builder`、送禮推薦 `/tools/gifts`、優惠探索 `/deals`
 - 首頁橫幅圖片：放在 `apps/discover/public/banners/hero-1.webp` ～ `hero-4.webp`（沒有檔案時自動用插畫背景）
-- 選購指南：文章搜尋 `/journal?q=`、RSS `/journal/feed.xml`、目錄／閱讀進度／系列文章
-- 內容後台 `/admin/content`：撰寫、送審、核准、排程、發布、封存；官方推薦審核；系列文章；草稿預覽連結（48 小時、可撤銷）
+- 選購指南：文章搜尋 `/journal?q=`、RSS `/journal/feed.xml`、目錄／閱讀進度／系列文章、讀者留言（審核後公開）
+- 願望清單 `/wishlist`：分享連結 `/wishlist/shared?l=…`、匯出 CSV／JSON
+- 內容後台 `/admin/content`：撰寫、送審、核准、排程、發布、封存；官方推薦審核；系列文章；草稿預覽連結（48 小時、可撤銷）；留言審核 `/admin/content/comments`
 - SEO 後台 `/admin/seo`：每個頁面的 SEO／GEO／AEO 欄位、AI 輔助草稿、檢查清單、發布
 - `/sitemap.xml`、`/robots.txt`、`/llms.txt`；排程發布 `/api/cron/publish-scheduled`（需 `CRON_SECRET`）
 - Admin `/admin`：開發用合成登入（官方營運 / 創作者 B / 買家），可匯入合成報表 #1、#2

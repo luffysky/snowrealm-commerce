@@ -73,7 +73,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
     <>
       <SearchBand q={q} title="搜尋全球好物・用更聰明的方式購物" />
       <div className="wrap">
-        <nav className="crumbs" aria-label="麵包屑"><Link href="/"><Home size={14} aria-hidden="true" /></Link> 首頁 <ChevronRight size={14} /> 搜尋結果{catName ? <> <ChevronRight size={14} /> {catName}</> : null}</nav>
+        <nav className="crumbs" aria-label="麵包屑"><Link href="/" aria-label="首頁"><Home size={14} aria-hidden="true" /></Link> 首頁 <ChevronRight size={14} /> 搜尋結果{catName ? <> <ChevronRight size={14} /> {catName}</> : null}</nav>
         <div className="search-layout">
           {/* ── filters ── */}
           <aside className="panel filters" aria-label="篩選條件">

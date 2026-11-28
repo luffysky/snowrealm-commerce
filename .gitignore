@@ -9,3 +9,5 @@ coverage/
 next-env.d.ts
 !.env.development
 *.tsbuildinfo
+test-results/
+playwright-report/

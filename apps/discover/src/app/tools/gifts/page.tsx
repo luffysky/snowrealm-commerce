@@ -15,12 +15,12 @@ export default function GiftsPage() {
       <section className="search-band">
         <Landscape variant="band" className="search-band-bg" />
         <div className="wrap search-band-inner">
-          <p className="search-band-title"><Gift size={26} style={{ display: 'inline', verticalAlign: '-4px', marginRight: 8 }} aria-hidden="true" />送禮推薦</p>
+          <h1 className="search-band-title"><Gift size={26} style={{ display: 'inline', verticalAlign: '-4px', marginRight: 8 }} aria-hidden="true" />送禮推薦</h1>
           <p className="band-sub">選場合、興趣與預算就好，不需要姓名或生日。</p>
         </div>
       </section>
       <div className="wrap">
-        <nav className="crumbs" aria-label="麵包屑"><Link href="/"><Home size={14} aria-hidden="true" /></Link> 首頁 <ChevronRight size={14} /><Link href="/#tools">購物工具</Link><ChevronRight size={14} /> 送禮推薦</nav>
+        <nav className="crumbs" aria-label="麵包屑"><Link href="/" aria-label="首頁"><Home size={14} aria-hidden="true" /></Link> 首頁 <ChevronRight size={14} /><Link href="/#tools">購物工具</Link><ChevronRight size={14} /> 送禮推薦</nav>
         <GiftFinder
           occasions={Object.entries(OCCASIONS).map(([k, v]) => ({ key: k, label: v.label }))}
           interests={Object.entries(INTERESTS).map(([k, v]) => ({ key: k, label: v.label }))}

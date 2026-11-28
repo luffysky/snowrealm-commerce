@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import {
-  activePreviewLinks, createPreviewLink, createSeries, revokePreviewLinks, setArticleSeries,
+  activePreviewLinks, createPreviewLink, moderateComment, createSeries, revokePreviewLinks, setArticleSeries,
   createArticle, decideOfficialFeature, nominateForOfficial, parseDraftText, saveVersion, transition,
   type Action, type FeatureDecision,
 } from '@sr/content';
@@ -127,4 +127,22 @@ export async function previewLinkAction(workspace: string, articleId: string, re
   } catch (e) {
     return { ok: false, message: e instanceof ProblemError ? e.message : '操作失敗' };
   }
+}
+
+// ── reader comments ──────────────────────────────────────────────────────
+
+export async function moderateCommentAction(form: FormData): Promise<void> {
+  const ws = str(form, 'workspace') || undefined;
+  const tab = str(form, 'tab') || 'pending';
+  let msg = '';
+  try {
+    const ctx = await requireTenant('content:publish', ws);
+    const decision = str(form, 'decision') === 'approve' ? 'approve' : 'reject';
+    await withTenant(await getDb(), ctx, (q) => moderateComment(q, ctx, str(form, 'id'), decision, str(form, 'reason') || undefined));
+  } catch (e) {
+    msg = e instanceof ProblemError ? e.message : '操作失敗';
+  }
+  revalidatePath('/admin/content/comments');
+  revalidatePath('/journal', 'layout');
+  redirect(`/admin/content/comments?workspace=${ws ?? ''}&tab=${tab}${msg ? `&error=${encodeURIComponent(msg)}` : ''}`);
 }

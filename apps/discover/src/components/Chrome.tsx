@@ -42,7 +42,7 @@ export function Header({ markets, categories }: { markets: Market[]; categories:
             </select>
           </label>
           <Link href="/search" className="icon-link only-mobile" aria-label="搜尋"><Search size={20} /></Link>
-          <span className="icon-link hide-mobile" aria-label="通知（尚未開放）" title="通知（尚未開放）"><Bell size={20} aria-hidden="true" /></span>
+          <span className="icon-link hide-mobile" role="img" aria-label="通知（尚未開放）" title="通知（尚未開放）"><Bell size={20} aria-hidden="true" /></span>
           <Link href="/wishlist" className="icon-link" aria-label="願望清單"><Heart size={20} aria-hidden="true" /><WishCount /></Link>
           <Link href="/admin" className="avatar" aria-label="我的帳號"><UserRound size={20} aria-hidden="true" /></Link>
         </div>

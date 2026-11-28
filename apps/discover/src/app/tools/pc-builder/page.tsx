@@ -36,7 +36,7 @@ export default async function PcBuilderPage() {
         </div>
       </section>
       <div className="wrap">
-        <nav className="crumbs" aria-label="麵包屑"><Link href="/"><Home size={14} aria-hidden="true" /></Link> 首頁 <ChevronRight size={14} /><Link href="/#tools">購物工具</Link><ChevronRight size={14} /> PC Builder</nav>
+        <nav className="crumbs" aria-label="麵包屑"><Link href="/" aria-label="首頁"><Home size={14} aria-hidden="true" /></Link> 首頁 <ChevronRight size={14} /><Link href="/#tools">購物工具</Link><ChevronRight size={14} /> PC Builder</nav>
         <PcBuilder options={options} slots={PC_SLOTS.map((s) => ({ slot: s.slot, label: s.label, required: s.required }))} ruleVersion={PC_RULE_VERSION} />
       </div>
     </>

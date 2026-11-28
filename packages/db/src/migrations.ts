@@ -683,6 +683,59 @@ revoke all on function preview_article(text) from public;
 grant execute on function preview_article(text) to app_runtime;
 `;
 
+/**
+ * Reader comments. Every comment starts `pending`; only moderators of the article's tenant can approve.
+ * Anonymous readers can only (a) insert through submit_article_comment(), which checks the article is
+ * published and applies a per-submitter rate limit, and (b) read approved comments. The submitter hash
+ * (salted, daily-rotating, computed in the app) is never granted to app_runtime for reading.
+ */
+const m0007_comments = /* sql */ `
+create table article_comments (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  article_id uuid not null,
+  author_name text not null check (length(author_name) between 1 and 30),
+  body text not null check (length(body) between 2 and 1000),
+  status text not null default 'pending' check (status in ('pending','approved','rejected')),
+  submitter_hash text not null,
+  moderated_by uuid references users(id),
+  moderated_at timestamptz,
+  reject_reason text,
+  created_at timestamptz not null default now(),
+  foreign key (tenant_id, article_id) references articles(tenant_id, id)
+);
+create index article_comments_article on article_comments(article_id, status, created_at);
+create index article_comments_submitter on article_comments(submitter_hash, created_at);
+
+alter table article_comments enable row level security;
+alter table article_comments force row level security;
+create policy article_comments_tenant on article_comments using (tenant_id = app_tenant_id()) with check (tenant_id = app_tenant_id());
+create policy article_comments_public on article_comments for select using (
+  status = 'approved' and exists (select 1 from articles a join tenants t on t.id = a.tenant_id and t.status = 'active'
+                                   where a.id = article_comments.article_id and a.published_version is not null and a.status <> 'archived'));
+grant select (id, tenant_id, article_id, author_name, body, status, moderated_by, moderated_at, reject_reason, created_at) on article_comments to app_runtime;
+grant update (status, moderated_by, moderated_at, reject_reason) on article_comments to app_runtime;
+
+create or replace function submit_article_comment(p_article_id uuid, p_name text, p_body text, p_submitter_hash text)
+returns uuid language plpgsql volatile security definer set search_path = public as $$
+declare v_tenant uuid; v_id uuid;
+begin
+  select a.tenant_id into v_tenant from articles a join tenants t on t.id = a.tenant_id and t.status = 'active'
+   where a.id = p_article_id and a.published_version is not null and a.status <> 'archived';
+  if v_tenant is null then raise exception 'article not open for comments' using errcode = 'P0002'; end if;
+  if length(coalesce(p_submitter_hash, '')) < 16 then raise exception 'missing submitter' using errcode = '22023'; end if;
+  if (select count(*) from article_comments where submitter_hash = p_submitter_hash and created_at > now() - interval '10 minutes') >= 3
+     or (select count(*) from article_comments where submitter_hash = p_submitter_hash and article_id = p_article_id and status = 'pending') >= 5 then
+    raise exception 'too many comments' using errcode = 'P0001';
+  end if;
+  insert into article_comments (tenant_id, article_id, author_name, body, submitter_hash)
+  values (v_tenant, p_article_id, p_name, p_body, p_submitter_hash) returning id into v_id;
+  return v_id;
+end $$;
+revoke all on function submit_article_comment(uuid, text, text, text) from public;
+grant execute on function submit_article_comment(uuid, text, text, text) to app_runtime;
+`;
+
 export const MIGRATIONS: Migration[] = [
   { id: '0001_core', sql: m0001_core },
   { id: '0002_merchandising', sql: m0002_merchandising },
@@ -690,4 +743,5 @@ export const MIGRATIONS: Migration[] = [
   { id: '0004_seo', sql: m0004_seo },
   { id: '0005_promotions', sql: m0005_promotions },
   { id: '0006_blog', sql: m0006_blog },
+  { id: '0007_comments', sql: m0007_comments },
 ];

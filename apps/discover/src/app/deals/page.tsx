@@ -54,7 +54,7 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
         </div>
       </section>
       <div className="wrap">
-        <nav className="crumbs" aria-label="麵包屑"><Link href="/"><Home size={14} aria-hidden="true" /></Link> 首頁 <ChevronRight size={14} /> 優惠探索</nav>
+        <nav className="crumbs" aria-label="麵包屑"><Link href="/" aria-label="首頁"><Home size={14} aria-hidden="true" /></Link> 首頁 <ChevronRight size={14} /> 優惠探索</nav>
         <div className="results-head">
           <h1>目前有效的優惠<small>共 {deals.length} 項</small></h1>
           <nav className="row small" aria-label="排序">

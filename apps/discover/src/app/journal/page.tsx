@@ -46,7 +46,7 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
       </section>
       <div className="wrap">
         <div className="row spread">
-          <nav className="crumbs" aria-label="麵包屑"><Link href="/"><Home size={14} aria-hidden="true" /></Link> 首頁 <ChevronRight size={14} /> 選購指南</nav>
+          <nav className="crumbs" aria-label="麵包屑"><Link href="/" aria-label="首頁"><Home size={14} aria-hidden="true" /></Link> 首頁 <ChevronRight size={14} /> 選購指南</nav>
           <a className="small rss-link" href="/journal/feed.xml"><Rss size={14} aria-hidden="true" />RSS 訂閱</a>
         </div>
         {hits && (

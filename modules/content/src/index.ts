@@ -5,6 +5,7 @@ import { Blocks, contentHash, SourceRef, type Block } from './blocks.ts';
 
 export * from './blocks.ts';
 export * from './blog.ts';
+export * from './comments.ts';
 
 export type ArticleStatus = 'draft' | 'review' | 'approved' | 'scheduled' | 'published' | 'archived';
 export type Action = 'submit' | 'reject' | 'approve' | 'publish' | 'schedule' | 'unschedule' | 'archive';

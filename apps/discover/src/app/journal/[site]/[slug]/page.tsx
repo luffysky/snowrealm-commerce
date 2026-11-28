@@ -1,14 +1,15 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { BookOpen, ChevronLeft, ChevronRight, Clock, Home, Info, Layers, ShieldCheck } from 'lucide-react';
+import { BookOpen, ChevronLeft, ChevronRight, Clock, Home, Info, Layers, MessageSquare, ShieldCheck } from 'lucide-react';
 import { publicLinksForOffers, searchCatalog } from '@sr/catalog';
-import { getPublicArticle, listJournal, readingStats, seriesNavigation } from '@sr/content';
+import { getPublicArticle, listApprovedComments, listJournal, readingStats, seriesNavigation } from '@sr/content';
 import { ProblemError } from '@sr/contracts';
 import { withPublic } from '@sr/db';
 import { getPublishedSeo } from '@sr/seo';
 import { ArticleCard, dateOnly } from '@/components/ArticleCard.tsx';
 import { ArticleBlocks, Toc, type OwnLink } from '@/components/article/ArticleBlocks.tsx';
 import { ProductArt } from '@/components/art/ProductArt.tsx';
+import { CommentForm } from '@/components/client/CommentForm.tsx';
 import { ReadingProgress, ShareButton } from '@/components/client/ReadingTools.tsx';
 import { FaqBlock, JsonLd } from '@/components/SeoBlocks.tsx';
 import { DEFAULT_MARKET, getDb, OFFICIAL_TENANT_SLUG } from '@/lib/db.ts';
@@ -38,7 +39,8 @@ async function load(site: string, slug: string) {
       }
       const seo = await getPublishedSeo(q, OFFICIAL_TENANT_SLUG, 'article', a.id);
       const series = await seriesNavigation(q, a.id);
-      return { a, products: new Map(products.map((p) => [p.id, p])), more, ownLinks, seo, series };
+      const comments = await listApprovedComments(q, a.id);
+      return { a, products: new Map(products.map((p) => [p.id, p])), more, ownLinks, seo, series, comments };
     });
   } catch (e) {
     if (e instanceof ProblemError && e.code === 'not_found') return null;
@@ -59,7 +61,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ site: 
   const { site, slug } = await params;
   const d = await load(site, slug);
   if (!d) notFound();
-  const { a, products, more, ownLinks, seo, series } = d;
+  const { a, products, more, ownLinks, seo, series, comments } = d;
   const hasProducts = a.blocks.some((b) => b.type === 'product');
   const byCreator = a.tenant_kind === 'creator';
   const author = byCreator ? a.tenant_name : 'SnowRealm 編輯部';
@@ -78,7 +80,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ site: 
         ...(series ? { isPartOf: { '@type': 'CreativeWorkSeries', name: series.series.title } } : {}),
       }} />
       <nav className="crumbs" aria-label="麵包屑">
-        <Link href="/"><Home size={14} aria-hidden="true" /></Link> 首頁 <ChevronRight size={14} /><Link href="/journal">選購指南</Link>
+        <Link href="/" aria-label="首頁"><Home size={14} aria-hidden="true" /></Link> 首頁 <ChevronRight size={14} /><Link href="/journal">選購指南</Link>
         {a.category_slug && <><ChevronRight size={14} /><Link href={`/journal?category=${a.category_slug}`}>{a.category_name}</Link></>}
       </nav>
       <header className="article-head">
@@ -115,6 +117,21 @@ export default async function ArticlePage({ params }: { params: Promise<{ site: 
           )}
 
           <FaqBlock seo={seo} />
+
+          <section className="comments" id="comments" aria-labelledby="comments-h">
+            <h2 id="comments-h"><MessageSquare size={18} aria-hidden="true" />讀者留言{comments.length > 0 && <span className="muted small">（{comments.length}）</span>}</h2>
+            {comments.length === 0 ? <p className="small muted">還沒有公開的留言。</p> : (
+              <ol className="comment-list">
+                {comments.map((c) => (
+                  <li key={c.id}>
+                    <span className="creator-avatar sm" aria-hidden="true">{c.author_name.slice(0, 1)}</span>
+                    <div><b>{c.author_name}</b> <time className="tiny muted" dateTime={c.created_at}>{dateOnly(c.created_at)}</time><p>{c.body}</p></div>
+                  </li>
+                ))}
+              </ol>
+            )}
+            <CommentForm articleId={a.id} />
+          </section>
 
           <footer className="article-foot">
             <div className="panel box">

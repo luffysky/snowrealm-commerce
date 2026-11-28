@@ -45,3 +45,12 @@ export function formatMinor(amountMinor: bigint | number | string, currency: str
   const fracStr = exp > 0 && frac !== 0n ? '.' + frac.toString().padStart(exp, '0') : '';
   return `${neg ? '-' : ''}${SYMBOL[currency] ?? currency + ' '}${wholeStr}${fracStr}`;
 }
+
+/** Plain decimal string ("1234.50") for exports and machine-readable output; no grouping or symbol. */
+export function minorToDecimal(amountMinor: bigint | number | string, currency: string): string {
+  const exp = minorExponent(currency);
+  const v = BigInt(amountMinor);
+  const neg = v < 0n;
+  const s = (neg ? -v : v).toString().padStart(exp + 1, '0');
+  return `${neg ? '-' : ''}${exp ? `${s.slice(0, -exp)}.${s.slice(-exp)}` : s}`;
+}

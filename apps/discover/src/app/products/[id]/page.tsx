@@ -108,7 +108,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
         ] }} />
       <div className="wrap">
         <nav className="crumbs" aria-label="麵包屑">
-          <Link href="/"><Home size={14} aria-hidden="true" /></Link><Link href="/">首頁</Link><ChevronRight size={14} />
+          <Link href="/" aria-label="首頁"><Home size={14} aria-hidden="true" /></Link><Link href="/">首頁</Link><ChevronRight size={14} />
           <Link href={`/search?category=${p.category.slug}`}>{p.category.name}</Link><ChevronRight size={14} /><span>{p.name}</span>
         </nav>
 

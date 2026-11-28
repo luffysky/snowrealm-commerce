@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { listCategories } from '@sr/catalog';
-import { allowedActions, blocksToDraftText, getArticleForEdit, listSeries, listTenantArticles, type Action, type ArticleStatus } from '@sr/content';
+import { allowedActions, blocksToDraftText, getArticleForEdit, listSeries, pendingCommentCount, listTenantArticles, type Action, type ArticleStatus } from '@sr/content';
 import { withTenant, withUser } from '@sr/db';
 import { getDb, OFFICIAL_TENANT_SLUG } from '@/lib/db.ts';
 import { when } from '@/lib/format.ts';
@@ -31,11 +31,11 @@ export default async function ContentAdmin({ searchParams }: { searchParams: Pro
   const perms = new Set(await withUser(db, session.user.id, async (q) =>
     (await q.query<{ permission_key: string }>(`select permission_key from role_permissions where role_key = $1`, [m.role_key])).rows.map((r) => r.permission_key)));
   const ctx = { tenantId: m.tenant_id, userId: session.user.id };
-  const { articles, editing, categories, series, previews } = await withTenant(db, ctx, async (q) => {
+  const { articles, editing, categories, series, previews, pendingComments } = await withTenant(db, ctx, async (q) => {
     const ed = sp.edit ? await getArticleForEdit(q, sp.edit).catch(() => null) : null;
     const previews = new Map((await q.query<{ article_id: string; n: number }>(
       `select article_id, count(*)::int as n from article_preview_tokens where revoked_at is null and expires_at > now() group by article_id`)).rows.map((r) => [r.article_id, r.n]));
-    return { articles: await listTenantArticles(q), editing: ed, categories: await listCategories(q), series: await listSeries(q), previews };
+    return { articles: await listTenantArticles(q), editing: ed, categories: await listCategories(q), series: await listSeries(q), previews, pendingComments: await pendingCommentCount(q) };
   });
   const isPlatform = m.tenant_slug === OFFICIAL_TENANT_SLUG && m.role_key === 'owner';
   // platform review queue: published creator articles and their official-feature status (owner connection; platform decision)
@@ -57,6 +57,7 @@ export default async function ContentAdmin({ searchParams }: { searchParams: Pro
           {session.memberships.length > 1 && session.memberships.map((x) => (
             <Link key={x.tenant_slug} href={`/admin/content?workspace=${x.tenant_slug}`} className="chip" aria-current={x.tenant_slug === m.tenant_slug}>{x.tenant_name}</Link>
           ))}
+          <Link className="btn btn-outline btn-sm" href={`/admin/content/comments?workspace=${m.tenant_slug}`}>留言審核{pendingComments > 0 && <span className="badge-count">{pendingComments}</span>}</Link>
           <Link className="btn btn-outline btn-sm" href={`/admin/content?workspace=${m.tenant_slug}`}>＋ 新增文章</Link>
         </div>
       </div>

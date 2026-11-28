@@ -576,6 +576,15 @@ export async function seed(db: Db): Promise<boolean> {
           reviewer_id: IDS.users.official, decided_at: a.published_at, note: '原創、來源清楚，保留原作者署名與連結（合成）' }]);
       }
     }
+    // synthetic reader comments: two approved, one waiting for moderation
+    await insert(q, 'article_comments', [
+      { tenant_id: IDS.tenants.official, article_id: IDS.article(1), author_name: '阿哲（合成）', body: '總成本那段很有用，原本只看標價差點買貴了。', status: 'approved',
+        submitter_hash: 'seed-submitter-0001', moderated_by: IDS.users.official, moderated_at: '2026-11-23T02:00:00Z', created_at: '2026-11-23T01:00:00Z' },
+      { tenant_id: IDS.tenants.official, article_id: IDS.article(1), author_name: '小魚（合成）', body: '想問 14 吋跟 16 吋在通勤上差多少重量？', status: 'approved',
+        submitter_hash: 'seed-submitter-0002', moderated_by: IDS.users.official, moderated_at: '2026-11-24T02:00:00Z', created_at: '2026-11-24T01:00:00Z' },
+      { tenant_id: IDS.tenants.official, article_id: IDS.article(1), author_name: '路人（合成）', body: '等待審核中的合成留言。', status: 'pending',
+        submitter_hash: 'seed-submitter-0003', created_at: '2026-11-25T01:00:00Z' },
+    ]);
   });
   return true;
 }

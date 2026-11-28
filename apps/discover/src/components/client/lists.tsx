@@ -112,3 +112,11 @@ export function CompareTray() {
 }
 
 export function useWishlist() { return useStored(WISH, EMPTY_WISH); }
+
+/** Merges ids into the guest wishlist (keeps existing order, caps at 100). Returns how many were new. */
+export function addToWishlist(ids: readonly string[]): number {
+  const cur = read<string[]>(WISH, []);
+  const add = ids.filter((id) => !cur.includes(id));
+  if (add.length) write(WISH, [...cur, ...add].slice(-100));
+  return add.length;
+}

@@ -13,10 +13,13 @@
     "build": "pnpm --filter @sr/discover build",
     "typecheck": "tsc -p tsconfig.json --noEmit && pnpm --filter @sr/discover typecheck",
     "test": "vitest run",
+    "e2e": "playwright test",
     "db:export": "node --experimental-strip-types packages/db/scripts/export-sql.ts",
     "check:modules": "node --experimental-strip-types modules/core/scripts/check-manifests.ts"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.11.0",
+    "@playwright/test": "1.58.2",
     "@sr/affiliate": "workspace:*",
     "@sr/analytics": "workspace:*",
     "@sr/catalog": "workspace:*",
