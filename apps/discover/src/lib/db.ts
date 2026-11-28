@@ -15,7 +15,11 @@ export function getDb(): Promise<Db> {
     }
     // Keep the dev database OUTSIDE the project tree: the dev server's file watcher would otherwise
     // see PGlite's writes as source changes and refresh the page in a loop.
-    const db = await openDb(process.env.PGLITE_DIR ?? join(tmpdir(), 'snowrealm-commerce-dev', 'pglite'));
+    // `next build` prerenders with several worker processes at once. PGlite allows only one process
+    // per data directory, so concurrent workers sharing it fail at random ("PGlite failed to
+    // initialize"). During the build each worker gets its own in-memory copy (same migrations + seed).
+    const building = process.env.NEXT_PHASE === 'phase-production-build';
+    const db = await openDb(building ? undefined : (process.env.PGLITE_DIR ?? join(tmpdir(), 'snowrealm-commerce-dev', 'pglite')));
     await migrate(db);
     await syncModuleRegistry(db);
     await seed(db);
