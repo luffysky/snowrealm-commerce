@@ -41,8 +41,8 @@ const TOOL_TILES = [
   { icon: Scale, name: '跨平台比價', sub: '多通路價格與總成本', href: '/search' },
   { icon: Medal, name: '本站點擊排行', sub: '方法公開，非銷量', href: '/#rankings' },
   { icon: Heart, name: '願望清單', sub: '收藏追蹤・存在本機', href: '/wishlist' },
-  { icon: Wallet, name: '購物預算計算器', sub: '控管預算・最佳搭配', href: null },
-  { icon: Cpu, name: 'PC 配備搭配器', sub: '組裝清單・相容性檢查', href: null },
+  { icon: Wallet, name: '購物預算計算器', sub: '控管預算・最佳搭配', href: '/tools/budget' },
+  { icon: Cpu, name: 'PC 配備搭配器', sub: '組裝清單・相容性檢查', href: '/tools/pc-builder' },
   { icon: Wand2, name: 'AI 購物顧問', sub: '依需求給出建議', href: null },
   { icon: Gift, name: '送禮推薦', sub: '場合・對象・預算', href: null },
 ];
@@ -95,8 +95,8 @@ export default async function Home() {
       <div className="tool-strip">
         <Link href="/search"><Scale size={28} aria-hidden="true" /><span><b>跨平台比價</b><small>一次掌握多平台價格</small></span></Link>
         <Link href="/compare"><GitCompareArrows size={28} aria-hidden="true" /><span><b>規格比較</b><small>未知就標未知</small></span></Link>
-        <Link href="/search?category=laptops"><Monitor size={28} aria-hidden="true" /><span><b>總成本試算</b><small>運費・稅費・折扣</small></span></Link>
-        <div className="soon"><Cpu size={28} aria-hidden="true" /><span><b>PC 配備搭配器</b><small>即將推出</small></span></div>
+        <Link href="/tools/budget"><Wallet size={28} aria-hidden="true" /><span><b>預算計算</b><small>三種組合・總成本</small></span></Link>
+        <Link href="/tools/pc-builder"><Cpu size={28} aria-hidden="true" /><span><b>PC 配備搭配器</b><small>相容性檢查</small></span></Link>
         <div className="soon"><Gift size={28} aria-hidden="true" /><span><b>送禮推薦</b><small>即將推出</small></span></div>
         <div className="soon"><Sparkles size={28} aria-hidden="true" /><span><b>AI 購物顧問</b><small>即將推出</small></span></div>
       </div>

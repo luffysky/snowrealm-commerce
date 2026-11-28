@@ -190,6 +190,75 @@ const KINDS: Record<string, Draw> = {
       <circle cx="200" cy="168" r="6" fill={a} />
     </g>
   ),
+  cpu: (a, id) => (
+    <g>
+      <rect x="120" y="70" width="160" height="160" rx="12" fill="#2E7D32" opacity=".25" />
+      {Array.from({ length: 14 }, (_, i) => <rect key={i} x={128 + i * 11} y="72" width="4" height="156" fill="#C9A44C" opacity=".55" />)}
+      <rect x="140" y="90" width="120" height="120" rx="10" fill={metal(id)} />
+      <rect x="152" y="102" width="96" height="96" rx="6" fill="#E9ECEF" stroke="#B0B6BC" />
+      <text x="200" y="150" textAnchor="middle" fontSize="16" fontWeight="700" fill={a} fontFamily="sans-serif">SR</text>
+      <text x="200" y="172" textAnchor="middle" fontSize="10" fill="#6B7280" fontFamily="sans-serif">CORE</text>
+    </g>
+  ),
+  board: (a, id) => (
+    <g>
+      <rect x="80" y="60" width="240" height="190" rx="8" fill={acc(id)} />
+      <rect x="108" y="84" width="70" height="70" rx="6" fill={metal(id)} />
+      {[200, 216, 232, 248].map((x) => <rect key={x} x={x} y="80" width="9" height="110" rx="2" fill="#1f1f1f" />)}
+      <rect x="100" y="196" width="190" height="10" rx="2" fill="#1f1f1f" />
+      <rect x="100" y="218" width="150" height="10" rx="2" fill="#1f1f1f" opacity=".7" />
+      <rect x="276" y="84" width="28" height="60" rx="3" fill="#C9A44C" opacity=".8" />
+    </g>
+  ),
+  ram: (a, id) => (
+    <g>
+      {[0, 1].map((i) => (
+        <g key={i} transform={`translate(0 ${i * 56})`}>
+          <rect x="70" y="96" width="260" height="44" rx="5" fill={dark(id)} />
+          <rect x="70" y="96" width="260" height="8" rx="4" fill={a} />
+          {Array.from({ length: 8 }, (_, k) => <rect key={k} x={86 + k * 30} y="110" width="22" height="18" rx="2" fill="#3f3f46" />)}
+          {Array.from({ length: 26 }, (_, k) => <rect key={k} x={74 + k * 10} y="140" width="6" height="6" fill="#E8C766" />)}
+        </g>
+      ))}
+    </g>
+  ),
+  ssd: (a, id) => (
+    <g>
+      <rect x="60" y="128" width="280" height="56" rx="6" fill="#1B5E20" opacity=".9" />
+      <rect x="90" y="136" width="200" height="40" rx="4" fill={dark(id)} />
+      <rect x="98" y="144" width="70" height="24" rx="2" fill={a} />
+      <text x="230" y="161" textAnchor="middle" fontSize="12" fill="#ddd" fontFamily="sans-serif">NVMe</text>
+      {Array.from({ length: 6 }, (_, k) => <rect key={k} x={300 + k * 6} y="140" width="3" height="32" fill="#E8C766" />)}
+      <circle cx="70" cy="156" r="6" fill="#ECE7DD" />
+    </g>
+  ),
+  psu: (_a, id) => (
+    <g>
+      <rect x="90" y="80" width="220" height="160" rx="10" fill={dark(id)} />
+      <circle cx="200" cy="160" r="58" fill="#111" />
+      {[0, 30, 60, 90, 120, 150].map((r) => <line key={r} x1="142" y1="160" x2="258" y2="160" stroke="#3a3a3a" strokeWidth="3" transform={`rotate(${r} 200 160)`} />)}
+      <circle cx="200" cy="160" r="14" fill="#C9A44C" />
+      <rect x="104" y="92" width="40" height="14" rx="3" fill="#C9A44C" opacity=".8" />
+    </g>
+  ),
+  pccase: (a, id) => (
+    <g>
+      <rect x="120" y="50" width="160" height="200" rx="10" fill={dark(id)} />
+      <rect x="132" y="62" width="104" height="176" rx="6" fill={acc(id)} opacity=".55" />
+      <rect x="140" y="140" width="88" height="20" rx="3" fill="#111" opacity=".6" />
+      {[0, 1, 2].map((i) => <circle key={i} cx="258" cy={90 + i * 50} r="14" fill="#111" stroke={a} strokeWidth="2" />)}
+      <rect x="248" y="226" width="20" height="6" rx="3" fill={a} />
+    </g>
+  ),
+  cooler: (a, id) => (
+    <g>
+      {Array.from({ length: 14 }, (_, i) => <rect key={i} x={130 + i * 10} y="60" width="6" height="140" rx="2" fill={metal(id)} />)}
+      <rect x="116" y="76" width="44" height="112" rx="8" fill={dark(id)} />
+      <circle cx="138" cy="132" r="18" fill="#111" stroke={a} strokeWidth="3" />
+      {[160, 176, 192].map((x) => <rect key={x} x={x} y="200" width="6" height="36" rx="3" fill="#B87333" />)}
+      <rect x="150" y="230" width="100" height="14" rx="3" fill={metal(id)} />
+    </g>
+  ),
   box: (a, id) => (
     <g>
       <path d="M200 80 L300 120 L300 220 L200 260 L100 220 L100 120 Z" fill={acc(id)} />

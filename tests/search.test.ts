@@ -38,7 +38,7 @@ describe('searchCatalog', () => {
   it('paginates and clamps out-of-range pages', async () => {
     const r = await withPublic(db, (q) => searchCatalog(q, { market: 'TW', perPage: 10, page: 99 }));
     expect(r.page).toBe(r.pages);
-    expect(r.total).toBe(27);
+    expect(r.total).toBe(45);
   });
 
   it('escapes LIKE wildcards in queries', async () => {

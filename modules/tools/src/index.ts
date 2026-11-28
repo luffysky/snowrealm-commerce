@@ -6,8 +6,8 @@ export const RULE_VERSION = 'compare-2026.11.0';
 /** The eight shopping tools (SPEC §06). Each registers independently; status is honest. */
 export const TOOLS = [
   { id: 'T01', key: 'compare', name: '規格比較', status: 'live', href: '/compare' },
-  { id: 'T02', key: 'budget', name: '預算計算', status: 'planned', href: null },
-  { id: 'T03', key: 'pc-builder', name: 'PC Builder', status: 'planned', href: null },
+  { id: 'T02', key: 'budget', name: '預算計算', status: 'live', href: '/tools/budget' },
+  { id: 'T03', key: 'pc-builder', name: 'PC Builder', status: 'live', href: '/tools/pc-builder' },
   { id: 'T04', key: 'advisor', name: 'AI 購物顧問', status: 'planned', href: null },
   { id: 'T05', key: 'gifts', name: '送禮推薦', status: 'planned', href: null },
   { id: 'T06', key: 'rankings', name: '商品排行', status: 'live', href: '/#rankings' },
@@ -128,3 +128,6 @@ export async function totalCost(q: Queryable, input: { offer_ids: string[]; mark
   if (new Set(lines.map((l) => l.currency)).size > 1) warnings.push('報價幣別不同；不同國家價格不可直接視為等值供應，未做換算排序。');
   return { lines, warnings };
 }
+
+export * from './pc.ts';
+export * from './budget.ts';

@@ -11,13 +11,14 @@
 
 ```bash
 pnpm install
-pnpm test          # 90 個測試：RLS 租戶隔離、vertical slice、搜尋、內容流程、SEO、工具、契約
+pnpm test          # 102 個測試：RLS 租戶隔離、vertical slice、搜尋、內容流程、SEO、PC 相容性、預算、契約
 pnpm dev           # http://localhost:3100
 ```
 
 開發資料庫是內嵌的 PGlite（真 Postgres），首次啟動自動 migrate + 合成 seed，存在 `apps/discover/.data/`。刪掉該資料夾即重置。
 
 - 首頁 `/`、搜尋 `/search`、商品 `/products/{id}`、比較 `/compare`、願望清單 `/wishlist`、選購指南 `/journal`
+- 工具：預算計算 `/tools/budget`、PC 配備搭配器 `/tools/pc-builder`
 - 內容後台 `/admin/content`：撰寫、送審、核准、排程、發布、封存；官方推薦審核
 - SEO 後台 `/admin/seo`：每個頁面的 SEO／GEO／AEO 欄位、AI 輔助草稿、檢查清單、發布
 - `/sitemap.xml`、`/robots.txt`、`/llms.txt`；排程發布 `/api/cron/publish-scheduled`（需 `CRON_SECRET`）

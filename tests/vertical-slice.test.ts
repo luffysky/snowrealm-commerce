@@ -22,7 +22,7 @@ afterAll(async () => { await db.close(); });
 describe('anonymous discovery', () => {
   it('lists published products with their cheapest valid offer', async () => {
     const page = await withPublic(db, (q) => listProducts(q, { market: 'TW', limit: 100 }));
-    expect(page.items.length).toBe(27);
+    expect(page.items.length).toBe(45);
     const go = page.items.find((p) => p.model === 'GO13')!;
     // the cheaper offer (23,900) is expired → must not be shown as best price
     expect(go.best_offer?.price_minor).toBe('2490000');
@@ -36,8 +36,8 @@ describe('anonymous discovery', () => {
       seen.push(...page.items.map((i) => i.id));
       cursor = page.next_cursor ?? undefined;
     } while (cursor);
-    expect(seen.length).toBe(27);
-    expect(new Set(seen).size).toBe(27);
+    expect(seen.length).toBe(45);
+    expect(new Set(seen).size).toBe(45);
   });
 
   it('product detail hides expired offers and carries source times', async () => {

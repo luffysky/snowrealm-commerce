@@ -638,3 +638,44 @@ code { font-family: var(--font-mono); font-size: 12px; background: var(--paper-2
 .source-facts small { display: block; color: var(--muted); font-size: 11.5px; }
 a.stat:hover { border-color: var(--gold-2); }
 a.stat[aria-current="true"] { border-color: var(--forest); }
+
+/* ── PC Builder ── */
+.pcb { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: var(--sp-5); align-items: start; }
+@media (max-width: 960px) { .pcb { grid-template-columns: minmax(0, 1fr); } }
+.pcb-slots { padding: 18px; }
+.pcb-slot { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--line); border-left: 4px solid var(--line-2); border-radius: var(--r-2); margin-bottom: 8px; }
+.pcb-slot.ok { border-left-color: var(--ok); }
+.pcb-slot.warn, .pcb-slot.unknown { border-left-color: var(--gold); }
+.pcb-slot.error { border-left-color: var(--danger); background: #FDF3F2; }
+.pcb-slot-label { font-weight: 700; color: var(--forest); font-size: 14px; }
+.pcb-slot-label small { font-weight: 400; color: var(--muted); margin-left: 4px; }
+.pcb-slot select { width: 100%; font: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: var(--r-1); background: var(--surface); }
+.pcb-specs { color: var(--muted); font-size: 12px; }
+.pcb-result { position: sticky; top: 12px; }
+@media (max-width: 960px) { .pcb-result { position: static; } }
+.pcb-verdict { border-top: 4px solid var(--line-2); }
+.pcb-verdict.good { border-top-color: var(--ok); } .pcb-verdict.mid { border-top-color: var(--gold); } .pcb-verdict.bad { border-top-color: var(--danger); }
+.pcb-issues { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; font-size: 13.5px; }
+.pcb-issues li { display: flex; gap: 8px; }
+.pcb-issues svg { flex: none; margin-top: 2px; }
+.pcb-issues .ok svg { color: var(--ok); } .pcb-issues .error svg { color: var(--danger); } .pcb-issues .warn svg, .pcb-issues .unknown svg { color: var(--gold); } .pcb-issues .info svg { color: var(--muted); }
+.pcb-issues .ok { color: var(--muted); }
+
+/* ── Budget planner ── */
+.budget { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: var(--sp-5); align-items: start; }
+@media (max-width: 960px) { .budget { grid-template-columns: minmax(0, 1fr); } }
+.budget-cats { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.budget-cats legend { margin-bottom: 6px; }
+.budget-cat { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-1); min-width: 0; }
+.budget-cat.on { border-color: var(--forest); background: var(--sage-2); }
+.budget-cat .check { font-size: 13px; min-width: 0; }
+.qty { display: inline-flex; align-items: center; gap: 4px; }
+.qty button { width: 22px; height: 22px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--surface); display: grid; place-items: center; cursor: pointer; padding: 0; }
+.qty b { min-width: 14px; text-align: center; font-size: 13px; }
+.plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--sp-4); }
+.plan.ok { border-top: 4px solid var(--ok); } .plan.over { border-top: 4px solid var(--gold); }
+.plan h2 { font-size: 18px; }
+.plan-lines { list-style: none; margin: 10px 0; padding: 0; display: grid; gap: 8px; }
+.plan-lines li { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; border-bottom: 1px dashed var(--line); padding-bottom: 8px; }
+.plan-lines li > span { display: flex; flex-direction: column; min-width: 0; }
+.plan-lines b { white-space: nowrap; font-variant-numeric: tabular-nums; }

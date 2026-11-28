@@ -1,6 +1,6 @@
 import {
   Aperture, Battery, Box, Camera, CookingPot, Cpu, Droplet, Dumbbell, Fan, Gamepad2, Gauge, Grid2x2, Headphones,
-  Keyboard, Laptop, MemoryStick, Monitor, PawPrint, Ruler, Shield, Shirt, Sofa, Sparkles, Tent, Users, Video, Weight, Wifi, Zap,
+  CircuitBoard, HardDrive, Keyboard, Laptop, MemoryStick, Monitor, PawPrint, Ruler, Shield, Shirt, Sofa, Sparkles, Tent, Users, Video, Weight, Wifi, Zap,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -8,7 +8,7 @@ const ICONS: Record<string, LucideIcon> = {
   laptop: Laptop, cpu: Cpu, gpu: Cpu, sofa: Sofa, headphones: Headphones, camera: Camera, gamepad: Gamepad2, cooking: CookingPot,
   tent: Tent, dumbbell: Dumbbell, sparkles: Sparkles, shirt: Shirt, paw: PawPrint, grid: Grid2x2, monitor: Monitor, battery: Battery,
   weight: Weight, memory: MemoryStick, zap: Zap, ruler: Ruler, fan: Fan, shield: Shield, aperture: Aperture, video: Video, wifi: Wifi,
-  keyboard: Keyboard, gauge: Gauge, users: Users, droplet: Droplet, box: Box,
+  keyboard: Keyboard, gauge: Gauge, users: Users, droplet: Droplet, box: Box, circuit: CircuitBoard, harddrive: HardDrive,
 };
 
 export function Icon({ name, size = 20, className }: { name: string; size?: number; className?: string }) {

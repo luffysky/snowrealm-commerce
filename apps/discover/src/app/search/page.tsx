@@ -154,8 +154,8 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
               <h3><Wrench size={18} aria-hidden="true" />快速工具</h3>
               <div className="aside-tools">
                 <Link href="/compare"><GitCompareArrows size={22} aria-hidden="true" /><span><b>商品比較器</b><small>最多 4 款商品規格對比</small></span></Link>
-                <div className="soon"><Wallet size={22} aria-hidden="true" /><span><b>購物預算計算器</b><small>即將推出</small></span></div>
-                <div className="soon"><Cpu size={22} aria-hidden="true" /><span><b>PC 配備搭配器</b><small>即將推出</small></span></div>
+                <Link href="/tools/budget"><Wallet size={22} aria-hidden="true" /><span><b>購物預算計算器</b><small>設定預算・三種組合</small></span></Link>
+                <Link href="/tools/pc-builder"><Cpu size={22} aria-hidden="true" /><span><b>PC 配備搭配器</b><small>自訂組裝・檢查相容性</small></span></Link>
                 <div className="soon"><Gift size={22} aria-hidden="true" /><span><b>送禮推薦</b><small>即將推出</small></span></div>
                 <div className="soon"><Sparkles size={22} aria-hidden="true" /><span><b>AI 購物顧問</b><small>即將推出</small></span></div>
               </div>
