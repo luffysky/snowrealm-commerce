@@ -62,3 +62,23 @@ test('buyer center (signed in) and privacy desk pass axe', async ({ page }) => {
   const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).exclude('nextjs-portal').analyze();
   expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes[0]?.target.join(' ')}`)).toEqual([]);
 });
+
+test('event delivery desk passes axe, has no horizontal scroll, and can run a dispatch', async ({ page }) => {
+  await page.goto('/dev/login?as=official&next=/admin/outbox');
+  for (const tab of ['dead', 'pending', 'sent']) {
+    await page.goto(`/admin/outbox?tab=${tab}`, { waitUntil: 'networkidle' });
+    await expect(page.getByRole('heading', { name: '事件投遞', level: 1 })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).exclude('nextjs-portal').analyze();
+    expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes[0]?.target.join(' ')}`)).toEqual([]);
+  }
+  await page.getByRole('button', { name: '立即派送一次' }).click();
+  await expect(page.getByRole('status')).toContainText('已派送');
+});
+
+test('event delivery desk is closed to signed-out visitors and the cron endpoint fails closed', async ({ page }) => {
+  await page.goto('/dev/logout');
+  await page.goto('/admin/outbox');
+  await expect(page.getByText('需要官方工作空間的權限')).toBeVisible();
+  expect((await page.request.get('/api/cron/dispatch-outbox')).status()).toBe(401);
+});

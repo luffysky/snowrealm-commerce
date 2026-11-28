@@ -4,6 +4,7 @@ import { MODULES } from './registry.ts';
 
 export * from './manifest.ts';
 export * from './registry.ts';
+export * from './outbox.ts';
 
 /** Writes the validated manifests into module_registry. Refuses to start on an invalid graph. */
 export async function syncModuleRegistry(db: Db): Promise<void> {

@@ -15,7 +15,7 @@
    - 匿名流量只能經三個 SECURITY DEFINER 函式接觸聯盟連結：`record_outbound_click`、`public_links_for_offers`、`public_click_ranking`，不能批量讀取目的地或追蹤參數。
 4. **本機/測試使用 PGlite**（WASM 內嵌的真 Postgres）：測試直接驗證 RLS，不靠 mock。正式環境 Neon：**BLOCKED**，見下方待辦。
 5. **金額一律 bigint minor units + ISO 4217**，解析不經浮點（`packages/contracts/src/money.ts`）。未知費用在 schema 層即禁止以 0 儲存（CHECK constraint）。
-6. **事件**：transactional outbox（與業務寫入同一交易），至少一次投遞，不宣稱 exactly-once。P0 只寫入 outbox，dispatcher 尚未實作。
+6. **事件**：transactional outbox（與業務寫入同一交易），至少一次投遞，不宣稱 exactly-once。Dispatcher（`modules/core/src/outbox.ts`）由 Cron 觸發：指數退避重試、超過次數移入 DLQ（`state = dead`）、人工 replay 驗證版本、每個訂閱者以 `inbox` 去重；同一 aggregate 依版本順序投遞。
 7. **API**：REST `/v1`、RFC 9457 problem details、`packages/contracts/openapi.yaml` 為介面來源；`tests/contract.test.ts` 保證路由與契約雙向一致。
 
 ## 後果
@@ -30,5 +30,5 @@
 | Neon adapter | BLOCKED | 需要 `pg` 驅動、連線池、與 PGlite 相同的 `Db` 介面 |
 | Definer 函式擁有者 | BLOCKED | 在 Neon 上表擁有者不是 superuser，FORCE RLS 會擋住 definer 函式；需建立具 BYPASSRLS 的專用 `app_definer` 角色擁有這三個函式 |
 | Identity OIDC | BLOCKED (SR-002) | 目前 `/admin` 為開發用合成身分（`DEV_AUTH=1` 且非 production 才啟用） |
-| Outbox dispatcher | TODO | 指數退避、DLQ、人工 replay |
+| Outbox dispatcher | 完成（第 12 輪） | 指數退避、DLQ、人工 replay、inbox 去重；目前尚無訂閱者（Studio 等模組未建） |
 | Vault | TODO | `credential_ref` 只接受 `vault://` 參照；Vault 本體未實作 |

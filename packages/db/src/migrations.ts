@@ -1194,6 +1194,38 @@ revoke all on function withdraw_survey_response(text) from public;
 grant execute on function withdraw_survey_response(text) to app_runtime;
 `;
 
+/**
+ * Outbox dispatcher (SPEC §21): at-least-once delivery, exponential backoff, DLQ, manual replay, inbox de-dup.
+ * - outbox gains the delivery bookkeeping; `state = 'dead'` is the dead-letter queue
+ * - inbox: one row per (consumer, event) — a consumer never handles the same event twice, even when the
+ *   event is retried or replayed. System table: the runtime role has no grant and no policy (fail closed).
+ */
+const m0012_outbox_dispatch = `
+alter table outbox add column next_attempt_at timestamptz not null default now();
+alter table outbox add column locked_until timestamptz;
+alter table outbox add column last_error text check (last_error is null or length(last_error) <= 500);
+alter table outbox add column sent_at timestamptz;
+alter table outbox add column dead_at timestamptz;
+alter table outbox add column replay_count int not null default 0;
+alter table outbox add constraint outbox_attempt_nonneg check (coalesce(attempt >= 0, false));
+create index outbox_due on outbox (next_attempt_at) where state = 'pending';
+create index outbox_aggregate on outbox (aggregate_id, type, version);
+
+create table inbox (
+  consumer text not null check (length(consumer) between 1 and 80),
+  event_id uuid not null,
+  processed_at timestamptz not null default now(),
+  primary key (consumer, event_id)
+);
+alter table inbox enable row level security;
+alter table inbox force row level security;
+
+insert into permissions (permission_key, description)
+  select 'outbox:manage', '檢視事件投遞與重送失敗事件' where exists (select 1 from roles where role_key = 'owner') on conflict do nothing;
+insert into role_permissions (role_key, permission_key)
+  select 'owner', 'outbox:manage' where exists (select 1 from roles where role_key = 'owner') on conflict do nothing;
+`;
+
 export const MIGRATIONS: Migration[] = [
   { id: '0001_core', sql: m0001_core },
   { id: '0002_merchandising', sql: m0002_merchandising },
@@ -1206,4 +1238,5 @@ export const MIGRATIONS: Migration[] = [
   { id: '0009_privacy', sql: m0009_privacy },
   { id: '0010_research', sql: m0010_research },
   { id: '0011_surveys', sql: m0011_surveys },
+  { id: '0012_outbox_dispatch', sql: m0012_outbox_dispatch },
 ];

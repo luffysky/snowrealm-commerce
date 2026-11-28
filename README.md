@@ -29,7 +29,7 @@ PW_CHANNEL=chrome pnpm e2e   # Playwright E2E + axe（桌面＋手機）；用�
 - 願望清單 `/wishlist`：分享連結 `/wishlist/shared?l=…`、匯出 CSV／JSON
 - 內容後台 `/admin/content`：撰寫、送審、核准、排程、發布、封存；官方推薦審核；系列文章；草稿預覽連結（48 小時、可撤銷）；留言審核 `/admin/content/comments`
 - SEO 後台 `/admin/seo`：每個頁面的 SEO／GEO／AEO 欄位、AI 輔助草稿、檢查清單、發布
-- `/sitemap.xml`、`/robots.txt`、`/llms.txt`；排程發布 `/api/cron/publish-scheduled`（需 `CRON_SECRET`）
+- `/sitemap.xml`、`/robots.txt`、`/llms.txt`；排程發布 `/api/cron/publish-scheduled`、事件派送 `/api/cron/dispatch-outbox`（都需 `CRON_SECRET`）；事件投遞後台 `/admin/outbox`
 - Admin `/admin`：開發用合成登入（官方營運 / 創作者 B / 買家），可匯入合成報表 #1、#2
 - API：`/v1/health`、`/v1/markets`、`/v1/products`、`/v1/tools/compare`、`/v1/tools/total-cost`、`/v1/events/click`、`/v1/affiliate/imports`、`/v1/analytics/affiliate`
 

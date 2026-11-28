@@ -16,6 +16,7 @@
 | 節日資訊誤導 | 預設「候選」；確認需官方公告網址；改期自動退回候選並清除公告連結；只寫 outbox 通知 Studio，不自動發布 | `tests/market-radar.test.ts` | — |
 | 個資請求濫用／越權 | 請求只能由本人（RLS）建立；trigger 擋下執行期角色把狀態改成完成；刪除需 10 分鐘內的重新驗證（HMAC cookie，綁定使用者）；下載檔即時經 RLS 產生、no-store、7 天後失效；他人下載回 404 | `tests/privacy.test.ts`、`e2e/flows.spec.ts` | 正式 OIDC step-up |
 | 刪除後資料回流 | 刪除帳本只存 ID；備份還原後 `reapplyDeletions` 重新去識別化；outbox 事件只含 ID | `tests/privacy.test.ts` | 下游系統訂閱 `privacy.deletion_requested.v1` |
+| 事件重複處理／遺失／外洩 | 事件與業務寫入同一交易；派送至少一次，每個訂閱者以 `inbox` (consumer, event_id) 去重，處理與 inbox 同交易；失敗指數退避、超過次數進 DLQ 不再自動重試；人工重送需 `outbox:manage`、驗證版本、舊版本需另外確認，並寫入稽核；`inbox` 執行期角色無權限；後台與 Cron 只回傳編號與計數，不回傳 payload；Cron 無 `CRON_SECRET` 一律拒絕 | `tests/outbox.test.ts`、`e2e/a11y.spec.ts` | 呼叫外部系統的訂閱者需以 `event_id` 做冪等；DLQ 告警（上線後接監控）；已送出事件的保存期限 |
 | 開放重新導向（開發登入） | `next` 只接受站內相對路徑，擋 `//host` 與反斜線 | `apps/discover/src/app/dev/login/route.ts` | — |
 | 研究結論造假／挑數據 | 實驗計畫登記後由 DB trigger 鎖定（含 plan hash）；未到期或樣本不足只能「無法判定」；結果只能追加且需區間；商機核准需全部證據已驗證且來源授權，核准綁內容雜湊；CHECK 以 coalesce 防 NULL 繞過 | `tests/research.test.ts` | 第二人覆核（需多位官方成員） |
 | 問卷個資與重新識別 | 不問個資或敏感題（範本檢查）；文字作答自動移除 Email／電話／身分證／長數字；只收成年＋明確同意（版本綁定）；匿名只能透過 SECURITY DEFINER 函式寫入；一人一份用每日輪替雜湊；撤回代碼只存雜湊、撤回即清空答案；報表少於 k 人不顯示、文字題只給有審核權限者且打亂順序 | `tests/surveys.test.ts`、`e2e/flows.spec.ts` | 正式環境設定 `RESEARCH_SALT` |

@@ -283,6 +283,13 @@ paths:
       responses:
         '200': { description: ids published in this run }
         '401': { description: missing or wrong secret }
+  /api/cron/dispatch-outbox:
+    get:
+      tags: [internal]
+      summary: Deliver due outbox events (Vercel Cron) — at-least-once, exponential backoff, DLQ, inbox de-dup. Requires Authorization Bearer CRON_SECRET; fails closed when unset.
+      responses:
+        '200': { description: 'counts for this run (claimed, sent, retried, dead, deliveries, duplicates); never payloads' }
+        '401': { description: missing or wrong secret }
   /journal/feed.xml:
     get:
       tags: [public]

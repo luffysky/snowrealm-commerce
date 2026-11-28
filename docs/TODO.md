@@ -2,7 +2,7 @@
 
 依 SPEC V1.1 §30 路線圖整理。每輪工作結束更新；`[x]` 已完成並驗證、`[ ]` 未完成、`[~]` 部分完成、`[!]` BLOCKED（需外部授權或 Owner 決定）。
 
-最後更新：2026-11-29（第 11 輪）
+最後更新：2026-11-29（第 12 輪）
 
 交接與下一步建議順序：`docs/HANDOFF.md`；工作規則：`CLAUDE.md`。
 
@@ -22,7 +22,9 @@
 - [ ] Vault（憑證只存 `vault://` 參照，Vault 本體未做）
 - [x] Secret scanning / SCA 加入 CI（`pnpm scan:secrets` 掃目前檔案、gitleaks 掃完整歷史、`pnpm audit` 高風險以上即失敗）
 - [x] CI 的 gitleaks 歷史掃描實際通過（ee30cfa：check、e2e、secrets-history 全綠）
-- [ ] Outbox dispatcher（重試、DLQ、replay）
+- [x] Outbox dispatcher（SPEC §21）：至少一次投遞、指數退避重試（30 秒起加倍、上限 6 小時、含抖動）、8 次失敗移入失敗佇列（DLQ）、人工重送（驗證版本、舊版本需另外確認、寫入稽核）、每個訂閱者 inbox 去重、同一對象依版本順序；Cron `/api/cron/dispatch-outbox`（每 5 分鐘，需 `CRON_SECRET`）、後台 `/admin/outbox`
+- [ ] 事件訂閱者：目前沒有任何模組訂閱事件（Studio、Billing、電子報等未建），事件派送後直接標為已送出；新增訂閱者時從 `/admin/outbox` 重送舊事件
+- [ ] DLQ 告警與已送出事件的保存期限（上線後接監控再定）
 
 ## P1 Discover・Catalog・Affiliate・Content
 - [x] 第一條 vertical slice：首頁 → 商品 → 聯盟點擊 → 合成報表匯入 → Admin 成效
@@ -95,9 +97,9 @@
 - [ ] 自有品牌、企業 SaaS（P9）
 
 ## 品質
-- [x] 單元與整合測試（182 項）
+- [x] 單元與整合測試（198 項）
 - [x] 手機 375px／桌面 1440px 無橫向捲動
-- [x] Playwright E2E + axe 無障礙檢查（QA-11）：14 個公開頁面＋買家中心、Market Radar、隱私後台 × 桌面／手機（68 項），WCAG 2.1 AA 無嚴重問題；CI 已加 e2e job
+- [x] Playwright E2E + axe 無障礙檢查（QA-11）：14 個公開頁面＋買家中心、Market Radar、隱私後台 × 桌面／手機（72 項，含事件投遞後台），WCAG 2.1 AA 無嚴重問題；CI 已加 e2e job
 - [x] 負載與 CWV 量測（`scripts/perf.mjs`、`docs/perf.md`）：所有頁面 LCP／CLS 達標；首頁手機 LCP 9.3 s → 2.3 s、HTML 947 → 237 KB、吞吐量 49 → 61 req/s
 - [x] 手機 TBT：找到主因是版面計算（字型 fallback），不是 JS；內文改通用字型＋首屏以下延後排版，達標頁面 1／8 → 6／8
 - [ ] `/journal`、文章頁手機 TBT 245／332 ms：剩下的是標題襯線字＋粗體的字型成本；上線後先看 field INP 再決定是否改設計

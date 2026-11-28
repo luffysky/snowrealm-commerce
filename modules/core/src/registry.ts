@@ -11,7 +11,8 @@ const none = { emits: [], consumes: [] };
  */
 export const MODULES: ModuleManifest[] = [
   { ...base, id: 'core', version: '0.1.0', status: 'enabled', phase: 'P0', owner: 'A', dependencies: [],
-    routes: [], permissions: [], events: none, health: '/v1/health', rollback: 'redeploy previous build' },
+    routes: ['GET /api/cron/dispatch-outbox'], permissions: ['outbox:manage'], events: none, health: '/v1/health', migration: '0012_outbox_dispatch',
+    rollback: 'redeploy previous build; to pause event delivery remove the dispatch-outbox cron (events keep queueing in outbox)' },
   { ...base, id: 'identity', version: '0.1.0', status: 'enabled', phase: 'P0', owner: 'A', dependencies: [{ id: 'core', range: '^0.1' }],
     routes: [], permissions: [], events: none, migration: '0001_core',
     rollback: 'dev-only synthetic sign-in; disable DEV_AUTH. OIDC integration BLOCKED (SR-002).' },

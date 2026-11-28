@@ -26,6 +26,7 @@ pnpm build
 pnpm check:modules           # module manifests (modules/core/src/registry.ts)
 pnpm scan:secrets
 PW_CHANNEL=chrome pnpm e2e   # Playwright + axe; no local Chrome (e.g. cloud): pnpm exec playwright install chromium, then pnpm e2e
+                             # Claude Code cloud already has a Chromium: PW_EXECUTABLE_PATH=/opt/pw-browsers/chromium pnpm e2e --trace off
 node scripts/perf.mjs http://localhost:3200   # CWV + load against `next start` (see docs/perf.md)
 ```
 Before reporting done, run: typecheck, test, build, scan:secrets. Also run e2e when UI changed.
@@ -37,12 +38,13 @@ Before reporting done, run: typecheck, test, build, scan:secrets. Also run e2e w
   - During `next build`, each worker uses its own in-memory DB.
   - Delete `<temp>/snowrealm-commerce-dev/pglite` to reset it.
 - **Migrations**
-  - They live in `packages/db/src/migrations.ts` and are append-only (`0001`…`0011`).
+  - They live in `packages/db/src/migrations.ts` and are append-only (`0001`…`0012`).
   - Every tenant table gets RLS with FORCE.
   - Anonymous writes go only through narrow `SECURITY DEFINER` functions.
   - Make CHECK constraints NULL-safe with `coalesce(..., false)`.
   - New permissions go into the seed and are also inserted conditionally in the migration, so existing DBs pick them up.
 - **Access helpers:** `withTenant` (tenant RLS), `withUser` (self rows), `withPublic` (anonymous). The tenant always comes from the membership, never from a client header.
+- **Events (outbox):** modules only insert into `outbox` inside their own transaction. Delivery is `dispatchOutbox` in `modules/core/src/outbox.ts` (cron `/api/cron/dispatch-outbox`, desk `/admin/outbox`). Subscribers are listed in `apps/discover/src/lib/outbox.ts`; a handler must be idempotent on `event_id` when it calls anything outside the DB.
 - **OpenAPI:** every `route.ts` must be documented in `packages/contracts/openapi.yaml`. A contract test enforces this.
 - **Client components:** import money helpers from `@sr/contracts/money` (the root entry pulls zod into the browser). Import wishlist helpers from `@sr/tools/wishlist`.
 - **Art:** illustrations are static cached SVG files (`/art/landscape-*.svg`, `/art/p/<kind>-<rrggbb>.svg`). Don't inline large SVGs. Banners are in `public/banners` (the `-960` files are for phones).

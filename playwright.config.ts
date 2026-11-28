@@ -7,6 +7,8 @@ import { defineConfig, devices } from '@playwright/test';
  */
 const PORT = Number(process.env.E2E_PORT ?? 3100);
 const channel = process.env.PW_CHANNEL || undefined;
+// A browser that is already on the machine but not the build this Playwright version expects (e.g. cloud sandboxes).
+const executablePath = process.env.PW_EXECUTABLE_PATH || undefined;
 
 export default defineConfig({
   testDir: 'e2e',
@@ -16,7 +18,8 @@ export default defineConfig({
   workers: 1,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['github'], ['list']] : 'list',
-  use: { baseURL: `http://localhost:${PORT}`, trace: 'retain-on-failure', locale: 'zh-TW', timezoneId: 'Asia/Taipei' },
+  use: { baseURL: `http://localhost:${PORT}`, trace: 'retain-on-failure', locale: 'zh-TW', timezoneId: 'Asia/Taipei',
+    ...(executablePath ? { launchOptions: { executablePath } } : {}) },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'], channel, viewport: { width: 1440, height: 900 } } },
     { name: 'mobile', use: { ...devices['Pixel 7'], channel } },

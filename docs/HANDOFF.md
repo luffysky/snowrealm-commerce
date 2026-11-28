@@ -1,6 +1,6 @@
 # SnowRealm Commerce 交接說明
 
-更新：2026-11-29（第 11 輪）
+更新：2026-11-29（第 12 輪）
 
 - **GitHub：** https://github.com/luffysky/snowrealm-commerce（`main`）
 - **本機路徑：** `D:\SnowRealmRebirth\snowrealm-commerce`
@@ -15,7 +15,7 @@
   - P0 基礎、P1（Discover、Catalog、Affiliate、Content、SEO、Market Radar 基礎與研究流程）大致完成。
   - P2 已完成：八大工具中的 T01、T02、T03、T05、T06、T07、T08（分享／匯出），以及買家中心與隱私請求。
 - **測試與 CI：**
-  - 182 個單元／整合測試；68 個 Playwright E2E＋axe 無障礙檢查（桌面＋手機）。
+  - 198 個單元／整合測試；72 個 Playwright E2E＋axe 無障礙檢查（桌面＋手機）。
   - GitHub Actions 三個工作都綠燈：check、e2e、secrets-history。
 - **效能：**
   - 所有頁面 LCP、CLS 都達標；手機 TBT 8 頁中 6 頁達標。
@@ -36,12 +36,13 @@
 | 9 | 商機看板、實驗事前登記、競品矩陣 |
 | 10 | 匿名問卷與訪談（k 匿名報表、撤回代碼）、效能量測與第一輪優化 |
 | 11 | 手機 TBT：找到主因是字型造成的排版成本；改用系統字型並延後排版首屏以下內容 |
+| 12 | Outbox dispatcher：重試＋指數退避、失敗佇列（DLQ）、人工重送、inbox 去重；Cron 端點與後台 `/admin/outbox` |
 
 ## 建議接下來的順序（不需要外部授權，可以直接做）
 
-1. **Outbox dispatcher（P0）**
-   - 內容：重試＋指數退避、DLQ、人工 replay、inbox 去重。
-   - 目前事件只寫進 `outbox` 表，沒有人送出去。
+1. ~~Outbox dispatcher（P0）~~ **第 12 輪完成。**
+   - 程式在 `modules/core/src/outbox.ts`；訂閱者清單在 `apps/discover/src/lib/outbox.ts`（目前是空的）。
+   - 還沒有任何模組訂閱事件，所以事件派送後會直接標為已送出。之後 Studio 等模組要訂閱時，把 consumer 加進清單，舊事件可以從 `/admin/outbox` 重送。
 2. **Vault 介面（P0）**
    - 定義 `vault://` 參照的解析介面。開發環境用本機加密檔，正式環境再接 KMS／Vault。
 3. **基礎 AI 購物顧問（T04）**

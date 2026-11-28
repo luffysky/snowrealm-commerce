@@ -168,6 +168,9 @@ importers:
 
   modules/core:
     dependencies:
+      '@sr/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@sr/db':
         specifier: workspace:*
         version: link:../../packages/db
