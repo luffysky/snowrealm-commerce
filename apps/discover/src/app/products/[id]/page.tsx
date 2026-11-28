@@ -15,6 +15,19 @@ import { CompareButton, WishButton } from '@/components/client/lists.tsx';
 import { ProductCard } from '@/components/ProductCard.tsx';
 import { Icon, MerchantMark, TagBadge, TAGS } from '@/components/ui.tsx';
 import { DEFAULT_MARKET, getDb, OFFICIAL_TENANT_SLUG } from '@/lib/db.ts';
+import { seoMetadata, SITE_URL } from '@/lib/seo.ts';
+import { getPublishedSeo } from '@sr/seo';
+import { minorExponent } from '@sr/contracts';
+import { AnswerBlock, FaqBlock, JsonLd } from '@/components/SeoBlocks.tsx';
+
+/** Schema.org wants a decimal string; convert from minor units without floats. */
+function minorToDecimal(minor: string, currency: string): string {
+  const e = minorExponent(currency);
+  const v = BigInt(minor);
+  if (e === 0) return v.toString();
+  const base = 10n ** BigInt(e);
+  return `${v / base}.${(v % base).toString().padStart(e, '0')}`;
+}
 import { money, specValue, when } from '@/lib/format.ts';
 
 export const dynamic = 'force-dynamic';
@@ -28,7 +41,8 @@ async function load(id: string) {
       const links = await publicLinksForOffers(q, OFFICIAL_TENANT_SLUG, offerIds);
       const cost = offerIds.length ? await totalCost(q, { offer_ids: offerIds, market: DEFAULT_MARKET }) : { lines: [], warnings: [] };
       const related = await relatedProducts(q, id, DEFAULT_MARKET, 5);
-      return { product, links, cost, related };
+      const seo = await getPublishedSeo(q, OFFICIAL_TENANT_SLUG, 'product', id);
+      return { product, links, cost, related, seo };
     });
   } catch (e) {
     if (e instanceof ProblemError && e.code === 'not_found') return null;
@@ -37,8 +51,15 @@ async function load(id: string) {
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
-  const data = await load((await params).id);
-  return { title: data?.product.name ?? '找不到商品' };
+  const id = (await params).id;
+  const data = await load(id);
+  if (!data) return { title: '找不到商品' };
+  const p = data.product;
+  return seoMetadata({
+    title: `${p.name} 價格比較與規格`,
+    description: `${p.name}（${p.brand}）跨平台比價、規格與總成本試算。${p.summary ?? ''}`.slice(0, 160),
+    path: `/products/${id}`,
+  }, data.seo);
 }
 
 const SPEC_ICON: Record<string, string> = {
@@ -58,7 +79,7 @@ function shippingCell(line: TotalCostLine | undefined) {
 export default async function ProductPage({ params }: { params: Promise<{ id: string }> }) {
   const data = await load((await params).id);
   if (!data) notFound();
-  const { product: p, links, cost, related } = data;
+  const { product: p, links, cost, related, seo } = data;
   const primary = p.variants[0]!;
   const allOffers = p.variants.flatMap((v) => v.offers.map((o) => ({ ...o, variant: v })))
     .sort((a, b) => (BigInt(a.price_minor) < BigInt(b.price_minor) ? -1 : 1));
@@ -72,6 +93,19 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
   return (
     <>
       <SearchBand />
+      <JsonLd data={{
+        '@context': 'https://schema.org', '@type': 'Product', name: p.name, brand: { '@type': 'Brand', name: p.brand }, model: p.model,
+        description: seo?.answer_summary || p.summary || undefined, category: p.category.name,
+        ...(allOffers.length ? { offers: { '@type': 'AggregateOffer', priceCurrency: allOffers[0]!.currency, offerCount: allOffers.length,
+          lowPrice: minorToDecimal(allOffers[0]!.price_minor, allOffers[0]!.currency),
+          highPrice: minorToDecimal(allOffers[allOffers.length - 1]!.price_minor, allOffers[0]!.currency) } } : {}),
+      }} />
+      <JsonLd data={{
+        '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [
+          { '@type': 'ListItem', position: 1, name: '首頁', item: `${SITE_URL}/` },
+          { '@type': 'ListItem', position: 2, name: p.category.name, item: `${SITE_URL}/search?category=${p.category.slug}` },
+          { '@type': 'ListItem', position: 3, name: p.name },
+        ] }} />
       <div className="wrap">
         <nav className="crumbs" aria-label="麵包屑">
           <Link href="/"><Home size={14} aria-hidden="true" /></Link><Link href="/">首頁</Link><ChevronRight size={14} />
@@ -133,6 +167,8 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
             <p className="disclose"><Info size={18} aria-hidden="true" />這是聯盟導購連結，透過連結購買不會增加你的費用，並可支持 SnowRealm 持續提供更好的比價與內容工具。交易與售後由外部商城負責。</p>
           </aside>
         </div>
+
+        <AnswerBlock seo={seo} />
 
         <nav className="pdp-tabs" aria-label="頁面區塊">
           <a href="#prices">價格比較</a><a href="#specs">商品規格</a><a href="#review">專業評測</a><a href="#proscons">優缺點分析</a><a href="#related">相關推薦</a>
@@ -236,6 +272,8 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
             <div className="cons"><h3><ThumbsDown size={18} aria-hidden="true" />缺點</h3>{p.cons.length ? <ul>{p.cons.map((x) => <li key={x}>{x}</li>)}</ul> : <p className="small muted">來源未列出</p>}</div>
           </div>
         </div>
+
+        <FaqBlock seo={seo} />
 
         {/* ── related ── */}
         <section className="section" id="related">

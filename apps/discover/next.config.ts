@@ -12,7 +12,7 @@ const csp = [
 ].join('; ');
 
 const config: NextConfig = {
-  transpilePackages: ['@sr/affiliate', '@sr/analytics', '@sr/catalog', '@sr/content', '@sr/contracts', '@sr/core', '@sr/db', '@sr/tools'],
+  transpilePackages: ['@sr/affiliate', '@sr/analytics', '@sr/catalog', '@sr/content', '@sr/contracts', '@sr/core', '@sr/db', '@sr/seo', '@sr/tools'],
   serverExternalPackages: ['@electric-sql/pglite'],
   poweredByHeader: false,
   async headers() {

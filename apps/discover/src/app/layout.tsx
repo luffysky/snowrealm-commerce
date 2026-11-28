@@ -5,6 +5,7 @@ import { withPublic } from '@sr/db';
 import { Footer, Header } from '@/components/Chrome.tsx';
 import { CompareTray } from '@/components/client/lists.tsx';
 import { getDb } from '@/lib/db.ts';
+import { SITE_INDEXABLE, SITE_URL } from '@/lib/seo.ts';
 import './globals.css';
 
 const sans = Noto_Sans_TC({ weight: ['400', '500', '700'], subsets: ['latin'], variable: '--font-sans-loaded', display: 'swap', preload: false });
@@ -13,8 +14,9 @@ const serif = Noto_Serif_TC({ weight: ['600', '700'], subsets: ['latin'], variab
 export const metadata: Metadata = {
   title: { default: 'SnowRealm Commerce — 探索全球好物，用更聰明的方式購物', template: '%s · SnowRealm Commerce' },
   description: '跨平台比價、規格比較、商品總成本試算與來源可追溯的推薦。',
-  // pre-launch: synthetic data must not be indexed (Content Guardian: 未審核低價值頁 noindex)
-  robots: { index: false, follow: false },
+  metadataBase: new URL(SITE_URL),
+  // pre-launch: synthetic data must not be indexed until SITE_INDEXABLE=1 (Content Guardian: 未審核低價值頁 noindex)
+  robots: { index: SITE_INDEXABLE, follow: SITE_INDEXABLE },
 };
 const BANNER = '開發預覽・全站品牌、商品、價格與商城皆為合成資料';
 

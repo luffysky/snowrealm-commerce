@@ -1,0 +1,69 @@
+# SnowRealm Commerce — TODO
+
+依 SPEC V1.1 §30 路線圖整理。每輪工作結束更新；`[x]` 已完成並驗證、`[ ]` 未完成、`[~]` 部分完成、`[!]` BLOCKED（需外部授權或 Owner 決定）。
+
+最後更新：2026-11-29（第 2 輪）
+
+## P0 基礎
+- [x] Monorepo、模組化單體、ADR-001、README（SR-001）
+- [x] 16 個模組 manifest 與依賴驗證
+- [x] Postgres schema + RLS 租戶隔離 + 合成 seed（SR-003）
+- [x] OpenAPI 初稿 + 路由／契約雙向測試
+- [x] Threat model 初稿、CSP、安全標頭（SR-004）
+- [x] CI workflow、PR 範本（SR-008）
+- [x] 推送到 GitHub `luffysky/snowrealm-commerce`
+- [ ] 確認 GitHub Actions CI 實際通過
+- [!] Neon 正式資料庫 adapter + `app_definer` 角色（Owner：後端 DB 稍後做）
+- [!] SnowRealm Identity OIDC 正式登入（SR-002，需盤點既有 Identity）
+- [ ] Vault（憑證只存 `vault://` 參照，Vault 本體未做）
+- [ ] Secret scanning / SCA 加入 CI
+- [ ] Outbox dispatcher（重試、DLQ、replay）
+
+## P1 Discover・Catalog・Affiliate・Content
+- [x] 第一條 vertical slice：首頁 → 商品 → 聯盟點擊 → 合成報表匯入 → Admin 成效
+- [x] 商品搜尋（分類／品牌／價格篩選、排序、分頁）
+- [x] 商品頁：跨平台比價、總成本試算（未知費用不當 0）、配送資訊
+- [x] T01 規格比較、比較清單、願望清單（訪客本機）
+- [x] T06 本站點擊排行（方法公開，非銷量）
+- [x] 首頁改版（依參考圖）、輪播、跑馬燈、手機版
+- [x] Content 模組：文章狀態機、核准綁定內容、排程函式、官方推薦獨立審核
+- [x] 選購指南前台 `/journal`、文章頁、內容後台 `/admin/content`
+- [x] 排程發布接上 Cron（`/api/cron/publish-scheduled` + `vercel.json`，需設定 `CRON_SECRET`）
+- [x] SEO：sitemap、robots、canonical、hreflang、Product／Breadcrumb／FAQPage／Article 結構化資料（QA-12）
+- [x] GEO：重點摘要與附來源事實（頁面可見）、`/llms.txt`
+- [x] AEO：常見問答（頁面可見 + FAQPage）
+- [x] SEO／GEO／AEO 編輯後台 `/admin/seo`：草稿 → 發布、檢查清單與分數、搜尋結果與 AI 答案預覽
+- [x] AI 輔助生成：規則式草稿（離線）＋ Vercel AI Gateway（設定金鑰後）、數字查核、每月額度
+- [!] AI Gateway 實際串接：需要 `AI_GATEWAY_API_KEY` 與 `AI_SEO_MODEL`（目前以模擬端點測試）
+- [ ] 正式上線開啟收錄（`SITE_INDEXABLE=1`，需真實商品資料）
+- [ ] Market Radar 基礎：來源與授權矩陣、節日日曆資料化（SR-009）
+- [!] 真實聯盟平台授權矩陣（蝦皮／Amazon 等官方條款，SR-007）
+- [ ] 基礎 AI 購物顧問（T04，需 AI 預算與成本控制）
+
+## P2 買家中心・八大工具完整版
+- [ ] T02 預算計算
+- [ ] T03 PC Builder（相容性規則表已建）
+- [ ] T05 送禮推薦
+- [ ] T07 優惠探索
+- [ ] T08 願望清單登入同步、分享、匯出
+- [ ] 買家中心（帳號、隱私請求、通知）
+- [ ] 評論摘要（需授權來源）、翻新品比較
+
+## P3 Creators・Page Builder・Academy
+- [ ] 創作者品牌站（獨立 slug、自訂網域）
+- [ ] Page Builder
+- [ ] Academy 教學
+
+## P4–P9（後續階段）
+- [ ] Studio 社群排程與影音（P4）
+- [ ] AI Agent、Skills、Workflow（P5）
+- [ ] Billing 訂閱與加購（P6）
+- [ ] 全球市場在地化（P7）
+- [ ] 一件代發、物流、OMS、RMA（P8）
+- [ ] 自有品牌、企業 SaaS（P9）
+
+## 品質
+- [x] 單元與整合測試（90 項）
+- [x] 手機 375px／桌面 1440px 無橫向捲動
+- [ ] Playwright E2E + axe 無障礙檢查（QA-11）
+- [ ] 負載與 CWV 量測

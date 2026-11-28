@@ -6,9 +6,14 @@ import { ArticleCard } from '@/components/ArticleCard.tsx';
 import { Landscape } from '@/components/art/Landscape.tsx';
 import { ProductArt } from '@/components/art/ProductArt.tsx';
 import { getDb, OFFICIAL_TENANT_SLUG } from '@/lib/db.ts';
+import { publishedSeo, seoMetadata } from '@/lib/seo.ts';
+import { FaqBlock } from '@/components/SeoBlocks.tsx';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: '選購指南與部落格' };
+export async function generateMetadata() {
+  return seoMetadata({ title: '選購指南・編輯內容', description: '依規格與總成本整理的選購建議；創作者文章經官方推薦審核後收錄。', path: '/journal' },
+    await publishedSeo('journal', 'journal'));
+}
 
 export default async function JournalPage({ searchParams }: { searchParams: Promise<{ category?: string }> }) {
   const category = (await searchParams).category?.slice(0, 64);
@@ -51,6 +56,7 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
             {rest.length > 0 && <div className="guide-grid" style={{ marginTop: 'var(--sp-5)' }}>{rest.map((a) => <ArticleCard key={a.id} a={a} />)}</div>}
           </>
         )}
+        <FaqBlock seo={await publishedSeo('journal', 'journal')} />
         <p className="tiny muted" style={{ marginTop: 'var(--sp-5)' }}>本區文章為選購整理，未標示「實測」者均非實際測試；文章中的商品連結可能為聯盟連結。</p>
       </div>
     </>

@@ -11,7 +11,7 @@
 
 ```bash
 pnpm install
-pnpm test          # 77 個測試：RLS 租戶隔離、vertical slice、搜尋、內容流程、工具、契約
+pnpm test          # 90 個測試：RLS 租戶隔離、vertical slice、搜尋、內容流程、SEO、工具、契約
 pnpm dev           # http://localhost:3100
 ```
 
@@ -19,6 +19,8 @@ pnpm dev           # http://localhost:3100
 
 - 首頁 `/`、搜尋 `/search`、商品 `/products/{id}`、比較 `/compare`、願望清單 `/wishlist`、選購指南 `/journal`
 - 內容後台 `/admin/content`：撰寫、送審、核准、排程、發布、封存；官方推薦審核
+- SEO 後台 `/admin/seo`：每個頁面的 SEO／GEO／AEO 欄位、AI 輔助草稿、檢查清單、發布
+- `/sitemap.xml`、`/robots.txt`、`/llms.txt`；排程發布 `/api/cron/publish-scheduled`（需 `CRON_SECRET`）
 - Admin `/admin`：開發用合成登入（官方營運 / 創作者 B / 買家），可匯入合成報表 #1、#2
 - API：`/v1/health`、`/v1/markets`、`/v1/products`、`/v1/tools/compare`、`/v1/tools/total-cost`、`/v1/events/click`、`/v1/affiliate/imports`、`/v1/analytics/affiliate`
 

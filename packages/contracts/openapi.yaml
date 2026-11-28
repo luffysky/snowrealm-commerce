@@ -233,6 +233,18 @@ paths:
         '403': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+  /api/cron/publish-scheduled:
+    get:
+      tags: [internal]
+      summary: Publish due scheduled articles (Vercel Cron). Requires Authorization Bearer CRON_SECRET; fails closed when unset.
+      responses:
+        '200': { description: ids published in this run }
+        '401': { description: missing or wrong secret }
+  /llms.txt:
+    get:
+      tags: [public]
+      summary: Plain-text site map for AI crawlers (GEO)
+      responses: { '200': { description: text/plain } }
 components:
   securitySchemes:
     session:

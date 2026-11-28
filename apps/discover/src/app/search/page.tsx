@@ -8,9 +8,28 @@ import { ProductCard } from '@/components/ProductCard.tsx';
 import { SortSelect } from '@/components/client/SortSelect.tsx';
 import { TAGS } from '@/components/ui.tsx';
 import { DEFAULT_MARKET, getDb } from '@/lib/db.ts';
+import { publishedSeo, seoMetadata } from '@/lib/seo.ts';
+import { AnswerBlock, FaqBlock } from '@/components/SeoBlocks.tsx';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: '搜尋商品' };
+export async function generateMetadata({ searchParams }: { searchParams: Promise<SP> }) {
+  const sp = await searchParams;
+  const category = one(sp.category);
+  const q = one(sp.q);
+  const filtered = !!(q || one(sp.brand) || one(sp.tag) || one(sp.min) || one(sp.max) || one(sp.page) || one(sp.sort));
+  if (category && /^[a-z0-9-]{1,64}$/.test(category)) {
+    const md = seoMetadata({ title: `${CATEGORY_TITLES[category] ?? '商品'}推薦與比價`, description: '比較規格與跨平台價格，含運費與稅費的總成本試算。', path: `/search?category=${category}` },
+      await publishedSeo('category', category));
+    // filtered/sorted/paged variants point to the clean category page and are not indexed separately
+    return filtered ? { ...md, robots: { index: false, follow: true } } : md;
+  }
+  return { title: q ? `「${q.slice(0, 40)}」搜尋結果` : '搜尋商品', robots: { index: false, follow: true }, alternates: { canonical: '/search' } };
+}
+
+const CATEGORY_TITLES: Record<string, string> = {
+  laptops: '筆記型電腦', gpus: '顯示卡', home: '居家生活', audio: '音訊・耳機', cameras: '相機・影像', gaming: '遊戲・電競',
+  kitchen: '廚房・家電', outdoor: '戶外・旅遊', fitness: '運動・健身', beauty: '美妝・保養', fashion: '服飾・配件', pets: '寵物用品',
+};
 
 type SP = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
@@ -38,6 +57,8 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   const sort = (one(sp.sort) ?? 'recommended') as SortKey;
   const page = intOrUndef(one(sp.page)) ?? 1;
 
+  const pure = !!category && !q && !brands.length && !tag && min === undefined && max === undefined && page === 1;
+  const seo = pure ? await publishedSeo('category', category!) : null;
   const r = await withPublic(await getDb(), (tx) => searchCatalog(tx, {
     market: DEFAULT_MARKET, q, category, brands, tag, sort, page, perPage: 12,
     minMinor: min !== undefined ? BigInt(min) * 100n : undefined,
@@ -100,6 +121,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
               <h1>{heading}<small>共 {r.total} 項商品</small></h1>
               <Suspense><SortSelect options={SORTS} value={sort in SORTS ? sort : 'recommended'} /></Suspense>
             </div>
+            {pure && <div style={{ marginBottom: 'var(--sp-4)' }}><AnswerBlock seo={seo} title={`${heading}選購重點`} /></div>}
             <nav className="tabs" aria-label="快速分類">
               <Link href={href(base, { tag: undefined })} aria-current={!tag}>全部商品 <small>({tag ? '—' : r.total})</small></Link>
               {r.facets.tags.filter((t) => TAGS[t.tag]).map((t) => (
@@ -122,6 +144,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                 {r.page < r.pages ? <Link href={href(base, { page: String(r.page + 1) })}>下一頁<ChevronRight size={16} /></Link> : <span className="disabled">下一頁<ChevronRight size={16} /></span>}
               </nav>
             )}
+            {pure && <FaqBlock seo={seo} />}
             <p className="tiny muted" style={{ marginTop: 16 }}>價格為來源觀測值（合成資料），實際以商城頁面為準。「推薦排序」= 編輯推薦優先、再依上市日期，不依佣金。</p>
           </section>
 

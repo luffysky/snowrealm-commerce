@@ -13,9 +13,20 @@ import { Carousel } from '@/components/client/Carousel.tsx';
 import { Icon } from '@/components/ui.tsx';
 import { DEFAULT_MARKET, getDb, OFFICIAL_TENANT_SLUG } from '@/lib/db.ts';
 import { listJournal } from '@sr/content';
+import { getPublishedSeo } from '@sr/seo';
+import { FaqBlock } from '@/components/SeoBlocks.tsx';
+import { publishedSeo, seoMetadata } from '@/lib/seo.ts';
 import { ArticleCard } from '@/components/ArticleCard.tsx';
 
 export const dynamic = 'force-dynamic';
+
+export async function generateMetadata() {
+  return seoMetadata({
+    title: 'SnowRealm Commerce — 探索全球好物，用更聰明的方式購物',
+    description: '跨平台比價、規格比較、商品總成本試算與來源可追溯的選購指南。',
+    path: '/',
+  }, await publishedSeo('home', 'home'));
+}
 
 const COLLECTIONS = [
   { title: '筆電選購指南', sub: '工作・創作・遊戲一次搞定', href: '/search?category=laptops', art: 'laptop', accent: '#3D8BC9' },
@@ -51,6 +62,7 @@ export default async function Home() {
     all: (await searchCatalog(q, { market: DEFAULT_MARKET, perPage: 48 })).items,
     ranking: await clickRanking(q, DEFAULT_MARKET, 30, 5),
     articles: await listJournal(q, { officialSlug: OFFICIAL_TENANT_SLUG, limit: 4 }),
+    seo: await getPublishedSeo(q, OFFICIAL_TENANT_SLUG, 'home', 'home'),
     creators: (await q.query<{ name: string; slug: string }>(`select name, slug from tenants where kind = 'creator' and status = 'active' order by name`)).rows,
   }));
   const multi = [...data.all].sort((a, b) => b.offer_count - a.offer_count).slice(0, 10);
@@ -256,6 +268,8 @@ export default async function Home() {
             </div>
           </div>
         </section>
+
+        <FaqBlock seo={data.seo} />
 
         {/* ── trust ── */}
         <div className="trust">

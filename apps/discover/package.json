@@ -18,6 +18,7 @@
     "@sr/contracts": "workspace:*",
     "@sr/core": "workspace:*",
     "@sr/db": "workspace:*",
+    "@sr/seo": "workspace:*",
     "@sr/tools": "workspace:*",
     "lucide-react": "1.83.0",
     "next": "16.4.6",

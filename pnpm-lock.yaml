@@ -32,6 +32,9 @@ importers:
       '@sr/db':
         specifier: workspace:*
         version: link:packages/db
+      '@sr/seo':
+        specifier: workspace:*
+        version: link:modules/seo
       '@sr/tools':
         specifier: workspace:*
         version: link:modules/tools
@@ -71,6 +74,9 @@ importers:
       '@sr/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@sr/seo':
+        specifier: workspace:*
+        version: link:../../modules/seo
       '@sr/tools':
         specifier: workspace:*
         version: link:../../modules/tools
@@ -147,6 +153,18 @@ importers:
       '@sr/db':
         specifier: workspace:*
         version: link:../../packages/db
+
+  modules/seo:
+    dependencies:
+      '@sr/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@sr/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      zod:
+        specifier: ^4.1.0
+        version: 4.6.7
 
   modules/tools:
     dependencies:

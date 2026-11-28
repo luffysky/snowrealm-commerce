@@ -10,6 +10,9 @@ import { ProductArt } from '@/components/art/ProductArt.tsx';
 import { ProductCard } from '@/components/ProductCard.tsx';
 import { DEFAULT_MARKET, getDb, OFFICIAL_TENANT_SLUG } from '@/lib/db.ts';
 import { money } from '@/lib/format.ts';
+import { getPublishedSeo } from '@sr/seo';
+import { seoMetadata } from '@/lib/seo.ts';
+import { FaqBlock } from '@/components/SeoBlocks.tsx';
 
 export const dynamic = 'force-dynamic';
 const SLUG = /^[a-z0-9][a-z0-9-]{1,80}$/;
@@ -31,7 +34,8 @@ async function load(site: string, slug: string) {
           if (o) ownLinks.set(p.id, { linkId: links.get(o.id)!, offer: o });
         }
       }
-      return { a, products: new Map(products.map((p) => [p.id, p])), more, ownLinks };
+      const seo = await getPublishedSeo(q, OFFICIAL_TENANT_SLUG, 'article', a.id);
+      return { a, products: new Map(products.map((p) => [p.id, p])), more, ownLinks, seo };
     });
   } catch (e) {
     if (e instanceof ProblemError && e.code === 'not_found') return null;
@@ -42,7 +46,9 @@ async function load(site: string, slug: string) {
 export async function generateMetadata({ params }: { params: Promise<{ site: string; slug: string }> }) {
   const { site, slug } = await params;
   const d = await load(site, slug);
-  return d ? { title: d.a.title, description: d.a.excerpt, alternates: { canonical: `/journal/${site}/${slug}` } } : { title: '找不到文章' };
+  if (!d) return { title: '找不到文章' };
+  const md = seoMetadata({ title: d.a.title, description: d.a.excerpt, path: `/journal/${site}/${slug}` }, d.seo);
+  return { ...md, openGraph: { ...md.openGraph, type: 'article', publishedTime: d.a.published_at } };
 }
 
 type OwnLinks = Map<string, { linkId: string; offer: SearchItem['offers'][number] }> | null;
@@ -88,7 +94,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ site: 
   const { site, slug } = await params;
   const d = await load(site, slug);
   if (!d) notFound();
-  const { a, products, more, ownLinks } = d;
+  const { a, products, more, ownLinks, seo } = d;
   const hasProducts = a.blocks.some((b) => b.type === 'product');
   const byCreator = a.tenant_kind === 'creator';
   const jsonLd = {
@@ -125,6 +131,8 @@ export default async function ArticlePage({ params }: { params: Promise<{ site: 
       <div className="article-body">
         {a.blocks.map((b, i) => <BlockView key={i} b={b} products={products} ownLinks={byCreator ? ownLinks : null} author={a.tenant_name} />)}
       </div>
+
+      <FaqBlock seo={seo} />
 
       <footer className="article-foot">
         <div className="panel box">

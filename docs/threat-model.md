@@ -15,3 +15,6 @@
 | 個資 | 不設 session cookie 追蹤；`session_pseudonym` 為 null；UTM 無個資 | `/go` 與 `/v1/events/click` | Consent 管理、隱私請求流程 |
 | 資訊洩漏 | 錯誤一律 problem details，不含堆疊；未知錯誤回 503 | `lib/api.ts` | 集中式 log redaction |
 | 開發後門 | `/dev/login` 僅在 `DEV_AUTH=1` 且 `NODE_ENV !== production` | `lib/session.ts` | CI 檢查 production 不得設 DEV_AUTH |
+| AI 草稿注入／虛構 | AI 只拿到本站來源事實；系統提示將事實視為資料；輸出經 schema 驗證、不在來源中的數字標示警告；只填表單不自動儲存或發布（L1）；每月額度 | `tests/seo.test.ts`（模擬端點：虛構數字、429、格式錯誤） | 真實模型的紅隊測試 |
+| Cron 端點濫用 | 未設定 `CRON_SECRET` 時一律拒絕；常數時間比對 Bearer | 手動：無 secret → 401 | — |
+| SEO 欄位注入 | canonical 只允許站內路徑；JSON-LD 跳脫 `<`；問答以純文字呈現 | `tests/seo.test.ts` | — |
