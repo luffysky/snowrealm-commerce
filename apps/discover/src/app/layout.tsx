@@ -1,0 +1,35 @@
+import type { Metadata, Viewport } from 'next';
+import { Noto_Sans_TC, Noto_Serif_TC } from 'next/font/google';
+import { listCategories, listMarkets } from '@sr/catalog';
+import { withPublic } from '@sr/db';
+import { Footer, Header } from '@/components/Chrome.tsx';
+import { CompareTray } from '@/components/client/lists.tsx';
+import { getDb } from '@/lib/db.ts';
+import './globals.css';
+
+const sans = Noto_Sans_TC({ weight: ['400', '500', '700'], subsets: ['latin'], variable: '--font-sans-loaded', display: 'swap', preload: false });
+const serif = Noto_Serif_TC({ weight: ['600', '700'], subsets: ['latin'], variable: '--font-serif-loaded', display: 'swap', preload: false });
+
+export const metadata: Metadata = {
+  title: { default: 'SnowRealm Commerce — 探索全球好物，用更聰明的方式購物', template: '%s · SnowRealm Commerce' },
+  description: '跨平台比價、規格比較、商品總成本試算與來源可追溯的推薦。',
+  // pre-launch: synthetic data must not be indexed (Content Guardian: 未審核低價值頁 noindex)
+  robots: { index: false, follow: false },
+};
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#182F28' };
+
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const { markets, categories } = await withPublic(await getDb(), async (q) => ({ markets: await listMarkets(q), categories: await listCategories(q) }));
+  return (
+    <html lang="zh-Hant-TW" className={`${sans.variable} ${serif.variable}`}>
+      <body>
+        <a className="skip" href="#main">跳至主要內容</a>
+        <div className="dev-banner" role="note">開發預覽・全站品牌、商品、價格與商城皆為合成資料</div>
+        <Header markets={markets} categories={categories} />
+        <main id="main">{children}</main>
+        <Footer />
+        <CompareTray />
+      </body>
+    </html>
+  );
+}

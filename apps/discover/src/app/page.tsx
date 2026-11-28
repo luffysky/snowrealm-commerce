@@ -1,0 +1,264 @@
+import Link from 'next/link';
+import {
+  ArrowRight, BadgePercent, CalendarDays, ChartNoAxesColumn, ChevronRight, Compass, Cpu, Flame, Gift, GitCompareArrows, Heart,
+  LayoutGrid, Medal, Monitor, Radar, Scale, ShieldCheck, Sparkles, Users, Wallet, Wand2,
+} from 'lucide-react';
+import { clickRanking, listCategories, searchCatalog } from '@sr/catalog';
+import { withPublic } from '@sr/db';
+import { Landscape } from '@/components/art/Landscape.tsx';
+import { ProductArt } from '@/components/art/ProductArt.tsx';
+import { HotSearches, SearchForm } from '@/components/Chrome.tsx';
+import { ProductCard } from '@/components/ProductCard.tsx';
+import { Icon } from '@/components/ui.tsx';
+import { DEFAULT_MARKET, getDb } from '@/lib/db.ts';
+
+export const dynamic = 'force-dynamic';
+
+const COLLECTIONS = [
+  { title: '筆電選購指南', sub: '工作・創作・遊戲一次搞定', href: '/search?category=laptops', art: 'laptop', accent: '#3D8BC9' },
+  { title: '攝影創作專區', sub: '相機・鏡頭・配件', href: '/search?category=cameras', art: 'camera', accent: '#8D6E63' },
+  { title: '質感居家生活', sub: '打造理想的生活空間', href: '/search?category=home', art: 'lamp', accent: '#B58A50' },
+  { title: '旅行裝備精選', sub: '輕裝出發・探索世界', href: '/search?category=outdoor', art: 'tent', accent: '#A1887F' },
+  { title: '電競升級', sub: '顯示卡・手把・鍵盤', href: '/search?category=gaming', art: 'controller', accent: '#263238' },
+];
+
+const TOOL_TILES = [
+  { icon: GitCompareArrows, name: '商品比較器', sub: '規格・價格一次比較', href: '/compare' },
+  { icon: Scale, name: '跨平台比價', sub: '多通路價格與總成本', href: '/search' },
+  { icon: Medal, name: '本站點擊排行', sub: '方法公開，非銷量', href: '/#rankings' },
+  { icon: Heart, name: '願望清單', sub: '收藏追蹤・存在本機', href: '/wishlist' },
+  { icon: Wallet, name: '購物預算計算器', sub: '控管預算・最佳搭配', href: null },
+  { icon: Cpu, name: 'PC 配備搭配器', sub: '組裝清單・相容性檢查', href: null },
+  { icon: Wand2, name: 'AI 購物顧問', sub: '依需求給出建議', href: null },
+  { icon: Gift, name: '送禮推薦', sub: '場合・對象・預算', href: null },
+];
+
+const GUIDES = [
+  { tag: '選購入口', title: '筆電怎麼選：工作、創作、遊戲', sub: '依用途篩選規格與價格', href: '/search?category=laptops', art: 'laptop', accent: '#4C7A9B' },
+  { tag: '選購入口', title: '影像創作者的相機入門', sub: '全片幅與 APS-C 怎麼挑', href: '/search?category=cameras', art: 'camera', accent: '#37474F' },
+  { tag: '選購入口', title: '輕裝露營：從新手到進階', sub: '帳篷、背包與隨身咖啡', href: '/search?category=outdoor', art: 'tent', accent: '#A1887F' },
+  { tag: '選購入口', title: '高效率桌面配置', sub: '鍵盤、手把、檯燈一次升級', href: '/search?category=gaming', art: 'keyboard', accent: '#6D4C41' },
+];
+
+export default async function Home() {
+  const db = await getDb();
+  const data = await withPublic(db, async (q) => ({
+    categories: await listCategories(q),
+    picks: (await searchCatalog(q, { market: DEFAULT_MARKET, tag: 'editor_pick', perPage: 10 })).items,
+    all: (await searchCatalog(q, { market: DEFAULT_MARKET, perPage: 48 })).items,
+    ranking: await clickRanking(q, DEFAULT_MARKET, 30, 5),
+    creators: (await q.query<{ name: string; slug: string }>(`select name, slug from tenants where kind = 'creator' and status = 'active' order by name`)).rows,
+  }));
+  const multi = [...data.all].sort((a, b) => b.offer_count - a.offer_count).slice(0, 5);
+  const fresh = [...data.all].sort((a, b) => (b.released_at ?? '').localeCompare(a.released_at ?? '')).slice(0, 6);
+  const rankArt = new Map(data.all.map((p) => [p.id, p]));
+
+  return (
+    <>
+      {/* ── hero ── */}
+      <section className="hero">
+        <Landscape variant="hero" className="hero-bg" />
+        <div className="wrap hero-inner">
+          <div>
+            <p className="eyebrow">DISCOVER · COMPARE · CHOOSE SMARTER</p>
+            <h1>探索全球好物<br />用更聰明的方式購物</h1>
+            <p className="hero-lead">跨平台比價、規格逐欄對齊、總成本一目了然。來源沒有提供的資訊，我們標示為未知，不會替你猜。</p>
+            <SearchForm size="lg" />
+            <HotSearches />
+          </div>
+          <div className="hero-visual" aria-hidden="true">
+            <div className="hero-badge">跨平台比價 × 規格比較<br />創作者推薦 × 來源透明</div>
+            <ProductArt kind="laptop" accent="#3D8BC9" backdrop={false} className="hv-1" />
+            <ProductArt kind="camera" accent="#8D6E63" backdrop={false} className="hv-2" />
+            <ProductArt kind="coffee" accent="#4E342E" backdrop={false} className="hv-3" />
+          </div>
+        </div>
+      </section>
+
+      {/* ── tool strip ── */}
+      <div className="tool-strip">
+        <Link href="/search"><Scale size={28} aria-hidden="true" /><span><b>跨平台比價</b><small>一次掌握多平台價格</small></span></Link>
+        <Link href="/compare"><GitCompareArrows size={28} aria-hidden="true" /><span><b>規格比較</b><small>未知就標未知</small></span></Link>
+        <Link href="/search?category=laptops"><Monitor size={28} aria-hidden="true" /><span><b>總成本試算</b><small>運費・稅費・折扣</small></span></Link>
+        <div className="soon"><Cpu size={28} aria-hidden="true" /><span><b>PC 配備搭配器</b><small>即將推出</small></span></div>
+        <div className="soon"><Gift size={28} aria-hidden="true" /><span><b>送禮推薦</b><small>即將推出</small></span></div>
+        <div className="soon"><Sparkles size={28} aria-hidden="true" /><span><b>AI 購物顧問</b><small>即將推出</small></span></div>
+      </div>
+
+      <div className="wrap">
+        {/* ── categories ── */}
+        <section className="section">
+          <div className="section-head">
+            <div><h2><LayoutGrid size={22} aria-hidden="true" />探索商品分類</h2></div>
+            <Link className="more" href="/search">全部商品 <ChevronRight size={16} /></Link>
+          </div>
+          <div className="cat-grid">
+            {data.categories.map((c) => (
+              <Link key={c.slug} href={`/search?category=${c.slug}`} className="cat-tile">
+                <span className="cat-ico"><Icon name={c.icon} size={26} /></span>
+                <span>{c.name}</span>
+                <small>{c.product_count} 項</small>
+              </Link>
+            ))}
+          </div>
+        </section>
+
+        {/* ── collections ── */}
+        <section className="section">
+          <div className="section-head">
+            <div><h2><Compass size={22} aria-hidden="true" />主題精選合集</h2><p className="sub">依情境找商品，從合集開始探索</p></div>
+          </div>
+          <div className="collections">
+            {COLLECTIONS.map((c) => (
+              <Link key={c.title} href={c.href} className="collection">
+                <ProductArt kind={c.art} accent={c.accent} />
+                <span className="collection-text"><span><b>{c.title}</b><small>{c.sub}</small></span><span className="collection-go"><ArrowRight size={16} /></span></span>
+              </Link>
+            ))}
+          </div>
+        </section>
+
+        {/* ── editor picks ── */}
+        <section className="section">
+          <div className="section-head">
+            <div><h2><Sparkles size={22} aria-hidden="true" />編輯精選・本週推薦</h2><p className="sub">編輯挑選的入口，排序不受佣金影響</p></div>
+            <Link className="more" href="/search?tag=editor_pick">查看更多精選 <ChevronRight size={16} /></Link>
+          </div>
+          <div className="hscroll">
+            {data.picks.map((p) => <ProductCard key={p.id} p={p} compact />)}
+          </div>
+        </section>
+
+        {/* ── multi-platform ── */}
+        <section className="section">
+          <div className="section-head">
+            <div><h2><Flame size={22} aria-hidden="true" />多平台比價精選</h2><p className="sub">同一商品在多個通路的有效報價，最低價在前</p></div>
+            <Link className="more" href="/search?sort=price_asc">依價格瀏覽 <ChevronRight size={16} /></Link>
+          </div>
+          <div className="pgrid pgrid-5">
+            {multi.map((p) => <ProductCard key={p.id} p={p} />)}
+          </div>
+        </section>
+
+        {/* ── tools ── */}
+        <section className="section" id="tools">
+          <div className="tools-banner">
+            <div className="tools-hero">
+              <Landscape variant="hero" />
+              <h2>八大購物工具</h2>
+              <p>從規劃到比較，讓每一筆消費更聰明。</p>
+              <div><Link href="/compare" className="btn btn-ink btn-sm">立即使用工具 <ChevronRight size={16} /></Link></div>
+            </div>
+            <div className="tools-grid">
+              {TOOL_TILES.map((t) => {
+                const inner = (
+                  <>
+                    <t.icon size={26} aria-hidden="true" />
+                    <span><b>{t.name}<span className={`status ${t.href ? 'status-live' : 'status-soon'}`}>{t.href ? '可用' : '規劃中'}</span></b><small>{t.sub}</small></span>
+                  </>
+                );
+                return t.href ? <Link key={t.name} href={t.href} className="tool-tile">{inner}</Link> : <div key={t.name} className="tool-tile soon">{inner}</div>;
+              })}
+            </div>
+          </div>
+        </section>
+
+        {/* ── new + ranking ── */}
+        <section className="section">
+          <div className="split">
+            <div>
+              <div className="section-head">
+                <div><h2><BadgePercent size={22} aria-hidden="true" />新品上市</h2><p className="sub">依上市日期排序</p></div>
+                <Link className="more" href="/search?sort=newest">更多新品 <ChevronRight size={16} /></Link>
+              </div>
+              <div className="pgrid pgrid-3">
+                {fresh.map((p) => <ProductCard key={p.id} p={p} compact />)}
+              </div>
+            </div>
+            <div id="rankings">
+              <div className="section-head">
+                <div><h2><ChartNoAxesColumn size={22} aria-hidden="true" />本站點擊排行</h2><p className="sub">近 30 天本站外連點擊數，<b>不是</b>全市場銷量</p></div>
+              </div>
+              {data.ranking.length === 0 ? (
+                <div className="empty">近 30 天還沒有點擊資料。點任一商品的「前往購買」後，這裡會出現排行。</div>
+              ) : (
+                <ol className="rank-list panel">
+                  {data.ranking.map((r, i) => {
+                    const p = rankArt.get(r.product_id);
+                    return (
+                      <li key={r.variant_id}>
+                        <span className="rank-no">{i + 1}</span>
+                        {p ? <ProductArt kind={p.art} accent={p.accent} /> : <span />}
+                        <Link href={`/products/${r.product_id}`}><b>{r.name}</b><br /><span className="muted small">{r.label}</span></Link>
+                        <span className="small muted">{r.clicks} 次點擊</span>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* ── guides ── */}
+        <section className="section">
+          <div className="section-head">
+            <div><h2><CalendarDays size={22} aria-hidden="true" />選購入口・深度指南</h2><p className="sub">原創評測與指南將在內容審核流程上線後發布；目前先提供篩選入口</p></div>
+          </div>
+          <div className="guide-grid">
+            {GUIDES.map((g) => (
+              <Link key={g.title} href={g.href} className="guide">
+                <div className="guide-media"><ProductArt kind={g.art} accent={g.accent} /><span className="tag tag-gold">{g.tag}</span></div>
+                <div className="guide-body"><b>{g.title}</b><small>{g.sub}</small></div>
+              </Link>
+            ))}
+          </div>
+        </section>
+
+        {/* ── creators + market radar ── */}
+        <section className="section" id="creators">
+          <div className="split">
+            <div>
+              <div className="section-head">
+                <div><h2><Users size={22} aria-hidden="true" />推薦創作者・跟著達人發現好物</h2><p className="sub">創作者使用自己的聯盟帳號；本站不抽佣、不代收</p></div>
+              </div>
+              <div className="creator-row">
+                {data.creators.map((c) => (
+                  <div key={c.slug} className="creator">
+                    <span className="creator-avatar">{c.name.slice(0, 1)}</span>
+                    <b>{c.name}</b>
+                    <small>/{c.slug}・品牌站將於 Sites 模組上線</small>
+                  </div>
+                ))}
+                <div className="creator cta">
+                  <span className="creator-avatar">＋</span>
+                  <b>成為創作者</b>
+                  <small>建立品牌站、使用自己的聯盟連結（P3 開放）</small>
+                </div>
+              </div>
+            </div>
+            <div className="panel radar">
+              <Landscape variant="hero" />
+              <h3><Radar size={22} aria-hidden="true" />Market Radar 市場雷達</h3>
+              <p className="small muted">市場趨勢需經來源與授權審核後才會顯示數據；以下為年度內容日曆候選，依各地實際日期核對。</p>
+              <ul>
+                <li><span>雙十一・黑色星期五・Cyber Monday</span><span>11 月</span></li>
+                <li><span>雙十二・聖誕節</span><span>12 月</span></li>
+                <li><span>新年／年貨・情人節・農曆新年</span><span>1–3 月</span></li>
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        {/* ── trust ── */}
+        <div className="trust">
+          <div><Compass size={30} aria-hidden="true" /><span><b>全球商品探索</b><small>多通路報價，來源時間可見</small></span></div>
+          <div><Scale size={30} aria-hidden="true" /><span><b>客觀比較分析</b><small>未知規格與費用不猜測</small></span></div>
+          <div><Sparkles size={30} aria-hidden="true" /><span><b>排序不受佣金影響</b><small>推薦方法公開</small></span></div>
+          <div><Users size={30} aria-hidden="true" /><span><b>創作者真實分享</b><small>保留原作者連結</small></span></div>
+          <div><ShieldCheck size={30} aria-hidden="true" /><span><b>安全透明導購</b><small>不代收付款・不代收佣金</small></span></div>
+        </div>
+      </div>
+    </>
+  );
+}

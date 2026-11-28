@@ -1,0 +1,459 @@
+import type { Db, Queryable } from './client.ts';
+
+/**
+ * Synthetic seed (SPEC §30: 先用合成資料). Every brand, product, price, merchant and report
+ * here is fictional and labelled （合成）. No real people, no real affiliate IDs, no ratings or reviews.
+ */
+const id = (prefix: string, n: number) => `${prefix}-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+export const IDS = {
+  users: { official: id('a0000001', 1), creatorB: id('a0000001', 2), buyer: id('a0000001', 3) },
+  tenants: { official: id('a0000002', 1), creatorB: id('a0000002', 2) },
+  program: id('e0000003', 1),
+  accounts: { official: id('e0000002', 1), creatorB: id('e0000002', 2) },
+  variant: (n: number) => id('c0000002', n),
+  offer: (n: number) => id('d0000001', n),
+  link: (n: number) => id('e0000001', n),
+  product: (n: number) => id('c0000001', n),
+} as const;
+
+export const DEV_SUBJECTS = {
+  official: 'dev|official-owner',
+  creatorB: 'dev|creator-b',
+  buyer: 'dev|buyer',
+} as const;
+
+async function insert(q: Queryable, table: string, rows: Array<Record<string, unknown>>) {
+  for (const row of rows) {
+    const cols = Object.keys(row);
+    const params = cols.map((_, i) => `$${i + 1}`);
+    await q.query(`insert into ${table} (${cols.join(',')}) values (${params.join(',')})`, cols.map((c) => {
+      const v = row[c];
+      return v !== null && typeof v === 'object' && !(Array.isArray(v) && v.every((x) => typeof x === 'string')) ? JSON.stringify(v) : v;
+    }));
+  }
+}
+
+const SRC_SPECS = id('b0000003', 1);
+const SRC_OFFERS = id('b0000003', 2);
+const VALID_UNTIL = '2027-01-31T15:59:59Z';
+const OBSERVED = '2026-11-28T08:00:00Z';
+
+// ── categories ───────────────────────────────────────────────────────────
+type CatKey = 'laptop' | 'gpu' | 'home' | 'audio' | 'camera' | 'gaming' | 'kitchen' | 'outdoor' | 'fitness' | 'beauty' | 'fashion' | 'pets';
+const CATS: Array<[CatKey, number, string, string, string]> = [
+  // [key, n, slug, name, icon]
+  ['laptop', 1, 'laptops', '筆記型電腦', 'laptop'],
+  ['gpu', 2, 'gpus', '顯示卡', 'cpu'],
+  ['home', 3, 'home', '居家生活', 'sofa'],
+  ['audio', 4, 'audio', '音訊・耳機', 'headphones'],
+  ['camera', 5, 'cameras', '相機・影像', 'camera'],
+  ['gaming', 6, 'gaming', '遊戲・電競', 'gamepad'],
+  ['kitchen', 7, 'kitchen', '廚房・家電', 'cooking'],
+  ['outdoor', 8, 'outdoor', '戶外・旅遊', 'tent'],
+  ['fitness', 9, 'fitness', '運動・健身', 'dumbbell'],
+  ['beauty', 10, 'beauty', '美妝・保養', 'sparkles'],
+  ['fashion', 11, 'fashion', '服飾・配件', 'shirt'],
+  ['pets', 12, 'pets', '寵物用品', 'paw'],
+];
+const CAT = Object.fromEntries(CATS.map(([k, n]) => [k, id('b0000002', n)])) as Record<CatKey, string>;
+
+// ── brands (all fictional) ───────────────────────────────────────────────
+type BrandKey = 'northwind' | 'aurora' | 'kestrel' | 'solace' | 'lumen' | 'fjord' | 'ember' | 'pawly' | 'verdant' | 'atlas';
+const BRANDS: Array<[BrandKey, number, string]> = [
+  ['northwind', 1, 'Northwind'], ['aurora', 2, 'Aurora Labs'], ['kestrel', 3, 'Kestrel'], ['solace', 4, 'Solace Audio'],
+  ['lumen', 5, 'Lumen Optics'], ['fjord', 6, 'Fjord Outdoor'], ['ember', 7, 'Ember Home'], ['pawly', 8, 'Pawly'],
+  ['verdant', 9, 'Verdant'], ['atlas', 10, 'Atlas Gear'],
+];
+const BRAND = Object.fromEntries(BRANDS.map(([k, n]) => [k, id('b0000001', n)])) as Record<BrandKey, string>;
+
+// ── spec dictionary ──────────────────────────────────────────────────────
+const SPEC_DEFS: Array<[number, CatKey, string, string, string, 'number' | 'text']> = [
+  [1, 'laptop', 'cpu', '處理器', '', 'text'],
+  [2, 'laptop', 'ram_gb', '記憶體', 'GB', 'number'],
+  [3, 'laptop', 'storage_gb', '儲存空間', 'GB', 'number'],
+  [4, 'laptop', 'display_in', '螢幕尺寸', 'in', 'number'],
+  [5, 'laptop', 'weight_kg', '重量', 'kg', 'number'],
+  [6, 'laptop', 'battery_wh', '電池容量', 'Wh', 'number'],
+  [7, 'gpu', 'vram_gb', '顯示記憶體', 'GB', 'number'],
+  [8, 'gpu', 'tdp_w', '功耗 TDP', 'W', 'number'],
+  [9, 'gpu', 'length_mm', '卡長', 'mm', 'number'],
+  [10, 'gpu', 'pcie', 'PCIe 介面', '', 'text'],
+  [11, 'home', 'capacity_l', '容量', 'L', 'number'],
+  [12, 'home', 'power_w', '功率', 'W', 'number'],
+  [13, 'laptop', 'gpu', '顯示晶片', '', 'text'],
+  [14, 'laptop', 'refresh_hz', '螢幕更新率', 'Hz', 'number'],
+  [15, 'audio', 'type', '類型', '', 'text'],
+  [16, 'audio', 'anc', '主動降噪', '', 'text'],
+  [17, 'audio', 'battery_h', '續航', 'h', 'number'],
+  [18, 'audio', 'weight_g', '重量', 'g', 'number'],
+  [19, 'camera', 'sensor', '感光元件', '', 'text'],
+  [20, 'camera', 'megapixels', '有效像素', 'MP', 'number'],
+  [21, 'camera', 'video', '錄影規格', '', 'text'],
+  [22, 'camera', 'weight_g', '機身重量', 'g', 'number'],
+  [23, 'gaming', 'connection', '連線方式', '', 'text'],
+  [24, 'gaming', 'battery_h', '續航', 'h', 'number'],
+  [25, 'gaming', 'layout', '配置', '', 'text'],
+  [26, 'kitchen', 'capacity_ml', '容量', 'ml', 'number'],
+  [27, 'kitchen', 'pressure_bar', '萃取壓力', 'bar', 'number'],
+  [28, 'outdoor', 'capacity', '容量', '', 'text'],
+  [29, 'outdoor', 'weight_kg', '重量', 'kg', 'number'],
+  [30, 'outdoor', 'waterproof_mm', '防水係數', 'mm', 'number'],
+  [31, 'fitness', 'weight_range_kg', '重量範圍', 'kg', 'text'],
+  [32, 'beauty', 'volume_ml', '容量', 'ml', 'number'],
+  [33, 'beauty', 'key_ingredient', '主要成分', '', 'text'],
+  [34, 'fashion', 'waterproof_mm', '防水係數', 'mm', 'number'],
+  [35, 'fashion', 'weight_g', '重量', 'g', 'number'],
+  [36, 'pets', 'capacity_l', '儲糧容量', 'L', 'number'],
+  [37, 'pets', 'connectivity', '連線', '', 'text'],
+  [38, 'home', 'connection', '連線方式', '', 'text'],
+];
+const spec = (n: number) => id('c0000003', n);
+const specId = (cat: CatKey, key: string) => {
+  const d = SPEC_DEFS.find((s) => s[1] === cat && s[2] === key);
+  if (!d) throw new Error(`seed: no spec ${cat}.${key}`);
+  return spec(d[0]);
+};
+
+// ── merchants (fictional) and their source-declared cost rules ───────────
+type MerchantKey = 'a' | 'b' | 'c' | 'd' | 'e';
+const MERCHANTS: Record<MerchantKey, { provider: string; name: string; host: string; delivery: string; promo: string | null;
+  shipping: { amount: string | null; label: string; reason?: string } }> = {
+  a: { provider: 'mock-mall-a', name: '合成商城 A', host: 'mall-a.example', delivery: '24 小時內到貨', promo: '刷卡最高 12 期 0 利率（合成）',
+       shipping: { amount: '0', label: '運費（來源標示免運）' } },
+  b: { provider: 'mock-mall-b', name: '合成商城 B', host: 'mall-b.example', delivery: '1–2 個工作天', promo: null,
+       shipping: { amount: null, label: '運費', reason: '來源未提供運費' } },
+  c: { provider: 'mock-mall-c', name: '合成商城 C', host: 'mall-c.example', delivery: '1–3 個工作天', promo: '刷卡回饋 8%（合成）',
+       shipping: { amount: '0', label: '運費（來源標示免運）' } },
+  d: { provider: 'mock-mall-d', name: '合成商城 D', host: 'mall-d.example', delivery: '5–8 個工作天（跨境）', promo: '價格含稅（預估）',
+       shipping: { amount: '32000', label: '跨境運費（來源標示）' } },
+  e: { provider: 'mock-mall-e', name: '合成商城 E', host: 'mall-e.example', delivery: '2–4 個工作天', promo: '平台折價券（合成）',
+       shipping: { amount: '0', label: '運費（來源標示免運）' } },
+};
+
+interface ProductSeed {
+  n: number; brand: BrandKey; cat: CatKey; model: string; name: string; summary: string;
+  art: string; accent: string; tags: string[]; released: string;
+  highlights: Array<{ icon: string; label: string; value: string }>;
+  pros: string[]; cons: string[];
+  variants: Array<{ n: number; sku: string; label: string; specs: Record<string, unknown> }>;
+  /** [offerNo, variantNo, merchant, priceTWD, validUntil?] */
+  offers: Array<[number, number, MerchantKey, number, string?]>;
+}
+
+const P: ProductSeed[] = [
+  // ── original slice products (IDs are referenced by tests and sample reports) ──
+  { n: 1, brand: 'northwind', cat: 'laptop', model: 'AIR14', name: 'Northwind Air 14', summary: '14 吋輕薄筆電，適合通勤與文書。',
+    art: 'laptop', accent: '#4C7A9B', tags: ['lightweight'], released: '2026-03-10',
+    highlights: [{ icon: 'cpu', label: '處理器', value: 'SR-Mobile 7' }, { icon: 'weight', label: '重量', value: '1.29 kg' }, { icon: 'battery', label: '電池', value: '60 Wh' }],
+    pros: ['重量輕', '續航規格完整'], cons: ['僅 2 個 USB-C'],
+    variants: [
+      { n: 1, sku: 'NW-AIR14-16-512', label: '16GB / 512GB', specs: { cpu: 'SR-Mobile 7', ram_gb: 16, storage_gb: 512, display_in: 14, weight_kg: 1.29, battery_wh: 60 } },
+      { n: 2, sku: 'NW-AIR14-32-1T', label: '32GB / 1TB', specs: { cpu: 'SR-Mobile 7', ram_gb: 32, storage_gb: 1024, display_in: 14, weight_kg: 1.31, battery_wh: 60 } },
+    ],
+    offers: [[1, 1, 'a', 32900], [2, 1, 'b', 33500], [3, 2, 'a', 39900]] },
+  { n: 2, brand: 'aurora', cat: 'laptop', model: 'BOOK16PRO', name: 'Aurora Book Pro 16', summary: '16 吋大螢幕創作者筆電，色彩與續航兼顧。',
+    art: 'laptop', accent: '#8E6BBF', tags: ['creator', 'editor_pick'], released: '2026-05-20',
+    highlights: [{ icon: 'cpu', label: '處理器', value: 'SR-Mobile 9' }, { icon: 'monitor', label: '螢幕', value: '16 吋' }, { icon: 'battery', label: '電池', value: '90 Wh' }],
+    pros: ['大螢幕', '電池容量大'], cons: ['較重'],
+    variants: [{ n: 3, sku: 'AU-BOOK16-PRO', label: '32GB / 1TB', specs: { cpu: 'SR-Mobile 9', ram_gb: 32, storage_gb: 1024, display_in: 16, weight_kg: 1.95, battery_wh: 90 } }],
+    offers: [[4, 3, 'a', 52900], [5, 3, 'b', 51990]] },
+  { n: 3, brand: 'kestrel', cat: 'laptop', model: 'GO13', name: 'Kestrel Go 13', summary: '入門 13 吋筆電；部分規格來源未提供。',
+    art: 'laptop', accent: '#5E8C6A', tags: ['student', 'value'], released: '2025-09-01',
+    highlights: [{ icon: 'cpu', label: '處理器', value: 'SR-Mobile 5' }, { icon: 'monitor', label: '螢幕', value: '13.3 吋' }],
+    pros: ['價格低'], cons: ['記憶體 8GB'],
+    // weight & battery deliberately missing → compare must show unknown, never guess (T01)
+    variants: [{ n: 4, sku: 'KS-GO13-8-256', label: '8GB / 256GB', specs: { cpu: 'SR-Mobile 5', ram_gb: 8, storage_gb: 256, display_in: 13.3 } }],
+    offers: [[6, 4, 'b', 24900], [7, 4, 'a', 23900, '2026-11-01T00:00:00Z']] }, // offer 7 expired → must not show
+  { n: 4, brand: 'aurora', cat: 'gpu', model: 'RX70', name: 'Aurora RX-70', summary: '1440p 遊戲顯示卡，12GB 顯示記憶體。',
+    art: 'gpu', accent: '#B5473A', tags: ['editor_pick'], released: '2026-01-15',
+    highlights: [{ icon: 'memory', label: 'VRAM', value: '12 GB' }, { icon: 'zap', label: 'TDP', value: '220 W' }, { icon: 'ruler', label: '卡長', value: '285 mm' }],
+    pros: ['12GB VRAM'], cons: ['卡長較長'],
+    variants: [{ n: 5, sku: 'AU-RX70-12G', label: '12GB', specs: { vram_gb: 12, tdp_w: 220, length_mm: 285, pcie: 'PCIe 4.0 x16' } }],
+    offers: [[8, 5, 'a', 18990]] },
+  { n: 5, brand: 'northwind', cat: 'gpu', model: 'GX60', name: 'Northwind GX-60', summary: '1080p 主流顯示卡，低功耗。',
+    art: 'gpu', accent: '#3E7C74', tags: ['value'], released: '2025-11-02',
+    highlights: [{ icon: 'memory', label: 'VRAM', value: '8 GB' }, { icon: 'zap', label: 'TDP', value: '160 W' }],
+    pros: ['功耗低'], cons: ['PCIe x8'],
+    variants: [{ n: 6, sku: 'NW-GX60-8G', label: '8GB', specs: { vram_gb: 8, tdp_w: 160, length_mm: 242, pcie: 'PCIe 4.0 x8' } }],
+    offers: [[9, 6, 'b', 15490]] },
+  { n: 6, brand: 'kestrel', cat: 'home', model: 'RICE3L', name: 'Kestrel 智能電子鍋 3L', summary: '小家庭電子鍋，體積小好收納。',
+    art: 'pot', accent: '#C08A4B', tags: ['value'], released: '2025-06-01',
+    highlights: [{ icon: 'box', label: '容量', value: '3 L' }, { icon: 'zap', label: '功率', value: '650 W' }],
+    pros: ['體積小'], cons: [],
+    variants: [{ n: 7, sku: 'KS-RICE-3L', label: '3L', specs: { capacity_l: 3, power_w: 650 } }],
+    offers: [[10, 7, 'a', 2990]] },
+
+  // ── expanded catalog (offers 101+, so official link IDs never collide with creator links 21/22) ──
+  { n: 7, brand: 'kestrel', cat: 'laptop', model: 'BLADE16', name: 'Kestrel Blade 16 電競筆電', summary: '高效能電競與內容創作兼備，散熱穩定、16 吋 165Hz 高刷新率。',
+    art: 'laptop', accent: '#C2185B', tags: ['editor_pick', 'value'], released: '2026-08-12',
+    highlights: [{ icon: 'cpu', label: '處理器', value: 'SR-H 14' }, { icon: 'gpu', label: '顯示晶片', value: 'SR-G 60' }, { icon: 'monitor', label: '螢幕', value: '16 吋 165Hz' }, { icon: 'fan', label: '散熱', value: '三風扇' }],
+    pros: ['效能強勁，遊戲與創作皆流暢', '165Hz 高刷新螢幕', '擴充性佳'], cons: ['重量較重（約 2.5 kg）', '高負載下風扇聲明顯'],
+    variants: [{ n: 101, sku: 'KS-BLADE16-16-1T', label: '16GB / 1TB', specs: { cpu: 'SR-H 14', gpu: 'SR-G 60 8GB', ram_gb: 16, storage_gb: 1024, display_in: 16, refresh_hz: 165, weight_kg: 2.5, battery_wh: 90 } }],
+    offers: [[101, 101, 'a', 45900], [102, 101, 'c', 46900], [103, 101, 'e', 46900], [104, 101, 'd', 47200], [105, 101, 'b', 47500]] },
+  { n: 8, brand: 'aurora', cat: 'laptop', model: 'SLIM14', name: 'Aurora Slim 14 OLED', summary: '輕薄攜帶、OLED 螢幕、AI 加速晶片，長效續航。',
+    art: 'laptop', accent: '#3D8BC9', tags: ['lightweight', 'new'], released: '2026-10-28',
+    highlights: [{ icon: 'cpu', label: '處理器', value: 'SR-Ultra 7' }, { icon: 'monitor', label: '螢幕', value: '14 吋 OLED' }, { icon: 'weight', label: '重量', value: '1.2 kg' }],
+    pros: ['OLED 螢幕', '機身輕'], cons: ['連接埠較少'],
+    variants: [{ n: 102, sku: 'AU-SLIM14-32-1T', label: '32GB / 1TB', specs: { cpu: 'SR-Ultra 7', gpu: '內顯', ram_gb: 32, storage_gb: 1024, display_in: 14, refresh_hz: 120, weight_kg: 1.2, battery_wh: 75 } }],
+    offers: [[106, 102, 'c', 39900], [107, 102, 'a', 40900], [108, 102, 'e', 41500]] },
+  { n: 9, brand: 'northwind', cat: 'laptop', model: 'STUDIO16', name: 'Northwind Studio 16', summary: '專為創作者設計，高色準螢幕與獨立顯示晶片。',
+    art: 'laptop', accent: '#E07A2F', tags: ['creator'], released: '2026-07-05',
+    highlights: [{ icon: 'cpu', label: '處理器', value: 'SR-Ultra 9' }, { icon: 'gpu', label: '顯示晶片', value: 'SR-G 70' }, { icon: 'monitor', label: '螢幕', value: '16 吋' }],
+    pros: ['色準螢幕', '效能高'], cons: ['價格高'],
+    variants: [{ n: 103, sku: 'NW-STUDIO16-32-2T', label: '32GB / 2TB', specs: { cpu: 'SR-Ultra 9', gpu: 'SR-G 70 8GB', ram_gb: 32, storage_gb: 2048, display_in: 16, refresh_hz: 120, weight_kg: 2.1, battery_wh: 99 } }],
+    offers: [[109, 103, 'a', 69900], [110, 103, 'c', 71500], [111, 103, 'd', 72900]] },
+  { n: 10, brand: 'kestrel', cat: 'laptop', model: 'CAMPUS15', name: 'Kestrel Campus 15', summary: '學習辦公、高性價比、穩定耐用。',
+    art: 'laptop', accent: '#2E7D6B', tags: ['student', 'value'], released: '2026-06-18',
+    highlights: [{ icon: 'cpu', label: '處理器', value: 'SR-Mobile 5' }, { icon: 'monitor', label: '螢幕', value: '15.6 吋' }],
+    pros: ['價格親民', '螢幕大'], cons: ['重量普通'],
+    variants: [{ n: 104, sku: 'KS-CAMPUS15-16-512', label: '16GB / 512GB', specs: { cpu: 'SR-Mobile 5', gpu: '內顯', ram_gb: 16, storage_gb: 512, display_in: 15.6, weight_kg: 1.7 } }],
+    offers: [[112, 104, 'b', 23900], [113, 104, 'a', 24500], [114, 104, 'e', 24900]] },
+  { n: 11, brand: 'northwind', cat: 'laptop', model: 'PRO14', name: 'Northwind Pro 14 商務筆電', summary: '商務安全、輕巧耐用、混合辦公。',
+    art: 'laptop', accent: '#455A64', tags: ['business'], released: '2026-04-02',
+    highlights: [{ icon: 'shield', label: '安全', value: '指紋＋TPM' }, { icon: 'weight', label: '重量', value: '1.35 kg' }],
+    pros: ['鍵盤手感佳', '安全功能完整'], cons: ['外型保守'],
+    variants: [{ n: 105, sku: 'NW-PRO14-16-1T', label: '16GB / 1TB', specs: { cpu: 'SR-Ultra 7', gpu: '內顯', ram_gb: 16, storage_gb: 1024, display_in: 14, weight_kg: 1.35, battery_wh: 70 } }],
+    offers: [[115, 105, 'a', 49900], [116, 105, 'c', 50900], [117, 105, 'e', 51900]] },
+  { n: 12, brand: 'aurora', cat: 'gpu', model: 'RX80', name: 'Aurora RX-80 16GB', summary: '新一代高效能顯示卡，遊戲與創作兼備。',
+    art: 'gpu', accent: '#7E57C2', tags: ['new'], released: '2026-11-10',
+    highlights: [{ icon: 'memory', label: 'VRAM', value: '16 GB' }, { icon: 'zap', label: 'TDP', value: '285 W' }],
+    pros: ['16GB VRAM'], cons: ['功耗高'],
+    variants: [{ n: 106, sku: 'AU-RX80-16G', label: '16GB', specs: { vram_gb: 16, tdp_w: 285, length_mm: 304, pcie: 'PCIe 5.0 x16' } }],
+    offers: [[118, 106, 'a', 24990], [119, 106, 'c', 25490]] },
+  { n: 13, brand: 'solace', cat: 'audio', model: 'QUIET1000', name: 'Solace Quiet 1000 降噪耳機', summary: '旗艦主動降噪、沉浸音質、30 小時續航。',
+    art: 'headphones', accent: '#9E9387', tags: ['editor_pick'], released: '2026-05-01',
+    highlights: [{ icon: 'headphones', label: '降噪', value: '主動降噪' }, { icon: 'battery', label: '續航', value: '30 h' }],
+    pros: ['降噪強', '配戴舒適'], cons: ['不可摺疊'],
+    variants: [{ n: 107, sku: 'SO-Q1000', label: '霧銀', specs: { type: '耳罩式', anc: '有', battery_h: 30, weight_g: 250 } }],
+    offers: [[120, 107, 'a', 11900], [121, 107, 'c', 12490], [122, 107, 'd', 12900]] },
+  { n: 14, brand: 'solace', cat: 'audio', model: 'BUDSAIR', name: 'Solace Buds Air', summary: '輕巧真無線耳機，通勤好夥伴。',
+    art: 'earbuds', accent: '#5C7C8A', tags: ['value'], released: '2026-02-14',
+    highlights: [{ icon: 'battery', label: '續航', value: '8 h（盒 32 h）' }],
+    pros: ['輕巧'], cons: ['無主動降噪'],
+    variants: [{ n: 108, sku: 'SO-BUDSAIR', label: '白', specs: { type: '真無線', anc: '無', battery_h: 8, weight_g: 5 } }],
+    offers: [[123, 108, 'b', 4290], [124, 108, 'e', 4490]] },
+  { n: 15, brand: 'lumen', cat: 'camera', model: 'R6', name: 'Lumen R6 全片幅無反', summary: '全片幅無反光鏡相機，專業影像創作。',
+    art: 'camera', accent: '#37474F', tags: ['editor_pick', 'creator'], released: '2026-03-28',
+    highlights: [{ icon: 'aperture', label: '感光元件', value: '全片幅' }, { icon: 'video', label: '錄影', value: '6K' }],
+    pros: ['高感光表現', '對焦快'], cons: ['機身偏重'],
+    variants: [{ n: 109, sku: 'LU-R6-BODY', label: '單機身', specs: { sensor: '全片幅', megapixels: 24, video: '6K 30p', weight_g: 670 } }],
+    offers: [[125, 109, 'a', 82900], [126, 109, 'd', 84900]] },
+  { n: 16, brand: 'lumen', cat: 'camera', model: 'V30', name: 'Lumen V30 Vlog 相機', summary: '輕巧 Vlog 相機，翻轉螢幕適合自拍。',
+    art: 'camera', accent: '#8D6E63', tags: ['creator', 'new'], released: '2026-09-09',
+    highlights: [{ icon: 'aperture', label: '感光元件', value: 'APS-C' }, { icon: 'video', label: '錄影', value: '4K' }],
+    pros: ['輕巧', '收音佳'], cons: ['無觀景窗'],
+    variants: [{ n: 110, sku: 'LU-V30-KIT', label: '標準組', specs: { sensor: 'APS-C', megapixels: 26, video: '4K 60p', weight_g: 350 } }],
+    offers: [[127, 110, 'c', 21900], [128, 110, 'a', 22900]] },
+  { n: 17, brand: 'atlas', cat: 'gaming', model: 'PADPRO', name: 'Atlas Pad Pro 無線手把', summary: '低延遲無線手把，支援多平台。',
+    art: 'controller', accent: '#263238', tags: ['value'], released: '2026-01-20',
+    highlights: [{ icon: 'wifi', label: '連線', value: '2.4G／藍牙' }, { icon: 'battery', label: '續航', value: '40 h' }],
+    pros: ['延遲低'], cons: ['背鍵較少'],
+    variants: [{ n: 111, sku: 'AT-PADPRO', label: '黑', specs: { connection: '2.4G／藍牙／有線', battery_h: 40 } }],
+    offers: [[129, 111, 'a', 2390], [130, 111, 'e', 2490]] },
+  { n: 18, brand: 'atlas', cat: 'gaming', model: 'K8', name: 'Atlas K8 Pro 機械鍵盤', summary: '75% 配置熱插拔機械鍵盤。',
+    art: 'keyboard', accent: '#6D4C41', tags: ['editor_pick'], released: '2026-04-11',
+    highlights: [{ icon: 'keyboard', label: '配置', value: '75%' }, { icon: 'wifi', label: '連線', value: '三模' }],
+    pros: ['手感佳', '熱插拔'], cons: ['較重'],
+    variants: [{ n: 112, sku: 'AT-K8PRO', label: '茶軸', specs: { connection: '三模', battery_h: 200, layout: '75%' } }],
+    offers: [[131, 112, 'c', 3690], [132, 112, 'a', 3890]] },
+  { n: 19, brand: 'ember', cat: 'home', model: 'LAMP', name: 'Ember 護眼檯燈', summary: '無頻閃護眼檯燈，可調色溫。',
+    art: 'lamp', accent: '#B58A50', tags: ['value'], released: '2025-12-01',
+    highlights: [{ icon: 'zap', label: '功率', value: '12 W' }],
+    pros: ['可調色溫'], cons: [],
+    variants: [{ n: 113, sku: 'EM-LAMP', label: '木紋', specs: { power_w: 12 } }],
+    offers: [[133, 113, 'b', 1890], [134, 113, 'a', 1990]] },
+  { n: 20, brand: 'ember', cat: 'home', model: 'SPK', name: 'Ember 藍牙喇叭', summary: '復古外型藍牙喇叭，居家音響。',
+    art: 'speaker', accent: '#3E2723', tags: ['new'], released: '2026-10-05',
+    highlights: [{ icon: 'wifi', label: '連線', value: '藍牙 5.3' }],
+    pros: ['外型好看'], cons: ['無防水'],
+    variants: [{ n: 114, sku: 'EM-SPK', label: '黑', specs: { power_w: 30, connection: '藍牙 5.3' } }],
+    offers: [[135, 114, 'a', 7990], [136, 114, 'c', 8490]] },
+  { n: 21, brand: 'ember', cat: 'kitchen', model: 'ESPGO', name: 'Ember Espresso Go 攜帶式咖啡機', summary: '旅行露營必備，隨時一杯好咖啡。',
+    art: 'coffee', accent: '#4E342E', tags: ['editor_pick'], released: '2026-06-30',
+    highlights: [{ icon: 'gauge', label: '壓力', value: '18 bar' }],
+    pros: ['免插電'], cons: ['需手動加壓'],
+    variants: [{ n: 115, sku: 'EM-ESPGO', label: '黑', specs: { capacity_ml: 80, pressure_bar: 18 } }],
+    offers: [[137, 115, 'a', 3280], [138, 115, 'e', 3480]] },
+  { n: 22, brand: 'fjord', cat: 'outdoor', model: 'DOME4', name: 'Fjord Dome 4P 帳篷', summary: '北歐風格、舒適露營體驗。',
+    art: 'tent', accent: '#A1887F', tags: ['new'], released: '2026-08-01',
+    highlights: [{ icon: 'users', label: '容量', value: '4 人' }, { icon: 'droplet', label: '防水', value: '3000 mm' }],
+    pros: ['空間大'], cons: ['收納體積大'],
+    variants: [{ n: 116, sku: 'FJ-DOME4', label: '4 人', specs: { capacity: '4 人', weight_kg: 6.2, waterproof_mm: 3000 } }],
+    offers: [[139, 116, 'c', 8980], [140, 116, 'a', 9480]] },
+  { n: 23, brand: 'fjord', cat: 'outdoor', model: 'TRAIL40', name: 'Fjord Trail 40 登山背包', summary: '40L 輕量登山背包，背負系統可調。',
+    art: 'backpack', accent: '#556B2F', tags: ['value'], released: '2026-03-15',
+    highlights: [{ icon: 'box', label: '容量', value: '40 L' }],
+    pros: ['背負舒適'], cons: [],
+    variants: [{ n: 117, sku: 'FJ-TRAIL40', label: '40L', specs: { capacity: '40 L', weight_kg: 1.4 } }],
+    offers: [[141, 117, 'a', 6580], [142, 117, 'b', 6880]] },
+  { n: 24, brand: 'atlas', cat: 'fitness', model: 'DB24', name: 'Atlas 可調式啞鈴 24kg', summary: '快速調重，節省居家空間。',
+    art: 'dumbbell', accent: '#424242', tags: ['value'], released: '2025-10-10',
+    highlights: [{ icon: 'weight', label: '範圍', value: '2.5–24 kg' }],
+    pros: ['調重快'], cons: ['單支販售'],
+    variants: [{ n: 118, sku: 'AT-DB24', label: '單支', specs: { weight_range_kg: '2.5–24' } }],
+    offers: [[143, 118, 'a', 5990], [144, 118, 'c', 6290]] },
+  { n: 25, brand: 'verdant', cat: 'beauty', model: 'SERUM30', name: 'Verdant 修護精華 30ml', summary: '溫和修護精華；功效聲明依來源標示。',
+    art: 'bottle', accent: '#9CAF88', tags: ['new'], released: '2026-09-20',
+    highlights: [{ icon: 'droplet', label: '容量', value: '30 ml' }],
+    pros: ['質地清爽'], cons: [],
+    variants: [{ n: 119, sku: 'VD-SERUM30', label: '30ml', specs: { volume_ml: 30, key_ingredient: '菸鹼醯胺' } }],
+    offers: [[145, 119, 'b', 1280], [146, 119, 'e', 1380]] },
+  { n: 26, brand: 'fjord', cat: 'fashion', model: 'SHELL', name: 'Fjord 防水機能外套', summary: '輕量防水透氣，城市與山林兩用。',
+    art: 'jacket', accent: '#2F4F4F', tags: ['editor_pick'], released: '2026-10-01',
+    highlights: [{ icon: 'droplet', label: '防水', value: '10000 mm' }],
+    pros: ['輕量'], cons: ['版型偏大'],
+    variants: [{ n: 120, sku: 'FJ-SHELL-M', label: 'M', specs: { waterproof_mm: 10000, weight_g: 380 } }],
+    offers: [[147, 120, 'a', 4980], [148, 120, 'c', 5280]] },
+  { n: 27, brand: 'pawly', cat: 'pets', model: 'FEEDER', name: 'Pawly 智能餵食器', summary: '定時定量餵食，App 遠端管理。',
+    art: 'feeder', accent: '#D4A373', tags: ['new'], released: '2026-07-22',
+    highlights: [{ icon: 'wifi', label: '連線', value: 'Wi-Fi' }, { icon: 'box', label: '容量', value: '4 L' }],
+    pros: ['App 管理'], cons: ['需 2.4GHz Wi-Fi'],
+    variants: [{ n: 121, sku: 'PW-FEEDER4', label: '4L', specs: { capacity_l: 4, connectivity: 'Wi-Fi 2.4GHz' } }],
+    offers: [[149, 121, 'a', 2690], [150, 121, 'b', 2890]] },
+];
+
+export async function seed(db: Db): Promise<boolean> {
+  const { rows } = await db.query<{ n: number }>('select count(*)::int as n from tenants');
+  if ((rows[0]?.n ?? 0) > 0) return false;
+
+  await db.transaction(async (q) => {
+    await insert(q, 'markets', [
+      { id: 'TW', name: '台灣', default_locale: 'zh-TW', currency: 'TWD', timezone: 'Asia/Taipei', policy_version: 'tw-2026.11-draft', status: 'active',
+        flags: { affiliate_links: true, price_display: true, ai_advisor: false, billing: false, reviews_summary: false } },
+      { id: 'US', name: 'United States', default_locale: 'en-US', currency: 'USD', timezone: 'America/New_York', policy_version: 'us-draft', status: 'pending_review', flags: {} },
+      { id: 'CN', name: '中国大陆', default_locale: 'zh-CN', currency: 'CNY', timezone: 'Asia/Shanghai', policy_version: 'cn-draft', status: 'pending_review', flags: {} },
+      { id: 'JP', name: '日本', default_locale: 'ja-JP', currency: 'JPY', timezone: 'Asia/Tokyo', policy_version: 'jp-draft', status: 'disabled', flags: {} },
+    ]);
+    await insert(q, 'locales', [
+      { market_id: 'TW', locale: 'zh-TW' }, { market_id: 'US', locale: 'en-US' },
+      { market_id: 'CN', locale: 'zh-CN' }, { market_id: 'JP', locale: 'ja-JP' },
+    ]);
+    await insert(q, 'users', [
+      { id: IDS.users.official, identity_subject: DEV_SUBJECTS.official, display_name: 'SnowRealm 官方營運（合成）' },
+      { id: IDS.users.creatorB, identity_subject: DEV_SUBJECTS.creatorB, display_name: '創作者 B（合成）' },
+      { id: IDS.users.buyer, identity_subject: DEV_SUBJECTS.buyer, display_name: '買家（合成）' },
+    ]);
+    await insert(q, 'tenants', [
+      { id: IDS.tenants.official, owner_user_id: IDS.users.official, kind: 'official', name: 'SnowRealm Discover', slug: 'snowrealm-official', market_id: 'TW' },
+      { id: IDS.tenants.creatorB, owner_user_id: IDS.users.creatorB, kind: 'creator', name: '創作者 B 的選物室（合成）', slug: 'creator-b', market_id: 'TW' },
+    ]);
+    const perms: Array<[string, string]> = [
+      ['affiliate:manage', '管理聯盟帳號參照'], ['affiliate:write', '建立聯盟連結'], ['affiliate:import', '匯入外部報表'],
+      ['analytics:read', '讀取成效報表'], ['content:edit', '編輯內容'], ['content:publish', '發布內容'], ['site:manage', '管理站點'],
+    ];
+    await insert(q, 'roles', [
+      { role_key: 'owner', description: '租戶擁有者' }, { role_key: 'editor', description: '編輯' }, { role_key: 'analyst', description: '分析員（唯讀報表）' },
+    ]);
+    await insert(q, 'permissions', perms.map(([permission_key, description]) => ({ permission_key, description })));
+    await insert(q, 'role_permissions', [
+      ...perms.map(([p]) => ({ role_key: 'owner', permission_key: p })),
+      { role_key: 'editor', permission_key: 'content:edit' }, { role_key: 'editor', permission_key: 'affiliate:write' },
+      { role_key: 'analyst', permission_key: 'analytics:read' },
+    ]);
+    await insert(q, 'memberships', [
+      { tenant_id: IDS.tenants.official, user_id: IDS.users.official, role_key: 'owner' },
+      { tenant_id: IDS.tenants.creatorB, user_id: IDS.users.creatorB, role_key: 'owner' },
+    ]);
+
+    await insert(q, 'brands', BRANDS.map(([k, , name]) => ({ id: BRAND[k], name: `${name}（合成）`, slug: k })));
+    await insert(q, 'categories', CATS.map(([k, n, slug, name, icon]) => ({ id: CAT[k], slug, name, icon, sort: n })));
+    await insert(q, 'product_sources', [
+      { id: SRC_SPECS, provider: 'synthetic-fixture', license: 'internal-synthetic-only', fetched_at: '2026-11-28T00:00:00Z' },
+      { id: SRC_OFFERS, provider: 'synthetic-offer-feed', license: 'internal-synthetic-only', fetched_at: OBSERVED, expires_at: VALID_UNTIL },
+    ]);
+    await insert(q, 'spec_definitions', SPEC_DEFS.map(([n, cat, key, label, unit, type]) => ({
+      id: spec(n), category_id: CAT[cat], key, label, canonical_unit: unit || null, type, sort: n,
+    })));
+
+    for (const p of P) {
+      await insert(q, 'products', [{
+        id: IDS.product(p.n), brand_id: BRAND[p.brand], category_id: CAT[p.cat], model: p.model, name: p.name, status: 'published',
+        source_ref: SRC_SPECS, summary: p.summary, pros: p.pros, cons: p.cons, art: p.art, accent: p.accent, tags: p.tags,
+        highlights: p.highlights, released_at: p.released,
+      }]);
+      for (const v of p.variants) {
+        await insert(q, 'product_variants', [{ id: IDS.variant(v.n), product_id: IDS.product(p.n), sku: v.sku, label: v.label }]);
+        for (const [key, value] of Object.entries(v.specs)) {
+          await q.query('insert into product_specs (variant_id, spec_id, value_json, source_id, verified_at) values ($1,$2,$3,$4,$5)',
+            [IDS.variant(v.n), specId(p.cat, key), JSON.stringify(value), SRC_SPECS, '2026-11-28T00:00:00Z']);
+        }
+      }
+      for (const [on, vn, mk, twd, validUntil] of p.offers) {
+        const m = MERCHANTS[mk];
+        await insert(q, 'offers', [{
+          id: IDS.offer(on), variant_id: IDS.variant(vn), market_id: 'TW', provider: m.provider, merchant_name: m.name,
+          price_minor: String(BigInt(twd) * 100n), currency: 'TWD', availability: 'in_stock',
+          source_id: SRC_OFFERS, observed_at: OBSERVED, valid_until: validUntil ?? VALID_UNTIL,
+          delivery_note: m.delivery, promo_note: m.promo,
+        }]);
+        if (on === 3) continue; // no cost components at all → engine must report shipping/tax unknown
+        const comps: Array<Record<string, unknown>> = [
+          { kind: 'shipping', label: m.shipping.label, amount_minor: m.shipping.amount, unknown_reason: m.shipping.reason ?? null },
+          { kind: 'tax', label: '營業稅（來源標示含稅）', amount_minor: '0', unknown_reason: null },
+        ];
+        if (on === 5) comps.push({ kind: 'discount', label: '滿額折扣（合成）', amount_minor: '-100000', unknown_reason: null });
+        for (const c of comps) {
+          await insert(q, 'offer_cost_components', [{ offer_id: IDS.offer(on), currency: 'TWD', source_id: SRC_OFFERS, observed_at: OBSERVED, ...c }]);
+        }
+      }
+    }
+    await insert(q, 'compatibility_rules', [
+      { rule_key: 'gpu.length_fits_case', version: 1, category_pair: 'gpus:cases', expression: { lte: ['gpu.length_mm', 'case.max_gpu_length_mm'] }, source: 'synthetic-fixture' },
+    ]);
+
+    await insert(q, 'affiliate_programs', [{
+      id: IDS.program, provider: 'mock-network', market_id: 'TW', name: 'Mock Affiliate Network（合成）', policy_version: 'mock-2026.11', status: 'mock',
+      capabilities: { csv_import: true, report_api: false, price_display: true, link_cloaking: false, sub_sites: true, reward_clicks: false },
+    }]);
+    await insert(q, 'affiliate_accounts', [
+      { id: IDS.accounts.official, tenant_id: IDS.tenants.official, program_id: IDS.program, external_ref: 'OFF-0001（合成）', state: 'active' },
+      { id: IDS.accounts.creatorB, tenant_id: IDS.tenants.creatorB, program_id: IDS.program, external_ref: 'CRB-0001（合成）', state: 'active' },
+    ]);
+    const allOffers = P.flatMap((p) => p.offers.map((o) => ({ o, p })));
+    for (const { o: [on, vn, mk, , validUntil], p } of allOffers) {
+      if (validUntil) continue; // expired offers get no link
+      const sku = p.variants.find((v) => v.n === vn)!.sku;
+      await insert(q, 'affiliate_links', [{
+        id: IDS.link(on), tenant_id: IDS.tenants.official, account_id: IDS.accounts.official, offer_id: IDS.offer(on),
+        destination: `https://${MERCHANTS[mk].host}/p/${sku}?aff=OFF-0001&sub_id=${IDS.link(on)}`,
+        tracking: { sub_id: IDS.link(on) }, status: 'active',
+      }]);
+    }
+    for (const [ln, on] of [[21, 4], [22, 6]] as const) {
+      const { o, p } = allOffers.find((x) => x.o[0] === on)!;
+      const sku = p.variants.find((v) => v.n === o[1])!.sku;
+      await insert(q, 'affiliate_links', [{
+        id: IDS.link(ln), tenant_id: IDS.tenants.creatorB, account_id: IDS.accounts.creatorB, offer_id: IDS.offer(on),
+        destination: `https://${MERCHANTS[o[2]].host}/p/${sku}?aff=CRB-0001&sub_id=${IDS.link(ln)}`,
+        tracking: { sub_id: IDS.link(ln) }, status: 'active',
+      }]);
+    }
+    await insert(q, 'tenant_recommendations', [
+      { tenant_id: IDS.tenants.creatorB, variant_id: IDS.variant(3), link_id: IDS.link(21), editorial_note: '剪片用的大螢幕首選（合成）', status: 'reviewed' },
+      { tenant_id: IDS.tenants.creatorB, variant_id: IDS.variant(4), link_id: IDS.link(22), editorial_note: '學生預算款（合成）', status: 'candidate' },
+    ]);
+  });
+  return true;
+}
+
+const HEADER = 'record_type,external_id,ref_external_id,metric_type,occurred_at,sub_id,order_amount,commission,currency,status,reason';
+
+/** Synthetic provider report #1 for the official tenant (mock-network CSV v1). */
+export const SAMPLE_REPORT_OFFICIAL_1 = [
+  HEADER,
+  `transaction,TX-1001,,sale,2026-11-20T10:00:00Z,${IDS.link(1)},32900,987,TWD,confirmed,`,
+  `transaction,TX-1002,,sale,2026-11-21T11:30:00Z,${IDS.link(4)},52900,1587,TWD,confirmed,`,
+  `transaction,TX-1003,,sale,2026-11-22T09:15:00Z,${IDS.link(8)},18990,569.70,TWD,pending,`,
+  `transaction,TX-1004,,sale,2026-11-23T14:00:00Z,,2990,89,TWD,confirmed,`,
+  `transaction,TX-1005,,sale,2026-11-24T16:45:00Z,legacy-sub-xyz,15490,464,TWD,confirmed,`,
+  `adjustment,ADJ-2001,TX-1002,,2026-11-26T08:00:00Z,,,-1587,TWD,,return_refund`,
+].join('\n');
+
+/** Report #2: TX-1003 pending→confirmed, one new sale, and a repeated row that must not double count. */
+export const SAMPLE_REPORT_OFFICIAL_2 = [
+  HEADER,
+  `transaction,TX-1001,,sale,2026-11-20T10:00:00Z,${IDS.link(1)},32900,987,TWD,confirmed,`,
+  `transaction,TX-1003,,sale,2026-11-22T09:15:00Z,${IDS.link(8)},18990,569.70,TWD,confirmed,`,
+  `transaction,TX-1006,,sale,2026-11-27T20:10:00Z,${IDS.link(10)},2990,89.70,TWD,confirmed,`,
+].join('\n');

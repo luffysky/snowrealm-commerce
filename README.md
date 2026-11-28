@@ -1,0 +1,50 @@
+# SnowRealm Commerce
+
+> Discover. Create. Grow. 探索好物，創造價值，成就事業。
+
+依 **SPEC V1.1（2026-11-28）** 建立的模組化單體。本版交付 P0 基礎與第一個 vertical slice：
+**匿名首頁 → 商品 → 聯盟點擊 → 合成報表匯入 → Admin 成效**。全部為合成資料。
+
+## 快速開始
+
+需要 Node ≥ 22、pnpm 9。
+
+```bash
+pnpm install
+pnpm test          # 61 個測試：RLS 租戶隔離、vertical slice、搜尋、工具、契約
+pnpm dev           # http://localhost:3100
+```
+
+開發資料庫是內嵌的 PGlite（真 Postgres），首次啟動自動 migrate + 合成 seed，存在 `apps/discover/.data/`。刪掉該資料夾即重置。
+
+- 首頁 `/`、搜尋 `/search`（分類／品牌／價格篩選）、商品 `/products/{id}`、比較 `/compare`、願望清單 `/wishlist`
+- Admin `/admin`：開發用合成登入（官方營運 / 創作者 B / 買家），可匯入合成報表 #1、#2
+- API：`/v1/health`、`/v1/markets`、`/v1/products`、`/v1/tools/compare`、`/v1/tools/total-cost`、`/v1/events/click`、`/v1/affiliate/imports`、`/v1/analytics/affiliate`
+
+## 結構
+
+```text
+apps/discover          Next.js 16：Discover 前台、/v1 API、/go 外連、Admin
+packages/contracts     money（minor units）、problem details、zod schemas、事件、openapi.yaml
+packages/db            migrations（含 RLS）、tenant context、合成 seed、PGlite client
+modules/core           模組 manifest 與依賴驗證（16 個 SPEC 模組）
+modules/catalog        市場、商品、報價、公開連結、點擊排行
+modules/tools          T01 規格比較、商品總成本、八大工具註冊
+modules/affiliate      點擊紀錄、報表解析與匯入（去重、退佣、unknown 歸因）
+modules/analytics      聯盟成效（點擊／轉換／佣金分開、按幣別）
+docs/                  ADR-001、threat model、BACKLOG（SR-001～009 狀態）
+tests/                 跨模組整合測試
+```
+
+## 本版落實的 SPEC 原則
+
+- **租戶隔離靠資料庫**：RLS FORCE + 複合 FK + 無 BYPASSRLS 的執行期角色（AC-02）。
+- **不代收佣金、不偷換聯盟 ID**：外連一律使用連結擁有者的原始 URL（D02、§05）。
+- **未知就是未知**：規格無來源顯示未知；運費／稅費無來源不當成零，schema 層禁止（QA-14）。
+- **點擊與報表分離**、重匯不重複、退佣以反向分錄沖回、無法匹配歸 unknown（AC-05）。
+- **未核准市場 fail closed**：CN/US 審核中、JP 未開放，商業 API 回 422（D04、QA-09）。
+- **排行標示方法**：「本站點擊」不冒充全市場銷量（T06）。
+
+## 尚未完成（詳見 `docs/BACKLOG.md`）
+
+Neon 正式資料庫（BLOCKED）、Identity OIDC（BLOCKED）、Vault、Content/Sites/Studio/AI/Billing/Market Radar 模組（planned）、真實聯盟平台授權（BLOCKED，需官方條款查核）。

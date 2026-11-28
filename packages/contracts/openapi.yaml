@@ -1,0 +1,172 @@
+openapi: 3.1.0
+info:
+  title: SnowRealm Commerce API
+  version: 0.1.0-draft
+  description: |
+    Draft contract (SR-003). Only endpoints implemented in the P0/P1 vertical slice are listed;
+    the rest of SPEC §19–20 is tracked in docs/BACKLOG.md. Errors use RFC 9457 problem details.
+    Tenant context always comes from the verified membership, never from a client header.
+servers:
+  - url: https://api.commerce.snowrealm.pet
+  - url: http://localhost:3100
+tags:
+  - { name: public }
+  - { name: tenant }
+paths:
+  /v1/health:
+    get: { tags: [public], summary: Module registry health, responses: { '200': { description: ok } } }
+  /v1/markets:
+    get:
+      tags: [public]
+      summary: Markets and feature flags (unapproved markets fail closed)
+      responses: { '200': { description: ok } }
+  /v1/products:
+    get:
+      tags: [public]
+      summary: Published products with cheapest valid offer
+      parameters:
+        - { in: query, name: q, schema: { type: string, maxLength: 100 } }
+        - { in: query, name: category, schema: { type: string } }
+        - { in: query, name: market, schema: { type: string, pattern: '^[A-Z]{2}$', default: TW } }
+        - { in: query, name: cursor, schema: { type: string }, description: opaque }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200': { description: ok }
+        '422': { $ref: '#/components/responses/Problem' }
+  /v1/products/{id}:
+    get:
+      tags: [public]
+      summary: Specs with sources, valid offers
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: market, schema: { type: string, default: TW } }
+      responses:
+        '200': { description: ok }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/tools/compare:
+    post:
+      tags: [public]
+      summary: T01 spec comparison — unknown values are null, never guessed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CompareRequest' }
+      responses:
+        '200': { description: products[], spec_rows[], offers[], warnings[], rule_version }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+  /v1/tools/total-cost:
+    post:
+      tags: [public]
+      summary: Known total + explicit unknown fees per offer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [offer_ids, market]
+              properties:
+                offer_ids: { type: array, items: { type: string, format: uuid }, minItems: 1, maxItems: 20 }
+                market: { type: string }
+      responses:
+        '200': { description: lines[] (known_total_minor, unknown[], is_complete), warnings[] }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/events/click:
+    post:
+      tags: [public]
+      summary: Record an outbound click (no PII)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [link_id, placement, market]
+              properties:
+                link_id: { type: string, format: uuid }
+                placement: { type: string, pattern: '^[a-z0-9_-]{1,32}$' }
+                market: { type: string }
+                consent: { type: string, enum: [granted, denied, not_required] }
+      responses:
+        '202': { description: accepted }
+        '404': { $ref: '#/components/responses/Problem' }
+  /go/{linkId}:
+    get:
+      tags: [public]
+      summary: Outbound redirect to a stored, active link destination (records click)
+      parameters:
+        - { in: path, name: linkId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: p, schema: { type: string }, description: placement }
+        - { in: query, name: m, schema: { type: string }, description: market }
+      responses:
+        '302': { description: redirect to the link owner's original affiliate URL }
+        '404': { description: unknown/disabled link or closed market }
+  /v1/affiliate/imports:
+    post:
+      tags: [tenant]
+      summary: Import a provider report (idempotent by file hash; all-or-nothing)
+      security: [{ session: [] }]
+      x-permission: affiliate:import
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [account_id, period_start, period_end, report_csv]
+              properties:
+                account_id: { type: string, format: uuid }
+                period_start: { type: string, format: date }
+                period_end: { type: string, format: date }
+                report_csv: { type: string }
+      responses:
+        '201': { description: imported }
+        '200': { description: same file already imported — nothing counted }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /v1/analytics/affiliate:
+    get:
+      tags: [tenant]
+      summary: Clicks / conversions / commission (separate, per currency, unknown bucket)
+      security: [{ session: [] }]
+      x-permission: analytics:read
+      responses:
+        '200': { description: ok }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: sr_dev_subject
+      description: DEV ONLY. Production = SnowRealm Identity OIDC bearer (BLOCKED, SR-002).
+  schemas:
+    CompareRequest:
+      type: object
+      required: [variant_ids, market]
+      properties:
+        variant_ids: { type: array, items: { type: string, format: uuid }, minItems: 2, maxItems: 20 }
+        market: { type: string, pattern: '^[A-Z]{2}$' }
+        currency: { type: string, minLength: 3, maxLength: 3 }
+    Problem:
+      type: object
+      required: [type, title, status, code, request_id]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        code: { type: string, enum: [bad_request, unauthenticated, forbidden, not_found, conflict, rule_violation, rate_limited, unavailable] }
+        detail: { type: string }
+        request_id: { type: string }
+        errors: { type: array, items: { type: object, properties: { path: { type: string }, message: { type: string } } } }
+  responses:
+    Problem:
+      description: RFC 9457 problem details
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }

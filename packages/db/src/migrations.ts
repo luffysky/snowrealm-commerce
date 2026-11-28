@@ -1,0 +1,445 @@
+/**
+ * SQL migrations (SPEC §16–18). Single source of truth; `pnpm db:export` writes them to
+ * packages/db/migrations/*.sql for external tooling (Neon / CI).
+ *
+ * Conventions: UUID PKs, timestamptz UTC, money = bigint minor units + ISO 4217,
+ * every tenant table has tenant_id NOT NULL + composite FKs + RLS (FORCE).
+ * Runtime role `app_runtime` has no BYPASSRLS and no DDL.
+ */
+export interface Migration { id: string; sql: string }
+
+const m0001_core = /* sql */ `
+do $$ begin
+  if not exists (select 1 from pg_roles where rolname = 'app_runtime') then
+    create role app_runtime nologin nobypassrls;
+  end if;
+end $$;
+
+create or replace function app_tenant_id() returns uuid language sql stable as $$
+  select nullif(current_setting('app.tenant_id', true), '')::uuid
+$$;
+create or replace function app_user_id() returns uuid language sql stable as $$
+  select nullif(current_setting('app.user_id', true), '')::uuid
+$$;
+
+-- ── markets / governance ────────────────────────────────────────────────
+create table markets (
+  id text primary key check (id ~ '^[A-Z]{2}$'),
+  name text not null,
+  default_locale text not null,
+  currency char(3) not null,
+  timezone text not null,
+  policy_version text not null,
+  status text not null check (status in ('active','pilot','pending_review','disabled')),
+  flags jsonb not null default '{}',
+  updated_at timestamptz not null default now()
+);
+create table locales (
+  market_id text not null references markets(id),
+  locale text not null,
+  primary key (market_id, locale)
+);
+
+-- ── identity / tenancy ──────────────────────────────────────────────────
+create table users (
+  id uuid primary key default gen_random_uuid(),
+  identity_subject text not null unique,
+  display_name text not null,
+  status text not null default 'active' check (status in ('active','suspended','deleted')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create table tenants (
+  id uuid primary key default gen_random_uuid(),
+  owner_user_id uuid not null references users(id),
+  kind text not null check (kind in ('official','creator')),
+  name text not null,
+  slug text not null unique check (slug ~ '^[a-z0-9][a-z0-9-]{1,62}$'),
+  status text not null default 'active' check (status in ('active','suspended','archived')),
+  market_id text not null references markets(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create table roles (role_key text primary key, description text not null);
+create table permissions (permission_key text primary key, description text not null);
+create table role_permissions (
+  role_key text not null references roles(role_key),
+  permission_key text not null references permissions(permission_key),
+  primary key (role_key, permission_key)
+);
+create table memberships (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  user_id uuid not null references users(id),
+  role_key text not null references roles(role_key),
+  status text not null default 'active' check (status in ('active','invited','revoked')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (tenant_id, user_id)
+);
+create index memberships_user_status on memberships(user_id, status);
+
+create table module_registry (
+  module_id text primary key,
+  version text not null,
+  manifest_hash text not null,
+  status text not null check (status in ('enabled','disabled','planned')),
+  updated_at timestamptz not null default now()
+);
+create table tenant_modules (
+  tenant_id uuid not null references tenants(id),
+  module_id text not null references module_registry(module_id),
+  enabled boolean not null default false,
+  config_version int not null default 1,
+  updated_at timestamptz not null default now(),
+  primary key (tenant_id, module_id)
+);
+
+-- ── catalog (public, not tenant-scoped) ─────────────────────────────────
+create table brands (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  slug text not null unique
+);
+create table categories (
+  id uuid primary key default gen_random_uuid(),
+  parent_id uuid references categories(id),
+  slug text not null unique,
+  name text not null,
+  locale text not null default 'zh-TW'
+);
+create table product_sources (
+  id uuid primary key default gen_random_uuid(),
+  provider text not null,
+  external_id text,
+  source_url text,
+  license text not null,
+  fetched_at timestamptz not null,
+  expires_at timestamptz
+);
+create table products (
+  id uuid primary key default gen_random_uuid(),
+  brand_id uuid not null references brands(id),
+  category_id uuid not null references categories(id),
+  model text not null,
+  name text not null,
+  summary text,
+  pros text[] not null default '{}',
+  cons text[] not null default '{}',
+  status text not null default 'draft' check (status in ('draft','published','archived')),
+  source_ref uuid references product_sources(id),
+  updated_at timestamptz not null default now()
+);
+create index products_brand_model on products(brand_id, model);
+create table product_variants (
+  id uuid primary key default gen_random_uuid(),
+  product_id uuid not null references products(id),
+  sku text not null,
+  gtin text,
+  label text not null,
+  variant_attrs jsonb not null default '{}',
+  unique (product_id, sku)
+);
+create table spec_definitions (
+  id uuid primary key default gen_random_uuid(),
+  category_id uuid not null references categories(id),
+  key text not null check (key ~ '^[a-z0-9_]+$'),
+  label text not null,
+  type text not null check (type in ('number','text','boolean','enum')),
+  canonical_unit text,
+  validation jsonb not null default '{}',
+  sort int not null default 0,
+  unique (category_id, key)
+);
+create table product_specs (
+  id uuid primary key default gen_random_uuid(),
+  variant_id uuid not null references product_variants(id),
+  spec_id uuid not null references spec_definitions(id),
+  value_json jsonb not null,
+  source_id uuid not null references product_sources(id),
+  verified_at timestamptz,
+  unique (variant_id, spec_id)
+);
+create table offers (
+  id uuid primary key default gen_random_uuid(),
+  variant_id uuid not null references product_variants(id),
+  market_id text not null references markets(id),
+  provider text not null,
+  merchant_name text not null,
+  price_minor bigint not null check (price_minor >= 0),
+  currency char(3) not null,
+  availability text not null check (availability in ('in_stock','limited','out_of_stock','unknown')),
+  source_id uuid not null references product_sources(id),
+  observed_at timestamptz not null,
+  valid_until timestamptz not null,
+  updated_at timestamptz not null default now()
+);
+create index offers_variant_market_valid on offers(variant_id, market_id, valid_until);
+create table offer_cost_components (
+  id uuid primary key default gen_random_uuid(),
+  offer_id uuid not null references offers(id),
+  kind text not null check (kind in ('shipping','tax','discount','fee','other')),
+  label text not null,
+  amount_minor bigint,
+  currency char(3) not null,
+  source_id uuid references product_sources(id),
+  observed_at timestamptz,
+  unknown_reason text,
+  -- unknown cost must never be stored as zero (QA-14)
+  check ((amount_minor is null) = (unknown_reason is not null))
+);
+create table compatibility_rules (
+  rule_key text not null,
+  version int not null,
+  category_pair text not null,
+  expression jsonb not null,
+  source text not null,
+  primary key (rule_key, version)
+);
+
+-- ── affiliate (tenant-scoped) ───────────────────────────────────────────
+create table affiliate_programs (
+  id uuid primary key default gen_random_uuid(),
+  provider text not null,
+  market_id text not null references markets(id),
+  name text not null,
+  policy_version text not null,
+  capabilities jsonb not null default '{}',
+  status text not null check (status in ('mock','sandbox','authorized','disabled')),
+  unique (provider, market_id)
+);
+create table affiliate_accounts (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  program_id uuid not null references affiliate_programs(id),
+  external_ref text not null,
+  -- only a Vault reference is ever stored; never a token (SPEC §17)
+  credential_ref text check (credential_ref is null or credential_ref like 'vault://%'),
+  state text not null default 'pending' check (state in ('pending','active','revoked')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (tenant_id, id),
+  unique (tenant_id, program_id, external_ref)
+);
+create table affiliate_links (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  account_id uuid not null,
+  offer_id uuid not null references offers(id),
+  destination text not null check (destination ~ '^https://'),
+  tracking jsonb not null default '{}',
+  status text not null default 'pending_review' check (status in ('pending_review','active','disabled')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (tenant_id, id),
+  foreign key (tenant_id, account_id) references affiliate_accounts(tenant_id, id)
+);
+create index affiliate_links_tenant_updated on affiliate_links(tenant_id, updated_at);
+create table affiliate_imports (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  account_id uuid not null,
+  file_hash text not null,
+  period_start date not null,
+  period_end date not null,
+  parser_version text not null,
+  state text not null check (state in ('processing','completed','failed')),
+  row_count int not null default 0,
+  inserted_count int not null default 0,
+  updated_count int not null default 0,
+  duplicate_count int not null default 0,
+  adjusted_count int not null default 0,
+  unknown_count int not null default 0,
+  created_at timestamptz not null default now(),
+  unique (tenant_id, id),
+  unique (tenant_id, account_id, file_hash),
+  foreign key (tenant_id, account_id) references affiliate_accounts(tenant_id, id),
+  check (period_end >= period_start)
+);
+create table affiliate_transactions (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  account_id uuid not null,
+  import_id uuid not null,
+  external_event_id text not null,
+  metric_type text not null check (metric_type in ('sale','lead')),
+  link_id uuid,
+  attribution text not null check (attribution in ('matched','unknown')),
+  amount_minor bigint not null,
+  currency char(3) not null,
+  commission_minor bigint not null,
+  status text not null check (status in ('pending','confirmed','rejected')),
+  occurred_at timestamptz not null,
+  updated_at timestamptz not null default now(),
+  unique (tenant_id, id),
+  -- re-importing the same report never double counts (AC-05)
+  unique (tenant_id, account_id, external_event_id, metric_type),
+  foreign key (tenant_id, account_id) references affiliate_accounts(tenant_id, id),
+  foreign key (tenant_id, import_id) references affiliate_imports(tenant_id, id),
+  foreign key (tenant_id, link_id) references affiliate_links(tenant_id, id),
+  check ((attribution = 'matched') = (link_id is not null))
+);
+create table affiliate_adjustments (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  transaction_id uuid not null,
+  import_id uuid not null,
+  external_adjustment_id text not null,
+  delta_minor bigint not null,
+  reason text not null,
+  occurred_at timestamptz not null,
+  unique (tenant_id, transaction_id, external_adjustment_id),
+  foreign key (tenant_id, transaction_id) references affiliate_transactions(tenant_id, id),
+  foreign key (tenant_id, import_id) references affiliate_imports(tenant_id, id)
+);
+create table tenant_recommendations (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  variant_id uuid not null references product_variants(id),
+  link_id uuid,
+  editorial_note text,
+  status text not null default 'candidate' check (status in ('candidate','reviewed','featured','rejected')),
+  updated_at timestamptz not null default now(),
+  foreign key (tenant_id, link_id) references affiliate_links(tenant_id, id)
+);
+
+-- ── analytics / audit / outbox ──────────────────────────────────────────
+create table events (
+  event_id uuid primary key,
+  tenant_id uuid references tenants(id),
+  type text not null,
+  occurred_at timestamptz not null,
+  market text,
+  session_pseudonym text,
+  link_id uuid,
+  placement text,
+  properties_allowlisted jsonb not null default '{}'
+);
+create index events_tenant_type_time on events(tenant_id, type, occurred_at);
+create table audit_events (
+  id uuid primary key default gen_random_uuid(),
+  actor_id uuid,
+  tenant_id uuid references tenants(id),
+  action text not null,
+  resource_ref text not null,
+  result text not null check (result in ('allowed','denied','succeeded','failed')),
+  request_id text,
+  created_at timestamptz not null default now()
+);
+create table outbox (
+  event_id uuid primary key,
+  tenant_id uuid references tenants(id),
+  aggregate_id uuid not null,
+  type text not null,
+  version int not null,
+  payload jsonb not null,
+  state text not null default 'pending' check (state in ('pending','sent','dead')),
+  attempt int not null default 0,
+  created_at timestamptz not null default now()
+);
+
+-- ── RLS ─────────────────────────────────────────────────────────────────
+alter table users enable row level security;
+alter table users force row level security;
+create policy users_self on users using (id = app_user_id());
+
+alter table memberships enable row level security;
+alter table memberships force row level security;
+create policy memberships_visible on memberships
+  using (user_id = app_user_id() or tenant_id = app_tenant_id());
+
+do $$
+declare t text;
+begin
+  foreach t in array array['tenant_modules','affiliate_accounts','affiliate_links','affiliate_imports',
+    'affiliate_transactions','affiliate_adjustments','tenant_recommendations','events','audit_events','outbox']
+  loop
+    execute format('alter table %I enable row level security', t);
+    execute format('alter table %I force row level security', t);
+    execute format('create policy %I on %I using (tenant_id = app_tenant_id()) with check (tenant_id = app_tenant_id())',
+      t || '_tenant_isolation', t);
+  end loop;
+end $$;
+
+-- ── grants for the runtime role (no DDL, no BYPASSRLS) ──────────────────
+grant usage on schema public to app_runtime;
+grant select on markets, locales, roles, permissions, role_permissions, module_registry,
+  brands, categories, product_sources, products, product_variants, spec_definitions,
+  product_specs, offers, offer_cost_components, compatibility_rules, affiliate_programs to app_runtime;
+grant select (id, display_name, status) on users to app_runtime;
+grant select (id, kind, name, slug, status, market_id) on tenants to app_runtime;
+grant select on memberships, tenant_modules to app_runtime;
+grant select, insert, update on affiliate_accounts, affiliate_links, affiliate_imports, tenant_recommendations to app_runtime;
+grant select, insert on affiliate_adjustments, events, audit_events, outbox to app_runtime;
+grant select, insert, update (status, updated_at) on affiliate_transactions to app_runtime;
+
+-- ── narrow SECURITY DEFINER entry points for anonymous traffic ──────────
+-- Anonymous visitors can follow an active link and record a click, without
+-- ever reading another tenant's tracking data or destinations in bulk.
+create or replace function record_outbound_click(
+  p_event_id uuid, p_link_id uuid, p_placement text, p_market text, p_session text
+) returns text language plpgsql security definer set search_path = public as $$
+declare v_dest text; v_tenant uuid;
+begin
+  select l.destination, l.tenant_id into v_dest, v_tenant
+    from affiliate_links l join tenants t on t.id = l.tenant_id
+   where l.id = p_link_id and l.status = 'active' and t.status = 'active';
+  if v_dest is null then return null; end if;
+  insert into events(event_id, tenant_id, type, occurred_at, market, session_pseudonym, link_id, placement)
+  values (p_event_id, v_tenant, 'outbound.click.v1', now(), p_market, left(p_session, 64), p_link_id, left(p_placement, 32))
+  on conflict (event_id) do nothing;
+  return v_dest;
+end $$;
+
+create or replace function public_links_for_offers(p_tenant_slug text, p_offer_ids uuid[])
+returns table(offer_id uuid, link_id uuid) language sql stable security definer set search_path = public as $$
+  select distinct on (l.offer_id) l.offer_id, l.id
+    from affiliate_links l join tenants t on t.id = l.tenant_id
+   where t.slug = p_tenant_slug and t.status = 'active' and l.status = 'active'
+     and l.offer_id = any(p_offer_ids)
+   order by l.offer_id, l.created_at
+$$;
+
+-- Site-click ranking (本站點擊). Explicitly NOT market-wide sales (T06).
+create or replace function public_click_ranking(p_market text, p_days int, p_limit int)
+returns table(variant_id uuid, clicks bigint) language sql stable security definer set search_path = public as $$
+  select o.variant_id, count(*)::bigint
+    from events e
+    join affiliate_links l on l.id = e.link_id
+    join offers o on o.id = l.offer_id
+   where e.type = 'outbound.click.v1' and e.market = p_market
+     and e.occurred_at > now() - make_interval(days => greatest(1, least(p_days, 90)))
+   group by o.variant_id
+   order by 2 desc
+   limit greatest(1, least(p_limit, 50))
+$$;
+
+revoke all on function record_outbound_click(uuid, uuid, text, text, text) from public;
+revoke all on function public_links_for_offers(text, uuid[]) from public;
+revoke all on function public_click_ranking(text, int, int) from public;
+grant execute on function record_outbound_click(uuid, uuid, text, text, text) to app_runtime;
+grant execute on function public_links_for_offers(text, uuid[]) to app_runtime;
+grant execute on function public_click_ranking(text, int, int) to app_runtime;
+`;
+
+/** Presentation + merchandising fields for the Discover UI. Editorial tags are not reviews or ratings. */
+const m0002_merchandising = /* sql */ `
+alter table categories
+  add column icon text not null default 'grid',
+  add column sort int not null default 0;
+alter table products
+  add column art text not null default 'box',
+  add column accent text not null default '#62756B',
+  add column tags text[] not null default '{}',
+  add column highlights jsonb not null default '[]',
+  add column released_at date;
+alter table offers
+  add column delivery_note text,
+  add column promo_note text;
+create index products_tags on products using gin (tags);
+`;
+
+export const MIGRATIONS: Migration[] = [
+  { id: '0001_core', sql: m0001_core },
+  { id: '0002_merchandising', sql: m0002_merchandising },
+];

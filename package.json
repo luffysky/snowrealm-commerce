@@ -1,0 +1,36 @@
+{
+  "name": "snowrealm-commerce",
+  "private": true,
+  "version": "0.1.0",
+  "description": "SnowRealm Commerce — modular monolith (SPEC V1.1). P0 + first vertical slice.",
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=22"
+  },
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm --filter @sr/discover dev",
+    "build": "pnpm --filter @sr/discover build",
+    "typecheck": "tsc -p tsconfig.json --noEmit && pnpm --filter @sr/discover typecheck",
+    "test": "vitest run",
+    "db:export": "node --experimental-strip-types packages/db/scripts/export-sql.ts",
+    "check:modules": "node --experimental-strip-types modules/core/scripts/check-manifests.ts"
+  },
+  "devDependencies": {
+    "@sr/affiliate": "workspace:*",
+    "@sr/analytics": "workspace:*",
+    "@sr/catalog": "workspace:*",
+    "@sr/contracts": "workspace:*",
+    "@sr/core": "workspace:*",
+    "@sr/db": "workspace:*",
+    "@sr/tools": "workspace:*",
+    "@types/node": "^24.0.0",
+    "typescript": "~5.9.3",
+    "vitest": "^4.0.0"
+  },
+  "pnpm": {
+    "overrides": {
+      "vite": "^7.1.0"
+    }
+  }
+}

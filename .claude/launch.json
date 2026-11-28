@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "discover",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@sr/discover", "dev"],
+      "port": 3100
+    }
+  ]
+}

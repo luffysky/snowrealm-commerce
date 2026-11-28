@@ -1,0 +1,66 @@
+import type { ModuleManifest } from './manifest.ts';
+
+const base: Pick<ModuleManifest, 'entitlements' | 'marketFlags' | 'health' | 'migration'> = {
+  entitlements: [], marketFlags: [], health: null, migration: null,
+};
+const none = { emits: [], consumes: [] };
+
+/**
+ * All 16 modules from SPEC §15. Only the P0/P1 vertical-slice modules are `enabled`;
+ * everything else is `planned` and fails closed (no routes are mounted for it).
+ */
+export const MODULES: ModuleManifest[] = [
+  { ...base, id: 'core', version: '0.1.0', status: 'enabled', phase: 'P0', owner: 'A', dependencies: [],
+    routes: [], permissions: [], events: none, health: '/v1/health', rollback: 'redeploy previous build' },
+  { ...base, id: 'identity', version: '0.1.0', status: 'enabled', phase: 'P0', owner: 'A', dependencies: [{ id: 'core', range: '^0.1' }],
+    routes: [], permissions: [], events: none, migration: '0001_core',
+    rollback: 'dev-only synthetic sign-in; disable DEV_AUTH. OIDC integration BLOCKED (SR-002).' },
+  { ...base, id: 'tenancy', version: '0.1.0', status: 'enabled', phase: 'P0', owner: 'A', dependencies: [{ id: 'identity', range: '^0.1' }],
+    routes: [], permissions: [], events: none, migration: '0001_core', rollback: 'migration down not supported; restore from backup' },
+  { ...base, id: 'markets', version: '0.1.0', status: 'enabled', phase: 'P0', owner: 'G', dependencies: [{ id: 'core', range: '^0.1' }],
+    routes: ['GET /v1/markets'], permissions: [], events: { emits: ['policy.changed.v1'], consumes: [] }, migration: '0001_core',
+    marketFlags: ['affiliate_links', 'price_display', 'ai_advisor', 'billing', 'reviews_summary'], rollback: 'set market status=disabled (fail closed)' },
+  { ...base, id: 'catalog', version: '0.1.0', status: 'enabled', phase: 'P1', owner: 'G',
+    dependencies: [{ id: 'markets', range: '^0.1' }],
+    routes: ['GET /v1/products', 'GET /v1/products/{id}'], permissions: [], events: { emits: ['product.updated.v1'], consumes: [] },
+    migration: '0001_core', marketFlags: ['price_display'], rollback: 'set products.status=archived' },
+  { ...base, id: 'tools', version: '0.1.0', status: 'enabled', phase: 'P1', owner: 'C',
+    dependencies: [{ id: 'catalog', range: '^0.1' }, { id: 'markets', range: '^0.1' }],
+    routes: ['POST /v1/tools/compare', 'POST /v1/tools/total-cost'], permissions: [], entitlements: ['compare.max_items'],
+    events: none, rollback: 'disable tool registration' },
+  { ...base, id: 'affiliate', version: '0.1.0', status: 'enabled', phase: 'P1', owner: 'G',
+    dependencies: [{ id: 'catalog', range: '^0.1' }, { id: 'tenancy', range: '^0.1' }, { id: 'aegis', range: '^0.1' }],
+    routes: ['POST /v1/events/click', 'POST /v1/affiliate/imports'],
+    permissions: ['affiliate:manage', 'affiliate:write', 'affiliate:import'],
+    events: { emits: ['affiliate.report_imported.v1', 'affiliate.adjusted.v1'], consumes: [] },
+    migration: '0001_core', marketFlags: ['affiliate_links'], rollback: 'set affiliate_links.status=disabled; imports are append-only' },
+  { ...base, id: 'analytics', version: '0.1.0', status: 'enabled', phase: 'P1', owner: 'G',
+    dependencies: [{ id: 'tenancy', range: '^0.1' }],
+    routes: ['GET /v1/analytics/affiliate'], permissions: ['analytics:read'],
+    events: { emits: [], consumes: ['outbound.click.v1', 'affiliate.report_imported.v1'] }, migration: '0001_core', rollback: 'read-only; hide UI' },
+  { ...base, id: 'aegis', version: '0.1.0', status: 'enabled', phase: 'P0', owner: 'B', dependencies: [{ id: 'core', range: '^0.1' }],
+    routes: [], permissions: [], events: none, migration: '0001_core', rollback: 'never disable audit; Vault adapter BLOCKED' },
+  { ...base, id: 'content', version: '0.0.1', status: 'planned', phase: 'P1', owner: 'D', dependencies: [{ id: 'tenancy', range: '^0.1' }],
+    routes: [], permissions: ['content:edit', 'content:publish'], events: { emits: ['content.published.v1'], consumes: [] }, rollback: 'n/a (planned)' },
+  { ...base, id: 'sites', version: '0.0.1', status: 'planned', phase: 'P3', owner: 'D', dependencies: [{ id: 'content', range: '^0.0' }],
+    routes: [], permissions: ['site:manage'], events: none, rollback: 'n/a (planned)' },
+  { ...base, id: 'social', version: '0.0.1', status: 'planned', phase: 'P4', owner: 'E', dependencies: [{ id: 'content', range: '^0.0' }],
+    routes: [], permissions: [], events: { emits: ['social.publication_requested.v1', 'social.publication_completed.v1'], consumes: [] }, rollback: 'n/a (planned)' },
+  { ...base, id: 'intelligence', version: '0.0.1', status: 'planned', phase: 'P5', owner: 'F', dependencies: [{ id: 'aegis', range: '^0.1' }],
+    routes: [], permissions: [], events: { emits: ['agent.run_completed.v1'], consumes: [] }, rollback: 'n/a (planned)' },
+  { ...base, id: 'academy', version: '0.0.1', status: 'planned', phase: 'P3', owner: 'D', dependencies: [{ id: 'content', range: '^0.0' }],
+    routes: [], permissions: [], events: none, rollback: 'n/a (planned)' },
+  { ...base, id: 'billing', version: '0.0.1', status: 'planned', phase: 'P6', owner: 'G', dependencies: [{ id: 'tenancy', range: '^0.1' }],
+    routes: [], permissions: [], events: { emits: ['subscription.changed.v1'], consumes: [] }, marketFlags: ['billing'], rollback: 'n/a (planned)' },
+  { ...base, id: 'guardian', version: '0.0.1', status: 'planned', phase: 'P1', owner: 'B', dependencies: [{ id: 'aegis', range: '^0.1' }],
+    routes: [], permissions: [], events: none, rollback: 'n/a (planned)' },
+  { ...base, id: 'market_radar', version: '0.0.1', status: 'planned', phase: 'P1', owner: 'I',
+    dependencies: [{ id: 'markets', range: '^0.1' }, { id: 'catalog', range: '^0.1' }, { id: 'analytics', range: '^0.1' }],
+    routes: [], permissions: [],
+    events: { emits: ['market.observation_verified.v1', 'market.opportunity_approved.v1', 'experiment.completed.v1', 'market.calendar_updated.v1'], consumes: [] },
+    rollback: 'n/a (planned)' },
+];
+
+export function isModuleEnabled(id: string): boolean {
+  return MODULES.find((m) => m.id === id)?.status === 'enabled';
+}

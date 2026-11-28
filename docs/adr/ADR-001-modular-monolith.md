@@ -1,0 +1,34 @@
+# ADR-001：TypeScript monorepo + 模組化單體
+
+- 狀態：Proposed（待 Owner 核准）
+- 日期：2026-11-28
+- 依據：SPEC V1.1 §14、§15、§16、§30（SR-001 / SR-003）
+
+## 決策
+
+1. **pnpm monorepo、模組化單體**。`apps/`（入口）、`packages/`（共用：contracts、db）、`modules/`（領域）。先按領域拆套件與資料所有權，不在 P0 拆微服務；任何拆分須另立 ADR。
+2. **模組以 manifest 註冊**（`modules/core/src/registry.ts`）：id、version、dependencies、routes、permissions、entitlements、events、migration、marketFlags、health、owner、rollback。啟動時驗證：未知依賴、版本不相容、循環依賴、enabled 依賴 planned → 拒絕啟動。SPEC 的 16 個模組全部登記；未實作者為 `planned`，不掛載路由（fail closed）。
+3. **資料庫：PostgreSQL + RLS 為租戶隔離的最後防線。**
+   - 每個租戶表 `tenant_id NOT NULL`、複合 FK `(tenant_id, x_id)`、`ENABLE + FORCE ROW LEVEL SECURITY`。
+   - 執行期角色 `app_runtime`：NOBYPASSRLS、無 DDL、帳本表（transactions / adjustments）無 DELETE、交易只可更新 `status`。
+   - 租戶上下文透過 `SET LOCAL ROLE` + `set_config('app.tenant_id', …, true)` 在交易內設定，只由已驗證 membership 推導。
+   - 匿名流量只能經三個 SECURITY DEFINER 函式接觸聯盟連結：`record_outbound_click`、`public_links_for_offers`、`public_click_ranking`，不能批量讀取目的地或追蹤參數。
+4. **本機/測試使用 PGlite**（WASM 內嵌的真 Postgres）：測試直接驗證 RLS，不靠 mock。正式環境 Neon：**BLOCKED**，見下方待辦。
+5. **金額一律 bigint minor units + ISO 4217**，解析不經浮點（`packages/contracts/src/money.ts`）。未知費用在 schema 層即禁止以 0 儲存（CHECK constraint）。
+6. **事件**：transactional outbox（與業務寫入同一交易），至少一次投遞，不宣稱 exactly-once。P0 只寫入 outbox，dispatcher 尚未實作。
+7. **API**：REST `/v1`、RFC 9457 problem details、`packages/contracts/openapi.yaml` 為介面來源；`tests/contract.test.ts` 保證路由與契約雙向一致。
+
+## 後果
+
+- 正：單一部署、型別共享、真實 RLS 測試在 2 秒內跑完；模組邊界由 manifest + package 依賴明確化。
+- 負：PGlite 為單程序資料庫，只適合 dev/test；正式環境必須完成 Neon 轉接。
+
+## 已知待辦（未完成，不宣稱完成）
+
+| 項目 | 狀態 | 說明 |
+|---|---|---|
+| Neon adapter | BLOCKED | 需要 `pg` 驅動、連線池、與 PGlite 相同的 `Db` 介面 |
+| Definer 函式擁有者 | BLOCKED | 在 Neon 上表擁有者不是 superuser，FORCE RLS 會擋住 definer 函式；需建立具 BYPASSRLS 的專用 `app_definer` 角色擁有這三個函式 |
+| Identity OIDC | BLOCKED (SR-002) | 目前 `/admin` 為開發用合成身分（`DEV_AUTH=1` 且非 production 才啟用） |
+| Outbox dispatcher | TODO | 指數退避、DLQ、人工 replay |
+| Vault | TODO | `credential_ref` 只接受 `vault://` 參照；Vault 本體未實作 |

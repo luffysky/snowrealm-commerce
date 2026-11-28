@@ -1,0 +1,23 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check:modules
+      - run: pnpm typecheck
+      - run: pnpm test
+      - name: production must not enable dev auth
+        run: "! grep -rn 'DEV_AUTH=1' apps/discover/.env.production 2>/dev/null"
+      - run: pnpm build
