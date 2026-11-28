@@ -80,10 +80,10 @@ export const RADAR_EVENTS: Ev[] = [
 
 /** Idempotent: also fills Market Radar on databases seeded before migration 0008. */
 export async function seedMarketRadar(db: Db): Promise<boolean> {
-  const has = await db.query<{ n: number }>('select count(*)::int as n from research_sources');
-  if ((has.rows[0]?.n ?? 0) > 0) return false;
   const t = await db.query('select 1 from tenants where id = $1', [IDS.tenants.official]);
   if (!t.rows.length) return false;
+  const has = await db.query<{ n: number }>('select count(*)::int as n from research_sources');
+  if ((has.rows[0]?.n ?? 0) > 0) { await seedResearch(db); return false; }
   await db.transaction(async (q) => {
     for (const s of RADAR_SOURCES) {
       const ok = s.license === 'approved';
@@ -109,6 +109,54 @@ export async function seedMarketRadar(db: Db): Promise<boolean> {
          values ($1,$2,'TW',$3,$4,$5,$6,$7,'Asia/Taipei',$8,$9)`,
         [RADAR_IDS.event(e.n), IDS.tenants.official, e.slug, e.name, e.kind, e.from, e.to, e.themes, e.notes ?? '依官方公告核對日期']);
     }
+  });
+  await seedResearch(db);
+  return true;
+}
+
+/** Competitor candidates from SPEC §03. Only the learning direction is filled; everything else is to be researched. */
+export const COMPETITOR_SEED: Array<[string, string | null, string, string]> = [
+  ['Google Shopping', 'https://shopping.google.com/', '搜尋與比價', '搜尋與比價；我們加深度工具、證據與跨市場差異'],
+  ['BigGo', 'https://biggo.com.tw/', '搜尋與比價', '台灣比價習慣與商城覆蓋；我們加總成本與規格證據'],
+  ['飛比價格', 'https://feebee.com.tw/', '搜尋與比價', '比價與降價通知；我們加未知費用標示與來源追溯'],
+  ['Wirecutter', 'https://www.nytimes.com/wirecutter/', '評測內容', '評測方法、原創與商業揭露'],
+  ['PCPartPicker', 'https://pcpartpicker.com/', '工具', '相容性、組裝清單、價格來源'],
+  ['Pinterest', 'https://www.pinterest.com/', '靈感與社群', '靈感探索'],
+  ['什麼值得買', 'https://www.smzdm.com/', '靈感與社群', '優惠與內容社群'],
+  ['LTK', 'https://www.shopltk.com/', '創作者導購', '創作者推薦頁；本站不抽創作者佣金'],
+  ['ShopMy', 'https://shopmy.us/', '創作者導購', '品牌經營與創作者合作；本站不抽創作者佣金'],
+];
+
+/** Idempotent research seed: competitor candidates, two opportunities, one draft experiment (all synthetic). */
+export async function seedResearch(db: Db): Promise<boolean> {
+  const has = await db.query<{ n: number }>('select count(*)::int as n from competitors');
+  if ((has.rows[0]?.n ?? 0) > 0) return false;
+  await db.transaction(async (q) => {
+    for (const [name, url, segment, learning] of COMPETITOR_SEED) {
+      await q.query(`insert into competitors (tenant_id, name, url, segment, learning) values ($1,$2,$3,$4,$5)`, [IDS.tenants.official, name, url, segment, learning]);
+    }
+    const opp = async (n: number, title: string, hyp: string, cat: string | null, ev: string[], sc: [number, number, number, number], aff: string, cost: string) => {
+      const [demand, fit, effort, risk] = sc;
+      await q.query(
+        `insert into research_opportunities (id, tenant_id, title, hypothesis, market_id, category_slug, evidence_refs, demand, fit, effort, risk, score, score_version,
+           cost_note, affiliate_status, content_hash, created_by)
+         values ($1,$2,$3,$4,'TW',$5,$6,$7,$8,$9,$10,$11,'opp-score-v1',$12,$13,$14,$15)`,
+        [id('f0000007', n), IDS.tenants.official, title, hyp, cat, ev, demand, fit, effort, risk, demand * 2 + fit * 2 - effort - risk, cost, aff,
+          `seed-${n}`, IDS.users.official]);
+    };
+    await opp(1, '筆電選購：用途導向的比較入口（合成）', '筆電是本站外連點擊最多的分類；若首頁提供「依用途選筆電」入口，筆電分類的外連點擊率會提高。', 'laptops',
+      [RADAR_IDS.observation(1), RADAR_IDS.observation(4)], [4, 5, 2, 2], 'approved', '開發約 3 人日；沿用既有規格資料');
+    await opp(2, '露營裝備季節專題（合成）', '入秋後露營相關搜尋上升，季節專題可提高戶外分類的回訪。', 'outdoor',
+      [RADAR_IDS.observation(5)], [3, 3, 2, 3], 'unknown', '內容 2 篇＋商品整理；搜尋熱度證據來源授權未確認');
+    await q.query(
+      `insert into experiments (tenant_id, key, opportunity_id, hypothesis, audience, market_id, variants, primary_metric, min_sample_per_variant, starts_on, ends_on, stop_rule, budget_minor, currency)
+       values ($1,'home-laptop-entry',$2,$3,$4,'TW',$5,$6,400,'2026-12-15','2027-01-15',$7,0,'TWD')`,
+      [IDS.tenants.official, id('f0000007', 1),
+        '首頁加入「依用途選筆電」入口後，筆電分類的外連點擊率高於對照組（合成計畫）。',
+        '台灣成年訪客，首頁瀏覽者，隨機分組',
+        ['對照組（現行首頁）', '用途入口'],
+        '筆電分類外連點擊率（每次首頁瀏覽）',
+        '任一組跳出率比對照組高 20% 以上，或出現技術錯誤影響分組，就立即停止']);
   });
   return true;
 }

@@ -1,15 +1,16 @@
 import Link from 'next/link';
 import { AlertTriangle, Check, X } from 'lucide-react';
 import { withTenant, withUser } from '@sr/db';
-import { EVENT_KIND, LICENSE_STATUS, listCalendar, listObservations, listSources, SOURCE_KIND, type LicenseStatus } from '@sr/market-radar';
+import { EVENT_KIND, LICENSE_STATUS, listCalendar, listCompetitors, listExperiments, listObservations, listOpportunities, listSources, SOURCE_KIND, type LicenseStatus } from '@sr/market-radar';
 import { getDb, OFFICIAL_TENANT_SLUG } from '@/lib/db.ts';
 import { devAuthEnabled, getSession } from '@/lib/session.ts';
+import { CompetitorsTab, ExperimentsTab, OpportunitiesTab } from './ResearchTabs.tsx';
 import { addEventAction, recordObservationAction, reviewEventAction, reviewObservationAction, reviewSourceAction } from './actions.ts';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Market Radar' };
 
-const TABS = { sources: '來源與授權', observations: '觀測資料', calendar: '節日日曆' } as const;
+const TABS = { sources: '來源與授權', observations: '觀測資料', opportunities: '商機看板', experiments: '實驗', competitors: '競品矩陣', calendar: '節日日曆' } as const;
 type Tab = keyof typeof TABS;
 const LIC_TONE: Record<LicenseStatus, string> = { approved: 'ok', pending: 'warn', unknown: '', restricted: 'warn', denied: '' };
 const FLAGS = [['allow_internal', '內部研究'], ['allow_public_display', '公開顯示'], ['allow_derived', '衍生指標'], ['show_prices', '價格'], ['show_reviews', '評論'], ['show_rankings', '榜單']] as const;
@@ -25,11 +26,14 @@ export default async function RadarAdmin({ searchParams }: { searchParams: Promi
     (await q.query<{ permission_key: string }>(`select permission_key from role_permissions where role_key = $1`, [m.role_key])).rows.map((r) => r.permission_key)));
   const canEdit = perms.has('radar:edit');
   const canManage = perms.has('radar:manage');
-  const { sources, drafts, reviewed, events } = await withTenant(db, { tenantId: m.tenant_id, userId: session.user.id }, async (q) => ({
+  const { sources, drafts, reviewed, events, opportunities, experiments, competitors } = await withTenant(db, { tenantId: m.tenant_id, userId: session.user.id }, async (q) => ({
     sources: await listSources(q),
     drafts: await listObservations(q, { status: 'draft' }),
     reviewed: [...await listObservations(q, { status: 'verified' }), ...await listObservations(q, { status: 'rejected' })],
     events: await listCalendar(q, 'TW'),
+    opportunities: tab === 'opportunities' || tab === 'experiments' ? await listOpportunities(q) : [],
+    experiments: tab === 'experiments' ? await listExperiments(q) : [],
+    competitors: tab === 'competitors' ? await listCompetitors(q) : [],
   }));
   const due = sources.filter((s) => s.review_due).length;
 
@@ -38,7 +42,7 @@ export default async function RadarAdmin({ searchParams }: { searchParams: Promi
       <span className="tiny muted"><Link href={`/admin?workspace=${m.tenant_slug}`}>Admin</Link> / Market Radar</span>
       <h1 style={{ margin: 0 }}>Market Radar</h1>
       <p className="small muted" style={{ marginTop: 6 }}>
-        來源要先通過授權審核才能使用；每種用途分開核准，未核准一律不可用。觀測資料需有網址、期間、單位與統計口徑，驗證後才算數。節日日期需對照官方公告才能確認，確認後只通知 Studio，不會自動發布。
+        研究流程：來源授權 → 觀測與驗證 → 商機（引用已驗證證據）→ 事前登記的實驗。來源要先通過授權審核才能使用；每種用途分開核准，未核准一律不可用。觀測資料需有網址、期間、單位與統計口徑，驗證後才算數。節日日期需對照官方公告才能確認，確認後只通知 Studio，不會自動發布。
       </p>
       {sp.error && <p className="notice err" role="alert" style={{ marginTop: 12 }}>{sp.error}</p>}
       {sp.ok && <p className="notice ok" role="status" style={{ marginTop: 12 }}>{sp.ok}</p>}
@@ -170,6 +174,10 @@ export default async function RadarAdmin({ searchParams }: { searchParams: Promi
           </div>
         </div>
       )}
+
+      {tab === 'opportunities' && <OpportunitiesTab items={opportunities} observations={[...drafts, ...reviewed]} canEdit={canEdit} canManage={canManage} />}
+      {tab === 'experiments' && <ExperimentsTab items={experiments} opportunities={opportunities} canEdit={canEdit} canManage={canManage} />}
+      {tab === 'competitors' && <CompetitorsTab items={competitors} canEdit={canEdit} canManage={canManage} />}
 
       {tab === 'calendar' && (
         <div className="stack">

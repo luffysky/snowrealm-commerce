@@ -36,7 +36,7 @@ test('product page passes axe', async ({ page }) => {
   expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(' ') + ' ' + n.html.slice(0, 120)).join(' | ')}`)).toEqual([]);
 });
 
-for (const tab of ['sources', 'observations', 'calendar']) {
+for (const tab of ['sources', 'observations', 'opportunities', 'experiments', 'competitors', 'calendar']) {
   test(`admin Market Radar (${tab}) passes axe and has no horizontal scroll`, async ({ page }) => {
     await page.goto('/dev/login?as=official');
     await page.goto(`/admin/radar?tab=${tab}`, { waitUntil: 'networkidle' });

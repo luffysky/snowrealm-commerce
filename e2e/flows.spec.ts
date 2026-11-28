@@ -172,3 +172,23 @@ test('buyer center without sign-in only shows device data', async ({ browser }) 
   expect(api.status()).toBe(401);
   await ctx.close();
 });
+
+test('market radar research: board blocks unlicensed evidence; experiment plan shows as locked once registered', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'admin flow on desktop');
+  await page.goto('/dev/login?as=official&next=/admin/radar?tab=opportunities');
+  await page.goto('/admin/radar?tab=opportunities');
+  await expect(page.getByRole('heading', { name: /草稿|待審/ }).first()).toBeVisible();
+  const camping = page.locator('.opp-card').filter({ hasText: '露營裝備季節專題' });
+  if (await camping.count()) {
+    if (await camping.getByRole('button', { name: '送審' }).count()) await camping.getByRole('button', { name: '送審' }).click();
+    const inReview = page.locator('.kanban-col').first().locator('.opp-card').filter({ hasText: '露營裝備季節專題' });
+    if (await inReview.count()) {
+      await expect(inReview.getByText('不能核准')).toBeVisible();
+      await expect(inReview.getByRole('button', { name: '核准' })).toHaveCount(0);
+    }
+  }
+  await page.goto('/admin/radar?tab=experiments');
+  await expect(page.locator('.exp-card').filter({ hasText: 'home-laptop-entry' })).toBeVisible();
+  await page.goto('/admin/radar?tab=competitors');
+  await expect(page.getByRole('table', { name: '競品矩陣' })).toContainText('PCPartPicker');
+});

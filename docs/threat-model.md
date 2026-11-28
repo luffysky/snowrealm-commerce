@@ -17,6 +17,7 @@
 | 個資請求濫用／越權 | 請求只能由本人（RLS）建立；trigger 擋下執行期角色把狀態改成完成；刪除需 10 分鐘內的重新驗證（HMAC cookie，綁定使用者）；下載檔即時經 RLS 產生、no-store、7 天後失效；他人下載回 404 | `tests/privacy.test.ts`、`e2e/flows.spec.ts` | 正式 OIDC step-up |
 | 刪除後資料回流 | 刪除帳本只存 ID；備份還原後 `reapplyDeletions` 重新去識別化；outbox 事件只含 ID | `tests/privacy.test.ts` | 下游系統訂閱 `privacy.deletion_requested.v1` |
 | 開放重新導向（開發登入） | `next` 只接受站內相對路徑，擋 `//host` 與反斜線 | `apps/discover/src/app/dev/login/route.ts` | — |
+| 研究結論造假／挑數據 | 實驗計畫登記後由 DB trigger 鎖定（含 plan hash）；未到期或樣本不足只能「無法判定」；結果只能追加且需區間；商機核准需全部證據已驗證且來源授權，核准綁內容雜湊；CHECK 以 coalesce 防 NULL 繞過 | `tests/research.test.ts` | 第二人覆核（需多位官方成員） |
 | 匯出 CSV 公式注入 | 以 `= + - @` 開頭的儲存格加上 `'` 前綴 | `tests/wishlist.test.ts` | — |
 | 憑證外洩 | `credential_ref` 僅允許 `vault://`；`.env*` 不入 git；事件只含 ID；CI 掃描目前檔案與完整歷史 | migration CHECK、`.gitignore`、`scripts/scan-secrets.mjs`、gitleaks | Vault |
 | 濫用/Bot | 公開工具與 `/go` 有每 IP 記憶體限流 | `apps/discover/src/lib/api.ts` | WAF / 邊緣限流（單機記憶體限流在多實例下無效） |

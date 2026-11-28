@@ -951,6 +951,145 @@ insert into role_permissions (role_key, permission_key)
   select 'owner', 'privacy:manage' where exists (select 1 from roles where role_key = 'owner') on conflict do nothing;
 `;
 
+/**
+ * Market Radar research workflow (SPEC §03/§04, §19 research_opportunities / experiments, QA-15).
+ * - competitors: public-research notes; a claimed advantage stays a hypothesis until tested
+ * - research_opportunities: approval needs verified, licensed evidence and is bound to a content hash
+ * - experiments: pre-registered plan (hypothesis, audience, period, metric, min sample, stop rule,
+ *   budget) is frozen once registered (trigger); experiment_results are append-only with uncertainty
+ */
+const m0010_research = /* sql */ `
+create table competitors (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  name text not null check (length(name) between 2 and 60),
+  url text check (url is null or url ~ '^https://'),
+  segment text not null default '',
+  learning text not null default '',
+  features text not null default '',
+  pricing text not null default '',
+  audience text not null default '',
+  traffic_flow text not null default '',
+  strengths text not null default '',
+  weaknesses text not null default '',
+  policy_notes text not null default '',
+  differentiation text not null default '',
+  claim_status text not null default 'hypothesis' check (claim_status in ('hypothesis','tested')),
+  tested_at timestamptz,
+  observed_on date,
+  evidence_url text check (evidence_url is null or evidence_url ~ '^https://'),
+  updated_at timestamptz not null default now(),
+  unique (tenant_id, name),
+  check (claim_status = 'hypothesis' or (tested_at is not null and evidence_url is not null))
+);
+
+create table research_opportunities (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  title text not null check (length(title) between 4 and 80),
+  hypothesis text not null check (length(hypothesis) between 10 and 600),
+  market_id text not null references markets(id),
+  category_slug text,
+  evidence_refs uuid[] not null default '{}',
+  demand smallint not null check (demand between 1 and 5),
+  fit smallint not null check (fit between 1 and 5),
+  effort smallint not null check (effort between 1 and 5),
+  risk smallint not null check (risk between 1 and 5),
+  score int not null,
+  score_version text not null,
+  cost_note text not null default '',
+  affiliate_status text not null default 'unknown' check (affiliate_status in ('unknown','pending','approved','not_needed')),
+  state text not null default 'draft' check (state in ('draft','review','approved','rejected','archived')),
+  version int not null default 1,
+  content_hash text not null,
+  approved_hash text,
+  reviewer_id uuid references users(id),
+  reviewed_at timestamptz,
+  review_note text,
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  -- coalesce: a NULL comparison would otherwise make the CHECK pass
+  check (state <> 'approved' or coalesce(approved_hash = content_hash and cardinality(evidence_refs) > 0, false))
+);
+
+create table experiments (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  key text not null check (key ~ '^[a-z0-9][a-z0-9-]{1,60}$'),
+  opportunity_id uuid references research_opportunities(id),
+  hypothesis text not null check (length(hypothesis) between 10 and 600),
+  audience text not null check (length(audience) between 4 and 200),
+  market_id text not null references markets(id),
+  variants text[] not null check (cardinality(variants) between 2 and 6),
+  primary_metric text not null check (length(primary_metric) between 2 and 80),
+  min_sample_per_variant int not null check (min_sample_per_variant >= 30),
+  starts_on date not null,
+  ends_on date not null,
+  stop_rule text not null check (length(stop_rule) between 10 and 400),
+  budget_minor bigint not null check (budget_minor >= 0),
+  currency char(3) not null,
+  plan_hash text,
+  state text not null default 'draft' check (state in ('draft','registered','running','stopped','completed')),
+  registered_by uuid references users(id),
+  registered_at timestamptz,
+  conclusion text check (conclusion in ('positive','negative','no_difference','inconclusive')),
+  conclusion_note text,
+  closed_at timestamptz,
+  created_at timestamptz not null default now(),
+  unique (tenant_id, key),
+  check (ends_on > starts_on),
+  check (state = 'draft' or (plan_hash is not null and registered_at is not null)),
+  check ((state in ('stopped','completed')) = (conclusion is not null))
+);
+
+create table experiment_results (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  experiment_id uuid not null references experiments(id),
+  variant text not null,
+  sample_n int not null check (sample_n >= 0),
+  value numeric not null,
+  ci_low numeric not null,
+  ci_high numeric not null,
+  computed_at timestamptz not null default now(),
+  check (ci_low <= value and value <= ci_high)
+);
+create index experiment_results_latest on experiment_results(experiment_id, variant, computed_at desc);
+
+-- a registered plan can't be edited: only state/conclusion fields may change afterwards
+create or replace function experiments_freeze_plan() returns trigger language plpgsql as $$
+begin
+  if old.state <> 'draft' and (new.hypothesis, new.audience, new.market_id, new.variants, new.primary_metric, new.min_sample_per_variant,
+       new.starts_on, new.ends_on, new.stop_rule, new.budget_minor, new.currency, new.plan_hash)
+     is distinct from (old.hypothesis, old.audience, old.market_id, old.variants, old.primary_metric, old.min_sample_per_variant,
+       old.starts_on, old.ends_on, old.stop_rule, old.budget_minor, old.currency, old.plan_hash) then
+    raise exception 'experiment plan is frozen after registration' using errcode = '42501';
+  end if;
+  if old.state in ('stopped','completed') then
+    raise exception 'experiment is closed' using errcode = '42501';
+  end if;
+  return new;
+end $$;
+create trigger experiments_freeze_plan before update on experiments for each row execute function experiments_freeze_plan();
+
+alter table competitors enable row level security;
+alter table competitors force row level security;
+create policy competitors_tenant on competitors using (tenant_id = app_tenant_id()) with check (tenant_id = app_tenant_id());
+alter table research_opportunities enable row level security;
+alter table research_opportunities force row level security;
+create policy research_opportunities_tenant on research_opportunities using (tenant_id = app_tenant_id()) with check (tenant_id = app_tenant_id());
+alter table experiments enable row level security;
+alter table experiments force row level security;
+create policy experiments_tenant on experiments using (tenant_id = app_tenant_id()) with check (tenant_id = app_tenant_id());
+alter table experiment_results enable row level security;
+alter table experiment_results force row level security;
+create policy experiment_results_tenant on experiment_results using (tenant_id = app_tenant_id()) with check (tenant_id = app_tenant_id());
+
+grant select, insert, update on competitors, research_opportunities, experiments to app_runtime;
+grant select, insert on experiment_results to app_runtime;
+`;
+
 export const MIGRATIONS: Migration[] = [
   { id: '0001_core', sql: m0001_core },
   { id: '0002_merchandising', sql: m0002_merchandising },
@@ -961,4 +1100,5 @@ export const MIGRATIONS: Migration[] = [
   { id: '0007_comments', sql: m0007_comments },
   { id: '0008_market_radar', sql: m0008_market_radar },
   { id: '0009_privacy', sql: m0009_privacy },
+  { id: '0010_research', sql: m0010_research },
 ];

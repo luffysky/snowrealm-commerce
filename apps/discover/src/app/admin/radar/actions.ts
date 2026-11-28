@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { ProblemError } from '@sr/contracts';
 import { withTenant } from '@sr/db';
+import * as radar from '@sr/market-radar';
 import { addCalendarEvent, recordObservation, reviewCalendarEvent, reviewObservation, reviewSourceLicense, type LicenseStatus } from '@sr/market-radar';
 import { getDb, OFFICIAL_TENANT_SLUG } from '@/lib/db.ts';
 import { requireTenant } from '@/lib/session.ts';
@@ -79,4 +80,59 @@ export async function reviewEventAction(form: FormData) {
         : action === 'cancel' ? { action, note: str(form, 'note') }
           : { action: 'reschedule', starts_on: str(form, 'starts_on'), ends_on: str(form, 'ends_on') || str(form, 'starts_on') }));
   }, action === 'confirm' ? '已確認日期（已通知 Studio，不會自動發布）' : action === 'cancel' ? '已取消' : '已改期，回到候選');
+}
+
+// ── research: competitors, opportunities, experiments ──────────────────────
+const num = (f: FormData, k: string) => Number(str(f, k));
+const oppInput = (form: FormData) => ({
+  title: str(form, 'title'), hypothesis: str(form, 'hypothesis'), market_id: 'TW', category_slug: str(form, 'category_slug') || null,
+  evidence_refs: form.getAll('evidence').map(String), demand: num(form, 'demand'), fit: num(form, 'fit'), effort: num(form, 'effort'), risk: num(form, 'risk'),
+  cost_note: str(form, 'cost_note'), affiliate_status: (str(form, 'affiliate_status') || 'unknown') as 'unknown' | 'pending' | 'approved' | 'not_needed',
+});
+
+export async function competitorAction(form: FormData) {
+  const op = str(form, 'op');
+  await run('competitors', op === 'tested' ? 'radar:manage' : 'radar:edit', async (ctx) => {
+    const { markCompetitorTested, updateCompetitor, COMPETITOR_FIELDS } = radar;
+    await withTenant(await getDb(), ctx, (q) => op === 'tested'
+      ? markCompetitorTested(q, ctx, str(form, 'id'), str(form, 'evidence_url'))
+      : updateCompetitor(q, ctx, str(form, 'id'), {
+          ...Object.fromEntries(Object.keys(COMPETITOR_FIELDS).map((k) => [k, str(form, k)])), observed_on: str(form, 'observed_on'), evidence_url: str(form, 'evidence_url') || null,
+        }));
+  }, op === 'tested' ? '已標記為實測' : '已更新競品資料');
+}
+
+export async function opportunityAction(form: FormData) {
+  const op = str(form, 'op');
+  const perm = op === 'approve' || op === 'reject' ? 'radar:manage' : 'radar:edit';
+  await run('opportunities', perm, async (ctx) => {
+    const m = radar;
+    const id = str(form, 'id');
+    const v = num(form, 'version');
+    await withTenant(await getDb(), ctx, async (q): Promise<unknown> =>
+      op === 'create' ? m.createOpportunity(q, ctx, oppInput(form))
+        : op === 'submit' ? m.submitOpportunity(q, ctx, id, v)
+          : op === 'approve' ? m.approveOpportunity(q, ctx, id, v, str(form, 'note'))
+            : m.rejectOpportunity(q, ctx, id, str(form, 'note')));
+  }, { create: '已新增商機（草稿）', submit: '已送審', approve: '已核准（已通知下游，不會自動執行）', reject: '已退回' }[op] ?? '已處理');
+}
+
+export async function experimentAction(form: FormData) {
+  const op = str(form, 'op');
+  const perm = op === 'register' || op === 'close' ? 'radar:manage' : 'radar:edit';
+  await run('experiments', perm, async (ctx) => {
+    const m = radar;
+    const id = str(form, 'id');
+    const today = m.localDate('Asia/Taipei');
+    await withTenant(await getDb(), ctx, async (q): Promise<unknown> =>
+      op === 'create' ? m.createExperiment(q, ctx, {
+          key: str(form, 'key'), hypothesis: str(form, 'hypothesis'), audience: str(form, 'audience'), market_id: 'TW',
+          variants: str(form, 'variants').split(/[\n,，]/).map((s) => s.trim()).filter(Boolean), primary_metric: str(form, 'primary_metric'),
+          min_sample_per_variant: num(form, 'min_sample'), starts_on: str(form, 'starts_on'), ends_on: str(form, 'ends_on'), stop_rule: str(form, 'stop_rule'),
+          budget_minor: String(Math.max(0, Math.round(num(form, 'budget') || 0)) * 100), currency: 'TWD', opportunity_id: str(form, 'opportunity_id') || null,
+        })
+        : op === 'register' ? m.registerExperiment(q, ctx, id, today)
+          : op === 'result' ? m.recordResult(q, ctx, id, { variant: str(form, 'variant'), sample_n: num(form, 'sample_n'), value: str(form, 'value'), ci_low: str(form, 'ci_low'), ci_high: str(form, 'ci_high') })
+            : m.closeExperiment(q, ctx, id, { action: str(form, 'action') === 'complete' ? 'complete' : 'stop', conclusion: str(form, 'conclusion') as 'inconclusive', note: str(form, 'note'), today }));
+  }, { create: '已建立實驗草稿', register: '已事前登記，計畫已鎖定', result: '已記錄結果', close: '實驗已結束' }[op] ?? '已處理');
 }

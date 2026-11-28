@@ -228,3 +228,4 @@ export async function reviewCalendarEvent(q: Queryable, ctx: Ctx, id: string,
   await q.query(`insert into outbox (event_id, tenant_id, aggregate_id, type, version, payload) values (gen_random_uuid(), $1, $2, 'market.calendar_updated.v1', 1, $3)`,
     [ctx.tenantId, id, JSON.stringify({ event_id: id, action: d.action, auto_publish: false })]);
 }
+export * from './research.ts';
