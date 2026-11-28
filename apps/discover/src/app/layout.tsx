@@ -16,6 +16,8 @@ export const metadata: Metadata = {
   // pre-launch: synthetic data must not be indexed (Content Guardian: 未審核低價值頁 noindex)
   robots: { index: false, follow: false },
 };
+const BANNER = '開發預覽・全站品牌、商品、價格與商城皆為合成資料';
+
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#182F28' };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
@@ -24,7 +26,15 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang="zh-Hant-TW" className={`${sans.variable} ${serif.variable}`}>
       <body>
         <a className="skip" href="#main">跳至主要內容</a>
-        <div className="dev-banner" role="note">開發預覽・全站品牌、商品、價格與商城皆為合成資料</div>
+        <div className="dev-banner" role="note" aria-label={BANNER}>
+          <div className="marquee-track" aria-hidden="true">
+            {[0, 1].map((g) => (
+              <span key={g} className="marquee-group">
+                {Array.from({ length: 8 }, (_, i) => <span key={i}>{BANNER}<span className="marquee-sep">✦</span></span>)}
+              </span>
+            ))}
+          </div>
+        </div>
         <Header markets={markets} categories={categories} />
         <main id="main">{children}</main>
         <Footer />

@@ -74,7 +74,18 @@ button { font: inherit; }
 .icon-btn.with-label { width: auto; padding: 0 16px; height: 40px; font-size: 14px; }
 
 /* ── dev banner, header ── */
-.dev-banner { background: #0E1F19; color: #E9E2D2; font-size: 12px; text-align: center; padding: 4px 16px; letter-spacing: .04em; }
+.dev-banner { background: #0E1F19; color: #E9E2D2; font-size: 12px; padding: 4px 0; letter-spacing: .04em; overflow: hidden; white-space: nowrap; }
+/* marquee: two identical groups, slide by exactly one group width for a seamless loop */
+.marquee-track { display: inline-flex; width: max-content; animation: marquee 80s linear infinite; }
+.dev-banner:hover .marquee-track { animation-play-state: paused; }
+.marquee-group { display: inline-flex; }
+.marquee-sep { color: var(--gold-2); margin: 0 28px; }
+@keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) {
+  .marquee-track { animation: none !important; }
+  .dev-banner { text-align: center; }
+  .marquee-group + .marquee-group, .marquee-group > span + span { display: none; }
+}
 .site-header { position: relative; background: var(--forest); color: #fff; z-index: 20; }
 .site-header-bg { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .55; pointer-events: none; }
 .header-row { position: relative; display: flex; align-items: center; gap: var(--sp-5); height: 68px; }
