@@ -9,7 +9,9 @@ export function generateMetadata() {
   return seoMetadata({ title: '送禮推薦・依場合與預算找禮物', description: '選擇場合、對方興趣與預算，取得附推薦理由的禮物清單；不需要提供姓名或生日。', path: '/tools/gifts' }, null);
 }
 
-export default function GiftsPage() {
+export default async function GiftsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const occ = (await searchParams).occasion;
+  const initial = occ && occ in OCCASIONS ? occ : 'birthday';
   return (
     <>
       <section className="search-band">
@@ -22,6 +24,7 @@ export default function GiftsPage() {
       <div className="wrap">
         <nav className="crumbs" aria-label="麵包屑"><Link href="/" aria-label="首頁"><Home size={14} aria-hidden="true" /></Link> 首頁 <ChevronRight size={14} /><Link href="/#tools">購物工具</Link><ChevronRight size={14} /> 送禮推薦</nav>
         <GiftFinder
+          initialOccasion={initial}
           occasions={Object.entries(OCCASIONS).map(([k, v]) => ({ key: k, label: v.label }))}
           interests={Object.entries(INTERESTS).map(([k, v]) => ({ key: k, label: v.label }))}
         />

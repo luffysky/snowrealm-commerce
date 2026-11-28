@@ -14,6 +14,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && pnpm --filter @sr/discover typecheck",
     "test": "vitest run",
     "e2e": "playwright test",
+    "scan:secrets": "node scripts/scan-secrets.mjs",
     "db:export": "node --experimental-strip-types packages/db/scripts/export-sql.ts",
     "check:modules": "node --experimental-strip-types modules/core/scripts/check-manifests.ts"
   },
@@ -27,6 +28,7 @@
     "@sr/contracts": "workspace:*",
     "@sr/core": "workspace:*",
     "@sr/db": "workspace:*",
+    "@sr/market-radar": "workspace:*",
     "@sr/seo": "workspace:*",
     "@sr/tools": "workspace:*",
     "@types/node": "^24.0.0",

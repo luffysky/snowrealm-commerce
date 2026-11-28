@@ -7,12 +7,12 @@
 | SR-001 repo / ADR / README / manifest / monorepo | PASS（本機） | pnpm monorepo、ADR-001、README、16 模組 manifest + 驗證 | 已推送至 `luffysky/snowrealm-commerce`；CI 執行結果待在 GitHub Actions 確認 |
 | SR-002 盤點 Identity / Insight / Games | NOT STARTED | — | 需唯讀存取既有專案；未讀取任何既有 repo |
 | SR-003 OpenAPI / migration / seed / RLS 測試 | PARTIAL | `openapi.yaml`（已實作端點）、`0001_core.sql`、合成 seed、RLS A/B 測試 | §19–20 其餘端點；Neon adapter BLOCKED |
-| SR-004 threat model / secrets / CI 安全 | PARTIAL | `docs/threat-model.md`、CSP、`.gitignore` | Vault、secret scanning、SCA |
+| SR-004 threat model / secrets / CI 安全 | PARTIAL | `docs/threat-model.md`、CSP、`.gitignore`、`scripts/scan-secrets.mjs`、gitleaks、`pnpm audit` | Vault |
 | SR-005 設計 token / Header / Hero / Tools | PASS（本機） | `globals.css` tokens、首頁全區塊、360–1440 響應式、手機底部導覽 | axe 自動化（QA-11） |
 | SR-006 CMS / Site Builder 契約 | PARTIAL | Content 模組：文章與版本（RLS）、狀態機 draft→review→approved→scheduled→published→archived、核准綁定內容雜湊、排程 worker、官方推薦獨立審核；/journal 前台與 /admin/content 後台 | Site Builder / Page Builder（P3）；排程 worker 尚未接上 Cron（目前為可呼叫函式） |
 | SR-007 聯盟授權矩陣 | PARTIAL | mock-network adapter + CSV v1 parser；`affiliate_programs.capabilities` 欄位 | 蝦皮 / Amazon 等官方條款矩陣：BLOCKED（需人工查核官方政策） |
 | SR-008 CI / 驗收矩陣 / PR 範本 | PARTIAL | `.github/workflows/ci.yml`、PR 範本 | 分支保護、環境隔離（需 GitHub repo） |
-| SR-009 研究來源矩陣 | NOT STARTED | market_radar 模組為 planned | — |
+| SR-009 研究來源矩陣 | PARTIAL | `modules/market-radar`、migration 0008、`tests/market-radar.test.ts`、`/admin/radar` | 競品模板、問卷／訪談草稿、實驗假設；外部來源授權待法務 |
 
 ## 第一個 vertical slice — PASS（本機、合成資料）
 

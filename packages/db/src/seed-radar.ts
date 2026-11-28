@@ -1,0 +1,114 @@
+import type { Db } from './client.ts';
+import { IDS } from './seed.ts';
+
+const id = (prefix: string, n: number) => `${prefix}-0000-4000-8000-${String(n).padStart(12, '0')}`;
+export const RADAR_IDS = { source: (n: number) => id('f0000004', n), observation: (n: number) => id('f0000005', n), event: (n: number) => id('f0000006', n) } as const;
+
+type Src = { n: number; key: string; name: string; kind: string; url: string | null; markets: string[]; access: string; license: string;
+  internal?: boolean; pub?: boolean; derived?: boolean; notes: string; terms?: string };
+
+/**
+ * Source + licence matrix (SR-009). Statuses are deliberately conservative: only our own anonymous
+ * events and our own affiliate reports are approved; everything else waits for a legal review.
+ */
+export const RADAR_SOURCES: Src[] = [
+  { n: 1, key: 'first-party-events', name: '本站匿名事件', kind: 'first_party', url: null, markets: ['TW'], access: 'import', license: 'approved',
+    internal: true, pub: true, derived: true, notes: '本站去識別化點擊、收藏事件；不含個資。公開時須註明「本站資料，非銷量」。' },
+  { n: 2, key: 'affiliate-reports', name: '聯盟成效報表（合成匯入）', kind: 'affiliate_report', url: null, markets: ['TW'], access: 'import', license: 'approved',
+    internal: true, derived: true, notes: '各聯盟平台報表只供內部研究；公開顯示需各平台條款允許，目前關閉。' },
+  { n: 3, key: 'google-trends', name: 'Google Trends', kind: 'search_trends', url: 'https://trends.google.com/', markets: ['TW', 'US', 'JP'], access: 'manual', license: 'pending',
+    notes: '只能人工查詢與登錄；引用與再利用範圍待法務確認。' },
+  { n: 4, key: 'search-console', name: 'Google Search Console', kind: 'search_trends', url: 'https://search.google.com/search-console', markets: ['TW'], access: 'api', license: 'pending',
+    notes: '需要正式網域驗證後才有本站資料（站點尚未上線）。' },
+  { n: 5, key: 'keyword-planner', name: 'Google Ads 關鍵字規劃工具', kind: 'search_trends', url: 'https://ads.google.com/', markets: ['TW', 'US'], access: 'manual', license: 'unknown',
+    notes: '需要廣告帳號；數值為區間估計，不可當作精確搜尋量。' },
+  { n: 6, key: 'tiktok-creative-center', name: 'TikTok Creative Center', kind: 'platform_trends', url: 'https://ads.tiktok.com/business/creativecenter/', markets: ['TW', 'US'], access: 'manual', license: 'unknown',
+    notes: '只做靈感參考；未確認可否重製或公開引用。' },
+  { n: 7, key: 'pinterest-trends', name: 'Pinterest Trends', kind: 'platform_trends', url: 'https://trends.pinterest.com/', markets: ['US'], access: 'manual', license: 'unknown',
+    notes: '目前只開放部分市場；台灣資料不可用。' },
+  { n: 8, key: 'amazon-best-sellers', name: 'Amazon Best Sellers', kind: 'bestseller', url: 'https://www.amazon.com/gp/bestsellers', markets: ['US', 'JP'], access: 'none', license: 'restricted',
+    notes: '不爬取。榜單與價格的顯示需依 Associates／PA-API 條款，取得授權前一律關閉（SR-007）。' },
+  { n: 9, key: 'tw-open-data', name: '政府資料開放平臺・主計總處', kind: 'official_stats', url: 'https://data.gov.tw/', markets: ['TW'], access: 'import', license: 'pending',
+    terms: 'https://data.gov.tw/license', notes: '政府資料開放授權條款；註明出處即可再利用，待法務確認版本後核准。' },
+  { n: 10, key: 'mic', name: '資策會 MIC', kind: 'industry_report', url: 'https://mic.iii.org.tw/', markets: ['TW'], access: 'manual', license: 'restricted',
+    notes: '付費報告，只能依購買授權內部引用，不得公開轉載數字。' },
+  { n: 11, key: 'nrf', name: 'NRF（美國零售聯合會）', kind: 'industry_report', url: 'https://nrf.com/research', markets: ['US'], access: 'manual', license: 'pending',
+    notes: '公開新聞稿可引用摘要；完整報告需會員授權。' },
+  { n: 12, key: 'dhl-ecommerce', name: 'DHL E-Commerce Trends', kind: 'industry_report', url: 'https://www.dhl.com/', markets: ['TW', 'US'], access: 'manual', license: 'unknown',
+    notes: '跨境電商趨勢報告；引用條款未確認。' },
+];
+
+type Obs = { n: number; src: number; cat: string | null; metric: string; value: string; unit: string; sample: number | null; denom: string | null;
+  from: string; to: string; method: string; status: 'draft' | 'verified' };
+export const RADAR_OBSERVATIONS: Obs[] = [
+  { n: 1, src: 1, cat: 'laptops', metric: '外連點擊（合成）', value: '1284', unit: '次', sample: null, denom: '本站全部外連點擊', from: '2026-11-01', to: '2026-11-27',
+    method: '去重後的外連點擊；排除已知機器人；不是銷量', status: 'verified' },
+  { n: 2, src: 1, cat: 'outdoor', metric: '外連點擊（合成）', value: '642', unit: '次', sample: null, denom: '本站全部外連點擊', from: '2026-11-01', to: '2026-11-27',
+    method: '去重後的外連點擊；排除已知機器人；不是銷量', status: 'verified' },
+  { n: 3, src: 1, cat: null, metric: '願望清單加入（合成）', value: '318', unit: '次', sample: null, denom: '訪客本機清單，回報為匿名事件', from: '2026-11-01', to: '2026-11-27',
+    method: '同一瀏覽器同一商品只計一次', status: 'verified' },
+  { n: 4, src: 2, cat: 'laptops', metric: '聯盟轉換率（合成）', value: '2.4', unit: '%', sample: 1284, denom: '同期外連點擊', from: '2026-11-01', to: '2026-11-27',
+    method: '報表轉換數／點擊數；退款前', status: 'verified' },
+  { n: 5, src: 3, cat: 'outdoor', metric: '搜尋熱度「露營」（合成）', value: '72', unit: '指數 0–100', sample: null, denom: null, from: '2026-10-01', to: '2026-11-27',
+    method: '人工登錄；來源授權待確認，不可公開', status: 'draft' },
+];
+
+type Ev = { n: number; slug: string; name: string; kind: string; from: string; to: string; themes: string[]; notes?: string };
+/** Candidate dates for TW. A reviewer confirms each against an official announcement before Studio uses it. */
+export const RADAR_EVENTS: Ev[] = [
+  { n: 1, slug: 'double-11', name: '雙十一', kind: 'shopping_festival', from: '2026-11-11', to: '2026-11-11', themes: ['deals'] },
+  { n: 2, slug: 'black-friday', name: '黑色星期五', kind: 'shopping_festival', from: '2026-11-27', to: '2026-11-27', themes: ['deals'] },
+  { n: 3, slug: 'cyber-monday', name: 'Cyber Monday', kind: 'shopping_festival', from: '2026-11-30', to: '2026-11-30', themes: ['deals'] },
+  { n: 4, slug: 'double-12', name: '雙十二', kind: 'shopping_festival', from: '2026-12-12', to: '2026-12-12', themes: ['deals'] },
+  { n: 5, slug: 'christmas', name: '聖誕節', kind: 'holiday', from: '2026-12-25', to: '2026-12-25', themes: ['gifts:holiday', 'gifts:exchange'] },
+  { n: 6, slug: 'new-year', name: '元旦', kind: 'holiday', from: '2027-01-01', to: '2027-01-01', themes: ['deals'] },
+  { n: 7, slug: 'lunar-new-year', name: '農曆新年', kind: 'holiday', from: '2027-02-06', to: '2027-02-06', themes: ['gifts:thanks'],
+    notes: '連假範圍以行政院人事行政總處公告為準' },
+  { n: 8, slug: 'valentines', name: '情人節', kind: 'holiday', from: '2027-02-14', to: '2027-02-14', themes: ['gifts:birthday'] },
+  { n: 9, slug: 'mothers-day', name: '母親節', kind: 'holiday', from: '2027-05-09', to: '2027-05-09', themes: ['gifts:thanks'] },
+  { n: 10, slug: '618', name: '618 購物節', kind: 'shopping_festival', from: '2027-06-18', to: '2027-06-18', themes: ['deals'] },
+  { n: 11, slug: 'prime-day', name: 'Prime Day 類活動', kind: 'platform_sale', from: '2027-07-01', to: '2027-07-31', themes: ['deals'],
+    notes: '各平台尚未公布日期，暫以整月表示' },
+  { n: 12, slug: 'fathers-day', name: '父親節', kind: 'holiday', from: '2027-08-08', to: '2027-08-08', themes: ['gifts:thanks'] },
+  { n: 13, slug: 'back-to-school', name: '開學季', kind: 'season', from: '2027-08-15', to: '2027-09-05', themes: ['deals'] },
+  { n: 14, slug: 'double-9', name: '99 購物節', kind: 'shopping_festival', from: '2027-09-09', to: '2027-09-09', themes: ['deals'] },
+  { n: 15, slug: 'double-10', name: '1010 購物節', kind: 'shopping_festival', from: '2027-10-10', to: '2027-10-10', themes: ['deals'] },
+  { n: 16, slug: 'halloween', name: '萬聖節', kind: 'holiday', from: '2027-10-31', to: '2027-10-31', themes: ['gifts:exchange'] },
+  { n: 17, slug: 'double-11', name: '雙十一', kind: 'shopping_festival', from: '2027-11-11', to: '2027-11-11', themes: ['deals'] },
+  { n: 18, slug: 'black-friday', name: '黑色星期五', kind: 'shopping_festival', from: '2027-11-26', to: '2027-11-26', themes: ['deals'] },
+];
+
+/** Idempotent: also fills Market Radar on databases seeded before migration 0008. */
+export async function seedMarketRadar(db: Db): Promise<boolean> {
+  const has = await db.query<{ n: number }>('select count(*)::int as n from research_sources');
+  if ((has.rows[0]?.n ?? 0) > 0) return false;
+  const t = await db.query('select 1 from tenants where id = $1', [IDS.tenants.official]);
+  if (!t.rows.length) return false;
+  await db.transaction(async (q) => {
+    for (const s of RADAR_SOURCES) {
+      const ok = s.license === 'approved';
+      await q.query(
+        `insert into research_sources (id, tenant_id, key, name, kind, url, markets, access_method, license_status, allow_internal, allow_public_display, allow_derived,
+           legal_owner, terms_url, reviewed_by, reviewed_at, next_review_at, notes)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+        [RADAR_IDS.source(s.n), IDS.tenants.official, s.key, s.name, s.kind, s.url, s.markets, s.access, s.license, !!s.internal, !!s.pub, !!s.derived,
+          '官方營運（合成）', s.terms ?? null, ok ? IDS.users.official : null, ok ? '2026-11-20T00:00:00Z' : null, ok ? '2027-05-20' : '2026-12-31', s.notes]);
+    }
+    for (const o of RADAR_OBSERVATIONS) {
+      const v = o.status === 'verified';
+      await q.query(
+        `insert into market_observations (id, tenant_id, source_id, market_id, category_slug, metric, value, unit, sample_size, denominator, period_start, period_end,
+           region, method, status, verified_by, verified_at, created_by)
+         values ($1,$2,$3,'TW',$4,$5,$6,$7,$8,$9,$10,$11,'台灣',$12,$13,$14,$15,$16)`,
+        [RADAR_IDS.observation(o.n), IDS.tenants.official, RADAR_IDS.source(o.src), o.cat, o.metric, o.value, o.unit, o.sample, o.denom, o.from, o.to, o.method,
+          o.status, v ? IDS.users.official : null, v ? '2026-11-28T00:00:00Z' : null, IDS.users.official]);
+    }
+    for (const e of RADAR_EVENTS) {
+      await q.query(
+        `insert into calendar_events (id, tenant_id, market_id, slug, name, kind, starts_on, ends_on, timezone, themes, notes)
+         values ($1,$2,'TW',$3,$4,$5,$6,$7,'Asia/Taipei',$8,$9)`,
+        [RADAR_IDS.event(e.n), IDS.tenants.official, e.slug, e.name, e.kind, e.from, e.to, e.themes, e.notes ?? '依官方公告核對日期']);
+    }
+  });
+  return true;
+}

@@ -62,11 +62,11 @@ export const MODULES: ModuleManifest[] = [
     routes: [], permissions: [], events: { emits: ['subscription.changed.v1'], consumes: [] }, marketFlags: ['billing'], rollback: 'n/a (planned)' },
   { ...base, id: 'guardian', version: '0.0.1', status: 'planned', phase: 'P1', owner: 'B', dependencies: [{ id: 'aegis', range: '^0.1' }],
     routes: [], permissions: [], events: none, rollback: 'n/a (planned)' },
-  { ...base, id: 'market_radar', version: '0.0.1', status: 'planned', phase: 'P1', owner: 'I',
+  { ...base, id: 'market_radar', version: '0.1.0', status: 'enabled', phase: 'P1', owner: 'I',
     dependencies: [{ id: 'markets', range: '^0.1' }, { id: 'catalog', range: '^0.1' }, { id: 'analytics', range: '^0.1' }],
-    routes: [], permissions: [],
-    events: { emits: ['market.observation_verified.v1', 'market.opportunity_approved.v1', 'experiment.completed.v1', 'market.calendar_updated.v1'], consumes: [] },
-    rollback: 'n/a (planned)' },
+    routes: ['GET /v1/calendar', 'GET /calendar'], permissions: ['radar:edit', 'radar:manage'], migration: '0008_market_radar',
+    events: { emits: ['market.calendar_updated.v1'], consumes: [] },
+    rollback: 'hide /calendar and /admin/radar; data stays (read-only). Opportunities and experiments not built yet.' },
 ];
 
 export function isModuleEnabled(id: string): boolean {

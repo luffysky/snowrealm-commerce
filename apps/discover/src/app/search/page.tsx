@@ -3,6 +3,7 @@ import { Suspense } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, Cpu, Gift, GitCompareArrows, Home, SlidersHorizontal, Sparkles, Wallet, Wrench } from 'lucide-react';
 import { searchCatalog, SORTS, type SortKey } from '@sr/catalog';
 import { withPublic } from '@sr/db';
+import { upcomingEvents } from '@sr/market-radar';
 import { SearchBand } from '@/components/Chrome.tsx';
 import { ProductCard } from '@/components/ProductCard.tsx';
 import { SortSelect } from '@/components/client/SortSelect.tsx';
@@ -59,11 +60,11 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
 
   const pure = !!category && !q && !brands.length && !tag && min === undefined && max === undefined && page === 1;
   const seo = pure ? await publishedSeo('category', category!) : null;
-  const r = await withPublic(await getDb(), (tx) => searchCatalog(tx, {
+  const [r, festivals] = await withPublic(await getDb(), async (tx) => [await searchCatalog(tx, {
     market: DEFAULT_MARKET, q, category, brands, tag, sort, page, perPage: 12,
     minMinor: min !== undefined ? BigInt(min) * 100n : undefined,
     maxMinor: max !== undefined ? BigInt(max) * 100n : undefined,
-  }));
+  }), await upcomingEvents(tx, DEFAULT_MARKET, { limit: 3 })] as const);
   const catName = r.facets.categories.find((c) => c.slug === category)?.name;
   const heading = q ? `「${q}」的搜尋結果` : catName ? catName : tag && TAGS[tag] ? TAGS[tag].label : '全部商品';
   const allCount = r.facets.categories.reduce((n, c) => n + c.count, 0);
@@ -163,11 +164,11 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
             <div className="panel aside-box">
               <h3><CalendarDays size={18} aria-hidden="true" />購物節日曆</h3>
               <ul className="calendar" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-                <li><span>雙十一</span><span className="muted">11 月</span></li>
-                <li><span>黑色星期五／Cyber Monday</span><span className="muted">11 月下旬</span></li>
-                <li><span>雙十二・聖誕節</span><span className="muted">12 月</span></li>
+                {festivals.map((e) => (
+                  <li key={e.id}><span>{e.name}</span><span className="muted">{Number(e.starts_on.slice(5, 7))}/{Number(e.starts_on.slice(8))}{e.date_status === 'candidate' ? '・候選' : ''}</span></li>
+                ))}
               </ul>
-              <p className="tiny muted" style={{ marginTop: 8 }}>候選日期，依各地官方公告核對（Market Radar）。</p>
+              <p className="tiny muted" style={{ marginTop: 8 }}><Link href="/calendar"><u>看完整日曆</u></Link>・候選日期會依官方公告核對。</p>
             </div>
           </aside>
         </div>

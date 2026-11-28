@@ -2,7 +2,7 @@
 
 依 SPEC V1.1 §30 路線圖整理。每輪工作結束更新；`[x]` 已完成並驗證、`[ ]` 未完成、`[~]` 部分完成、`[!]` BLOCKED（需外部授權或 Owner 決定）。
 
-最後更新：2026-11-29（第 6 輪）
+最後更新：2026-11-29（第 7 輪）
 
 ## P0 基礎
 - [x] Monorepo、模組化單體、ADR-001、README（SR-001）
@@ -18,7 +18,8 @@
 - [!] SnowRealm Identity OIDC 正式登入（SR-002，需盤點既有 Identity）
 - [~] SR-002 盤點：Insight／AI島 部落格已完成（`docs/blog-reference-insight-ai-island.md`）；Identity、Games 未盤點
 - [ ] Vault（憑證只存 `vault://` 參照，Vault 本體未做）
-- [ ] Secret scanning / SCA 加入 CI
+- [x] Secret scanning / SCA 加入 CI（`pnpm scan:secrets` 掃目前檔案、gitleaks 掃完整歷史、`pnpm audit` 高風險以上即失敗）
+- [ ] 確認 CI 的 gitleaks 歷史掃描實際通過（本機 Docker 未啟動，未能先跑）
 - [ ] Outbox dispatcher（重試、DLQ、replay）
 
 ## P1 Discover・Catalog・Affiliate・Content
@@ -43,7 +44,10 @@
 - [x] AI 輔助生成：規則式草稿（離線）＋ Vercel AI Gateway（設定金鑰後）、數字查核、每月額度
 - [!] AI Gateway 實際串接：需要 `AI_GATEWAY_API_KEY` 與 `AI_SEO_MODEL`（目前以模擬端點測試）
 - [ ] 正式上線開啟收錄（`SITE_INDEXABLE=1`，需真實商品資料）
-- [ ] Market Radar 基礎：來源與授權矩陣、節日日曆資料化（SR-009）
+- [x] Market Radar 基礎（SR-009）：12 個來源的授權矩陣（用途逐項核准、未核准一律不可用）、觀測資料（需網址／期間／單位／口徑，驗證才算數）、購物節日曆 `/calendar`＋`/v1/calendar`、後台 `/admin/radar`
+- [ ] Market Radar 進階：商機看板、實驗事前登記、競品矩陣、問卷／訪談範本（QA-15）
+- [!] 外部研究來源授權（Google Trends、Search Console 等目前為「審核中／未確認」，需法務確認）
+- [ ] 節日日期對照官方公告逐一確認（目前全部為「候選」）
 - [!] 真實聯盟平台授權矩陣（蝦皮／Amazon 等官方條款，SR-007）
 - [ ] 基礎 AI 購物顧問（T04，需 AI 預算與成本控制）
 
@@ -82,7 +86,7 @@
 - [ ] 自有品牌、企業 SaaS（P9）
 
 ## 品質
-- [x] 單元與整合測試（138 項）
+- [x] 單元與整合測試（150 項）
 - [x] 手機 375px／桌面 1440px 無橫向捲動
-- [x] Playwright E2E + axe 無障礙檢查（QA-11）：12 個頁面 × 桌面／手機，WCAG 2.1 AA 無嚴重問題；CI 已加 e2e job
+- [x] Playwright E2E + axe 無障礙檢查（QA-11）：13 個公開頁面＋Market Radar 後台 × 桌面／手機（45 項），WCAG 2.1 AA 無嚴重問題；CI 已加 e2e job
 - [ ] 負載與 CWV 量測

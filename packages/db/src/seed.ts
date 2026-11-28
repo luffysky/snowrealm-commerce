@@ -1,3 +1,4 @@
+import { seedMarketRadar } from './seed-radar.ts';
 import { createHash } from 'node:crypto';
 import type { Db, Queryable } from './client.ts';
 
@@ -424,7 +425,7 @@ const P: ProductSeed[] = [
 
 export async function seed(db: Db): Promise<boolean> {
   const { rows } = await db.query<{ n: number }>('select count(*)::int as n from tenants');
-  if ((rows[0]?.n ?? 0) > 0) return false;
+  if ((rows[0]?.n ?? 0) > 0) { await seedMarketRadar(db); return false; }
 
   await db.transaction(async (q) => {
     await insert(q, 'markets', [
@@ -450,6 +451,7 @@ export async function seed(db: Db): Promise<boolean> {
     const perms: Array<[string, string]> = [
       ['affiliate:manage', '管理聯盟帳號參照'], ['affiliate:write', '建立聯盟連結'], ['affiliate:import', '匯入外部報表'],
       ['analytics:read', '讀取成效報表'], ['content:edit', '編輯內容'], ['content:publish', '發布內容'], ['site:manage', '管理站點'],
+      ['radar:edit', '登錄市場觀測與節日'], ['radar:manage', '審核來源授權與觀測'],
     ];
     await insert(q, 'roles', [
       { role_key: 'owner', description: '租戶擁有者' }, { role_key: 'editor', description: '編輯' }, { role_key: 'analyst', description: '分析員（唯讀報表）' },
@@ -458,6 +460,7 @@ export async function seed(db: Db): Promise<boolean> {
     await insert(q, 'role_permissions', [
       ...perms.map(([p]) => ({ role_key: 'owner', permission_key: p })),
       { role_key: 'editor', permission_key: 'content:edit' }, { role_key: 'editor', permission_key: 'affiliate:write' },
+      { role_key: 'editor', permission_key: 'radar:edit' },
       { role_key: 'analyst', permission_key: 'analytics:read' },
     ]);
     await insert(q, 'memberships', [
@@ -586,6 +589,7 @@ export async function seed(db: Db): Promise<boolean> {
         submitter_hash: 'seed-submitter-0003', created_at: '2026-11-25T01:00:00Z' },
     ]);
   });
+  await seedMarketRadar(db);
   return true;
 }
 

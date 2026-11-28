@@ -736,6 +736,136 @@ revoke all on function submit_article_comment(uuid, text, text, text) from publi
 grant execute on function submit_article_comment(uuid, text, text, text) to app_runtime;
 `;
 
+/**
+ * Market Radar P1 basics (SPEC §04, §24, SR-009, QA-15).
+ * - research_sources: the source + licence matrix. Every use (internal research, public display,
+ *   derived metrics) is its own flag, and so are prices, reviews and rankings. Unknown licence → fail closed.
+ * - market_observations: evidence rows with URL, period, region, unit, sample/denominator (null = unknown),
+ *   method and review status. Only verified rows from a source approved for public display are public.
+ * - calendar_events: shopping festivals per market with IANA timezone. Candidates stay "candidate" until
+ *   a reviewer confirms them against an official announcement URL; nothing is auto-published.
+ */
+const m0008_market_radar = /* sql */ `
+create table research_sources (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  key text not null check (key ~ '^[a-z0-9][a-z0-9-]{1,60}$'),
+  name text not null check (length(name) between 2 and 80),
+  kind text not null check (kind in ('search_trends','bestseller','affiliate_report','official_stats','industry_report','survey','first_party','platform_trends')),
+  url text check (url is null or url ~ '^https://'),
+  markets text[] not null default '{}',
+  access_method text not null check (access_method in ('api','manual','import','none')),
+  license_status text not null default 'unknown' check (license_status in ('unknown','pending','approved','restricted','denied')),
+  allow_internal boolean not null default false,
+  allow_public_display boolean not null default false,
+  allow_derived boolean not null default false,
+  show_prices boolean not null default false,
+  show_reviews boolean not null default false,
+  show_rankings boolean not null default false,
+  legal_owner text,
+  terms_url text check (terms_url is null or terms_url ~ '^https://'),
+  reviewed_by uuid references users(id),
+  reviewed_at timestamptz,
+  next_review_at date,
+  notes text not null default '',
+  created_at timestamptz not null default now(),
+  unique (tenant_id, id),
+  unique (tenant_id, key),
+  -- nothing is usable until the licence is approved
+  check (license_status = 'approved' or not (allow_internal or allow_public_display or allow_derived or show_prices or show_reviews or show_rankings))
+);
+
+create table market_observations (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  source_id uuid not null,
+  market_id text not null references markets(id),
+  category_slug text,
+  metric text not null check (length(metric) between 2 and 80),
+  value numeric not null,
+  unit text not null check (length(unit) between 1 and 20),
+  sample_size int check (sample_size is null or sample_size > 0),
+  denominator text,
+  period_start date not null,
+  period_end date not null,
+  region text not null default '',
+  method text not null default '' ,
+  evidence_url text check (evidence_url is null or evidence_url ~ '^https://'),
+  status text not null default 'draft' check (status in ('draft','verified','rejected')),
+  verified_by uuid references users(id),
+  verified_at timestamptz,
+  review_note text,
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  foreign key (tenant_id, source_id) references research_sources(tenant_id, id),
+  check (period_end >= period_start)
+);
+create index market_observations_lookup on market_observations(market_id, status, period_end desc);
+
+create table calendar_events (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  market_id text not null references markets(id),
+  slug text not null check (slug ~ '^[a-z0-9][a-z0-9-]{1,60}$'),
+  name text not null check (length(name) between 2 and 60),
+  kind text not null check (kind in ('shopping_festival','holiday','platform_sale','season')),
+  starts_on date not null,
+  ends_on date not null,
+  timezone text not null,
+  date_status text not null default 'candidate' check (date_status in ('candidate','confirmed','cancelled')),
+  source_url text check (source_url is null or source_url ~ '^https://'),
+  confirmed_by uuid references users(id),
+  confirmed_at timestamptz,
+  themes text[] not null default '{}',
+  notes text not null default '',
+  updated_at timestamptz not null default now(),
+  unique (tenant_id, market_id, slug, starts_on),
+  check (ends_on >= starts_on),
+  check (date_status <> 'confirmed' or source_url is not null)
+);
+create index calendar_events_upcoming on calendar_events(market_id, ends_on);
+
+alter table research_sources enable row level security;
+alter table research_sources force row level security;
+create policy research_sources_tenant on research_sources using (tenant_id = app_tenant_id()) with check (tenant_id = app_tenant_id());
+alter table market_observations enable row level security;
+alter table market_observations force row level security;
+create policy market_observations_tenant on market_observations using (tenant_id = app_tenant_id()) with check (tenant_id = app_tenant_id());
+alter table calendar_events enable row level security;
+alter table calendar_events force row level security;
+create policy calendar_events_tenant on calendar_events using (tenant_id = app_tenant_id()) with check (tenant_id = app_tenant_id());
+create policy calendar_events_public on calendar_events for select using (
+  date_status <> 'cancelled' and exists (select 1 from tenants t where t.id = calendar_events.tenant_id and t.status = 'active' and t.kind = 'official'));
+
+grant select, insert, update on research_sources, market_observations, calendar_events to app_runtime;
+
+-- Public evidence: verified rows whose source is licensed for public display. Source name is returned
+-- so every public number carries its attribution.
+create or replace function public_market_observations(p_market text, p_category text default null)
+returns table(id uuid, metric text, value numeric, unit text, sample_size int, denominator text, period_start date, period_end date,
+              region text, method text, evidence_url text, category_slug text, source_name text, source_url text, verified_at timestamptz)
+language sql stable security definer set search_path = public as $$
+  select o.id, o.metric, o.value, o.unit, o.sample_size, o.denominator, o.period_start, o.period_end, o.region, o.method, o.evidence_url,
+         o.category_slug, s.name, s.url, o.verified_at
+    from market_observations o
+    join research_sources s on s.id = o.source_id and s.license_status = 'approved' and s.allow_public_display
+    join tenants t on t.id = o.tenant_id and t.status = 'active' and t.kind = 'official'
+   where o.status = 'verified' and o.market_id = p_market and (p_category is null or o.category_slug = p_category)
+   order by o.period_end desc, o.metric
+   limit 100
+$$;
+revoke all on function public_market_observations(text, text) from public;
+grant execute on function public_market_observations(text, text) to app_runtime;
+
+-- permissions for existing databases (fresh databases get them from the seed, which runs after this)
+insert into permissions (permission_key, description)
+  select * from (values ('radar:edit', '登錄市場觀測與節日'), ('radar:manage', '審核來源授權與觀測')) v(k, d)
+   where exists (select 1 from roles where role_key = 'owner') on conflict do nothing;
+insert into role_permissions (role_key, permission_key)
+  select r, p from (values ('owner','radar:edit'), ('owner','radar:manage'), ('editor','radar:edit')) v(r, p)
+   where exists (select 1 from roles where role_key = 'owner') on conflict do nothing;
+`;
+
 export const MIGRATIONS: Migration[] = [
   { id: '0001_core', sql: m0001_core },
   { id: '0002_merchandising', sql: m0002_merchandising },
@@ -744,4 +874,5 @@ export const MIGRATIONS: Migration[] = [
   { id: '0005_promotions', sql: m0005_promotions },
   { id: '0006_blog', sql: m0006_blog },
   { id: '0007_comments', sql: m0007_comments },
+  { id: '0008_market_radar', sql: m0008_market_radar },
 ];

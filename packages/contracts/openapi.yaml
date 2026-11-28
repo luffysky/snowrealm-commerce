@@ -334,6 +334,14 @@ components:
       responses:
         '200': { description: ok }
         '400': { $ref: '#/components/responses/Problem' }
+  /v1/calendar:
+    get:
+      tags: [public]
+      summary: Market Radar — upcoming shopping festivals; date_status says candidate or confirmed (with official source_url)
+      parameters:
+        - { in: query, name: market, schema: { type: string, default: TW } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses: { '200': { description: ok } }
   /v1/deals:
     get:
       tags: [public]

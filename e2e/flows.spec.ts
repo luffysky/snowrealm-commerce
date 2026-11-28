@@ -97,3 +97,22 @@ test('preview link: invalid token is a 404', async ({ page }) => {
   const r = await page.goto('/journal/preview/' + 'x'.repeat(43));
   expect(r?.status()).toBe(404);
 });
+
+test('market radar: unlicensed evidence cannot be verified; calendar links to tools', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'admin flow on desktop');
+  await page.goto('/calendar');
+  await expect(page.locator('.cal-item').first()).toBeVisible();
+  await expect(page.getByText('候選日期').first()).toBeVisible();
+  await page.goto('/dev/login?as=official');
+  await page.goto('/admin/radar?tab=observations');
+  const pending = page.locator('.mod-item').filter({ hasText: '搜尋熱度「露營」' });
+  if (await pending.count()) {
+    await expect(pending.getByText('不能驗證')).toBeVisible();
+    await expect(pending.getByRole('button', { name: '驗證' })).toHaveCount(0);
+  }
+  const api = await page.request.get('/v1/calendar?market=TW&limit=3');
+  expect(api.ok()).toBe(true);
+  const body = await api.json();
+  expect(body.items.length).toBeGreaterThan(0);
+  expect(['candidate', 'confirmed']).toContain(body.items[0].date_status);
+});

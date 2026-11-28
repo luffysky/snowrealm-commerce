@@ -64,6 +64,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           ))}
           <Link className="btn btn-ink btn-sm" href={`/admin/content?workspace=${m.tenant_slug}`}>內容管理</Link>
           {m.tenant_slug === 'snowrealm-official' && <Link className="btn btn-ink btn-sm" href="/admin/seo">SEO・GEO・AEO</Link>}
+          {m.tenant_slug === 'snowrealm-official' && <Link className="btn btn-ink btn-sm" href="/admin/radar">Market Radar</Link>}
           <span className="muted">{session.user.display_name}</span>
           <a className="btn btn-outline btn-sm" href="/dev/logout">登出</a>
         </div>

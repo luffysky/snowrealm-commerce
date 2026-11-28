@@ -12,8 +12,10 @@
 | XSS / UGC | 唯一 UGC 是讀者留言：純文字、React 跳脫、移除控制與雙向字元、最多 2 個連結；CSP `default-src 'self'`、`frame-ancestors 'none'` | `next.config.ts`、`tests/comments.test.ts` | UGC 隔離網域（Sites P3） |
 | 留言濫用／垃圾 | 預設待審核，核准才公開；匿名只能透過 SECURITY DEFINER 函式寫入（只限已發布文章）；每位留言者 10 分鐘 3 則、每篇待審最多 5 則；honeypot 欄位；審核需「發布內容」權限並寫入稽核 | `tests/comments.test.ts`、`e2e/flows.spec.ts` | 正式環境需設定 `COMMENT_SALT`；關鍵字過濾、檢舉 |
 | 留言者個資 | 不收 Email、不存 IP；限流用的代號為 sha256(秘鑰＋日期＋IP)，每天換、匿名角色無法讀取該欄 | `tests/comments.test.ts` | 隱私請求流程 |
+| 研究資料授權違規 | 來源授權逐用途旗標（內部／公開／衍生、價格／評論／榜單），DB CHECK：未核准不得開任何旗標；未核准內部使用的觀測不能驗證；公開只走 SECURITY DEFINER 函式且只回傳已驗證＋允許公開的資料；撤銷授權立即下架 | `tests/market-radar.test.ts` | 法務逐來源確認 |
+| 節日資訊誤導 | 預設「候選」；確認需官方公告網址；改期自動退回候選並清除公告連結；只寫 outbox 通知 Studio，不自動發布 | `tests/market-radar.test.ts` | — |
 | 匯出 CSV 公式注入 | 以 `= + - @` 開頭的儲存格加上 `'` 前綴 | `tests/wishlist.test.ts` | — |
-| 憑證外洩 | `credential_ref` 僅允許 `vault://`；`.env*` 不入 git；事件只含 ID | migration CHECK、`.gitignore` | Vault、secret scanning CI |
+| 憑證外洩 | `credential_ref` 僅允許 `vault://`；`.env*` 不入 git；事件只含 ID；CI 掃描目前檔案與完整歷史 | migration CHECK、`.gitignore`、`scripts/scan-secrets.mjs`、gitleaks | Vault |
 | 濫用/Bot | 公開工具與 `/go` 有每 IP 記憶體限流 | `apps/discover/src/lib/api.ts` | WAF / 邊緣限流（單機記憶體限流在多實例下無效） |
 | 個資 | 不設 session cookie 追蹤；`session_pseudonym` 為 null；UTM 無個資 | `/go` 與 `/v1/events/click` | Consent 管理、隱私請求流程 |
 | 資訊洩漏 | 錯誤一律 problem details，不含堆疊；未知錯誤回 503 | `lib/api.ts` | 集中式 log redaction |

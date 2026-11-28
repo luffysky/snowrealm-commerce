@@ -11,8 +11,8 @@ interface Idea { product_id: string; name: string; art: string; accent: string; 
 
 const BUDGETS = [['0', '1000', 'NT$1,000 以下'], ['1000', '3000', 'NT$1,000–3,000'], ['3000', '10000', 'NT$3,000–10,000'], ['10000', '30000', 'NT$10,000–30,000'], ['30000', '100000', 'NT$30,000 以上']] as const;
 
-export function GiftFinder({ occasions, interests }: { occasions: Array<{ key: string; label: string }>; interests: Array<{ key: string; label: string }> }) {
-  const [occasion, setOccasion] = useState('birthday');
+export function GiftFinder({ occasions, interests, initialOccasion = 'birthday' }: { occasions: Array<{ key: string; label: string }>; interests: Array<{ key: string; label: string }>; initialOccasion?: string }) {
+  const [occasion, setOccasion] = useState(initialOccasion);
   const [picked, setPicked] = useState<string[]>([]);
   const [budget, setBudget] = useState(2);
   const [res, setRes] = useState<{ ideas: Idea[]; relaxed: boolean } | null>(null);
