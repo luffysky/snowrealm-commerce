@@ -1,0 +1,84 @@
+# SnowRealm Commerce 交接說明
+
+更新：2026-11-29（第 11 輪）
+
+- **GitHub：** https://github.com/luffysky/snowrealm-commerce（`main`）
+- **本機路徑：** `D:\SnowRealmRebirth\snowrealm-commerce`
+- **產品規格：** `SnowRealm_Commerce_SPEC_V1.1_zh-TW.md`
+  - 不在 repo 裡。交接壓縮檔有附在 `spec/` 底下；原檔在 Owner 的電腦。
+- **完整進度：** `docs/TODO.md`
+- **工作規則與注意事項：** `CLAUDE.md`
+
+## 目前狀態
+
+- **完成到哪裡：**
+  - P0 基礎、P1（Discover、Catalog、Affiliate、Content、SEO、Market Radar 基礎與研究流程）大致完成。
+  - P2 已完成：八大工具中的 T01、T02、T03、T05、T06、T07、T08（分享／匯出），以及買家中心與隱私請求。
+- **測試與 CI：**
+  - 182 個單元／整合測試；68 個 Playwright E2E＋axe 無障礙檢查（桌面＋手機）。
+  - GitHub Actions 三個工作都綠燈：check、e2e、secrets-history。
+- **效能：**
+  - 所有頁面 LCP、CLS 都達標；手機 TBT 8 頁中 6 頁達標。
+  - 詳見 `docs/perf.md`。
+- **資料：** 全部是合成資料，沒有任何真實金流、真實個資或爬取。
+
+## 每一輪做了什麼
+
+| 輪 | 內容 |
+|---|---|
+| 1–2 | Monorepo、RLS 多租戶、vertical slice（首頁 → 商品 → 聯盟點擊 → 報表匯入 → 成效）、依參考圖改版 |
+| 3 | 內容工作流（草稿 → 審核 → 核准綁雜湊 → 排程 → 發布）、SEO／GEO／AEO 編輯與 AI 輔助、PC Builder、預算計算 |
+| 4 | 送禮推薦、優惠探索、首頁輪播、Favicon／PWA、RWD、修正開發環境不斷自動重整 |
+| 5 | 部落格：目錄、閱讀進度、系列文章、中文搜尋、提示框、預覽連結、RSS |
+| 6 | 留言審核、願望清單分享／匯出、Playwright＋axe、CI e2e |
+| 7 | Market Radar 基礎（來源授權矩陣、觀測、購物節日曆）、金鑰掃描、首頁橫幅照片 |
+| 8 | 買家中心 `/me`、同意紀錄、隱私請求（查詢／下載／更正／刪除）、刪除帳本與備份還原演練 |
+| 9 | 商機看板、實驗事前登記、競品矩陣 |
+| 10 | 匿名問卷與訪談（k 匿名報表、撤回代碼）、效能量測與第一輪優化 |
+| 11 | 手機 TBT：找到主因是字型造成的排版成本；改用系統字型並延後排版首屏以下內容 |
+
+## 建議接下來的順序（不需要外部授權，可以直接做）
+
+1. **Outbox dispatcher（P0）**
+   - 內容：重試＋指數退避、DLQ、人工 replay、inbox 去重。
+   - 目前事件只寫進 `outbox` 表，沒有人送出去。
+2. **Vault 介面（P0）**
+   - 定義 `vault://` 參照的解析介面。開發環境用本機加密檔，正式環境再接 KMS／Vault。
+3. **基礎 AI 購物顧問（T04）**
+   - 比照 SEO AI 的做法：先做規則式顧問（依預算、用途、規格篩選，附理由與來源）。
+   - AI Gateway 金鑰到位後再接模型；要有每月額度與成本上限。
+4. **翻新品／耐用性比較、評論摘要框架（P2）**
+   - 評論資料要有授權來源，先用合成資料做好框架與「未知」標示。
+5. **創作者品牌站（P3）**
+   - `/c/<slug>` 創作者選物頁，沿用既有的連結歸屬規則（不換聯盟 ID、不抽佣）。
+   - 自訂網域之後再做。
+6. **選購指南與文章頁的手機 TBT（245／332 ms）**
+   - 剩下的成本來自標題襯線字＋粗體。
+   - 要改字型會動到設計，**需要 Owner 同意**；建議先看上線後的真實 INP 再決定。
+
+## 需要 Owner 或外部授權（`[!]`）
+
+- **Owner 要做或決定：**
+  - 節日日期：要對照官方公告，一筆筆在 `/admin/radar` 確認（需要官方公告網址）。
+- **外部資源：**
+  - Neon 正式資料庫（`app_definer` 角色）。
+  - SnowRealm Identity OIDC：正式登入、重新驗證、跨裝置同步、作者身分都靠它。
+  - AI Gateway 金鑰：`AI_GATEWAY_API_KEY`、`AI_SEO_MODEL`。
+  - 聯盟平台授權（蝦皮、Amazon 等）與研究來源授權（Google Trends 等）。
+  - 寄信服務：電子報、降價通知要用。
+- **正式環境要設定的變數：** `CRON_SECRET`、`COMMENT_SALT`、`RESEARCH_SALT`、`STEPUP_SECRET`（見 `.env.example`）。
+
+## 怎麼跑
+
+```bash
+pnpm install
+pnpm dev                    # http://localhost:3100，開發登入 /dev/login?as=official|creatorB|buyer
+pnpm typecheck && pnpm test && pnpm build && pnpm scan:secrets
+pnpm exec playwright install chromium && pnpm e2e    # 沒有本機 Chrome 時（例如雲端）
+```
+
+## 給新的 Claude Code 對話（手機或雲端）
+
+開新對話，選 repo `luffysky/snowrealm-commerce`，第一句貼這段：
+
+> 這是 SnowRealm Commerce。先讀 `CLAUDE.md`、`docs/HANDOFF.md`、`docs/TODO.md`。照 HANDOFF 的「建議接下來的順序」從第 1 項開始做。用繁體中文回覆；每輪更新 `docs/TODO.md` 並列出完整 TODO；改完跑 typecheck、test、build、scan:secrets（有改畫面再跑 e2e）；先在本機 commit，問我之後才 push。

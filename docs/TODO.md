@@ -4,6 +4,8 @@
 
 最後更新：2026-11-29（第 11 輪）
 
+交接與下一步建議順序：`docs/HANDOFF.md`；工作規則：`CLAUDE.md`。
+
 ## P0 基礎
 - [x] Monorepo、模組化單體、ADR-001、README（SR-001）
 - [x] 16 個模組 manifest 與依賴驗證

@@ -1,0 +1,52 @@
+# SnowRealm Commerce — working notes for Claude
+
+Modular monolith built from **SPEC V1.1 (zh-TW)**. Owner speaks Traditional Chinese.
+
+## How to work with the owner
+- **Reply in Traditional Chinese.**
+- Progress lives in `docs/TODO.md` (`[x]` done and verified, `[ ]` open, `[~]` partial, `[!]` blocked on outside access or an owner decision).
+  - **Update it every round and paste the full list at the end of every reply.**
+- "照你安排繼續往後做" means: pick the next open item from `docs/TODO.md` (skip `[!]`), do it end to end, then report.
+- **Git:** commit locally, then ask before pushing. The owner answers "Push". After a push, check that the GitHub Actions run passes.
+- **Never change these without asking:** design (mockups use a forest green / gold / mountain theme), fonts, or anything that needs real accounts, keys or money.
+
+## Product rules (from the SPEC — don't break them)
+- **Data:** all of it is synthetic. No real payments, no real personal data, no scraping.
+- **Unknown is not zero.** A missing price, fee or spec is shown as unknown.
+- **Commerce:** no commission-based ranking. A creator's affiliate link is never swapped for ours.
+- **Content and research approvals** are bound to a content hash or version. A publicly shown number needs a source, a period and a licence. Anything unlicensed fails closed.
+- **Privacy:** no email or IP stored for anonymous features. Free text is redacted. Small groups are suppressed in reports.
+
+## Commands
+```bash
+pnpm install
+pnpm dev                     # http://localhost:3100 (DEV_AUTH=1; sign in via /dev/login?as=official|creatorB|buyer)
+pnpm typecheck && pnpm test  # vitest: unit + integration on in-memory PGlite
+pnpm build
+pnpm check:modules           # module manifests (modules/core/src/registry.ts)
+pnpm scan:secrets
+PW_CHANNEL=chrome pnpm e2e   # Playwright + axe; no local Chrome (e.g. cloud): pnpm exec playwright install chromium, then pnpm e2e
+node scripts/perf.mjs http://localhost:3200   # CWV + load against `next start` (see docs/perf.md)
+```
+Before reporting done, run: typecheck, test, build, scan:secrets. Also run e2e when UI changed.
+
+## Architecture gotchas
+- **Layout:** `apps/discover` is Next.js 16, App Router, Turbopack. Logic lives in `modules/*` (`@sr/catalog`, `@sr/content`, `@sr/market-radar`, `@sr/privacy`, `@sr/tools`…). Database code is in `packages/db`.
+- **Database (PGlite)**
+  - The dev DB is embedded PGlite in the OS temp dir. It must stay outside the repo, or the file watcher reloads in a loop.
+  - During `next build`, each worker uses its own in-memory DB.
+  - Delete `<temp>/snowrealm-commerce-dev/pglite` to reset it.
+- **Migrations**
+  - They live in `packages/db/src/migrations.ts` and are append-only (`0001`…`0011`).
+  - Every tenant table gets RLS with FORCE.
+  - Anonymous writes go only through narrow `SECURITY DEFINER` functions.
+  - Make CHECK constraints NULL-safe with `coalesce(..., false)`.
+  - New permissions go into the seed and are also inserted conditionally in the migration, so existing DBs pick them up.
+- **Access helpers:** `withTenant` (tenant RLS), `withUser` (self rows), `withPublic` (anonymous). The tenant always comes from the membership, never from a client header.
+- **OpenAPI:** every `route.ts` must be documented in `packages/contracts/openapi.yaml`. A contract test enforces this.
+- **Client components:** import money helpers from `@sr/contracts/money` (the root entry pulls zod into the browser). Import wishlist helpers from `@sr/tools/wishlist`.
+- **Art:** illustrations are static cached SVG files (`/art/landscape-*.svg`, `/art/p/<kind>-<rrggbb>.svg`). Don't inline large SVGs. Banners are in `public/banners` (the `-960` files are for phones).
+- **Shell:** on Windows Git Bash, prefer the Write/Edit tools or small script files over long heredocs with escapes. Use `MSYS_NO_PATHCONV=1` when passing `/paths` as arguments.
+
+## Blocked (`[!]`) — needs the owner or outside access
+Neon production DB, SnowRealm Identity OIDC (real login, step-up, cross-device sync), AI Gateway keys, affiliate-platform and research-source licences. Production env vars: `CRON_SECRET`, `COMMENT_SALT`, `RESEARCH_SALT`, `STEPUP_SECRET` (see `.env.example`).
