@@ -22,7 +22,7 @@
 - [x] Vault 介面（`@sr/vault`）：`vault://t/<租戶>/<類型>/<id>` 參照解析、本機 AES-256-GCM（每次新 nonce、AAD 綁參照與金鑰版本、金鑰輪替＋重新加密、撤銷）、讀取需用途並比對租戶、`SecretValue` 一律顯示 `[redacted]`；聯盟帳號憑證改走 Vault（DB CHECK 要求參照屬於同一租戶）；正式環境沒設定 adapter 一律拒絕
 - [!] 正式 Vault adapter（KMS／託管 Vault，需選定供應商與帳號）
 - [x] Vault 存取紀錄寫入稽核表（`vaultAuditRecorder`；只記參照、用途與結果，不記內容；app 端統一由 `lib/vault.ts` 開啟）
-- [ ] Vault 金鑰輪替排程（目前可手動 `rekey`）（接上第一個實際使用憑證的功能時一起做）
+- [x] Vault 金鑰到期提醒：記錄每個金鑰版本第一次使用的時間，超過 180 天在資料保存後台提示輪替（輪替與 `rekey` 仍為手動）
 - [x] Secret scanning / SCA 加入 CI（`pnpm scan:secrets` 掃目前檔案、gitleaks 掃完整歷史、`pnpm audit` 高風險以上即失敗）
 - [x] CI 的 gitleaks 歷史掃描實際通過（ee30cfa：check、e2e、secrets-history 全綠）
 - [x] Outbox dispatcher（SPEC §21）：至少一次投遞、指數退避重試（30 秒起加倍、上限 6 小時、含抖動）、8 次失敗移入失敗佇列（DLQ）、人工重送（驗證版本、舊版本需另外確認、寫入稽核）、每個訂閱者 inbox 去重、同一對象依版本順序；Cron `/api/cron/dispatch-outbox`（每 5 分鐘，需 `CRON_SECRET`）、後台 `/admin/outbox`
@@ -98,7 +98,9 @@
 - [x] 站點審核（SPEC：draft → verified → published）：第一次公開前送審，官方在 `/admin/sites` 核准或退回（退回需原因、創作者看得到）；核准綁定送審內容的雜湊，送審後或核准後改過內容都要重送；之後的更新照常發布；DB trigger 擋創作者自行核准或未驗證就公開；既有已公開站點視為已驗證
 - [!] 自訂網域：Owner 會在 Vercel 自行設定（第 19 輪 Owner 指示先不做）
 - [x] Page Builder 第一步：品牌站首頁改成區塊（精選、文章、關於、單一商品），zod 驗證、不收 HTML／腳本、最多 12 個；上移／下移／移除／新增；草稿預覽 `/admin/site/preview`；每次發布存版本，可把舊版還原到草稿再發布
-- [ ] Page Builder 後續：拖曳排序、手機／桌面切換預覽、各市場獨立配置、排程發布
+- [x] 預覽切換手機／桌面（手機為 390px 同源 iframe，只有預覽框路徑允許被本站嵌入）
+- [x] 品牌站排程發布：綁定排程當下的草稿雜湊，排程後改內容、站點被暫停或不能發布時，時間到會取消並告知原因；接上既有排程 Cron
+- [ ] Page Builder 後續：拖曳排序、各市場獨立配置
 - [x] Academy 教學第一步：`/academy`（課程）→ 課程頁 → 章節頁（上一課／下一課）；章節就是走審核流程的文章（`channel = academy`，不會出現在選購指南、搜尋、RSS、sitemap 的文章區）；草稿章節不公開；課程至少一個已發布章節才能公開；只有官方工作空間能管理課程（DB 公開規則也只認官方）；創作者在 `/admin/academy` 自己標記讀完（只記本人、本工作空間，不追蹤讀者）；`GET /v1/academy/courses`；合成課程「創作者入門」3 課＋1 課草稿
 - [ ] Academy 後續：測驗／完成證明、各市場版本、影片章節
 
@@ -111,9 +113,9 @@
 - [ ] 自有品牌、企業 SaaS（P9）
 
 ## 品質
-- [x] 單元與整合測試（289 項）
+- [x] 單元與整合測試（296 項）
 - [x] 手機 375px／桌面 1440px 無橫向捲動
-- [x] Playwright E2E + axe 無障礙檢查（QA-11）：14 個公開頁面＋買家中心、Market Radar、隱私後台 × 桌面／手機（98 項，含創作者學院、站點審核流程、含事件投遞後台、AI 購物顧問、商品頁證據區、創作者品牌站、Page Builder 與站點治理、資料保存後台），WCAG 2.1 AA 無嚴重問題；CI 已加 e2e job
+- [x] Playwright E2E + axe 無障礙檢查（QA-11）：14 個公開頁面＋買家中心、Market Radar、隱私後台 × 桌面／手機（102 項，含預覽切換與排程發布、含創作者學院、站點審核流程、含事件投遞後台、AI 購物顧問、商品頁證據區、創作者品牌站、Page Builder 與站點治理、資料保存後台），WCAG 2.1 AA 無嚴重問題；CI 已加 e2e job
 - [x] 負載與 CWV 量測（`scripts/perf.mjs`、`docs/perf.md`）：所有頁面 LCP／CLS 達標；首頁手機 LCP 9.3 s → 2.3 s、HTML 947 → 237 KB、吞吐量 49 → 61 req/s
 - [x] 手機 TBT：找到主因是版面計算（字型 fallback），不是 JS；內文改通用字型＋首屏以下延後排版，達標頁面 1／8 → 6／8
 - [ ] `/journal`、文章頁手機 TBT 245／332 ms：剩下的是標題襯線字＋粗體的字型成本；上線後先看 field INP 再決定是否改設計
