@@ -18,6 +18,8 @@ export async function seedSites(db: Db): Promise<void> {
       `insert into sites (id, tenant_id, slug, status, title, tagline, about, theme, seo_description, published, published_version, published_at)
        values ($1,$2,'creator-b','published',$3,$4,$5,$6,$7,$8,1,'2026-11-28T02:00:00Z') on conflict (id) do nothing`,
       [SITE_IDS.creatorB, IDS.tenants.creatorB, snapshot.title, snapshot.tagline, snapshot.about, snapshot.theme, snapshot.seo_description, JSON.stringify(snapshot)]);
+    await q.query(`insert into site_versions (site_id, tenant_id, version, snapshot, published_by, published_at) values ($1,$2,1,$3,$4,'2026-11-28T02:00:00Z') on conflict do nothing`,
+      [SITE_IDS.creatorB, IDS.tenants.creatorB, JSON.stringify(snapshot), IDS.users.creatorB]);
     const has = await q.query(`select 1 from tenant_recommendations where tenant_id = $1 and variant_id = $2`, [IDS.tenants.creatorB, IDS.variant(107)]);
     if (!has.rows.length) {
       await q.query(`insert into tenant_recommendations (tenant_id, variant_id, link_id, editorial_note, status) values ($1,$2,null,$3,'featured')`,

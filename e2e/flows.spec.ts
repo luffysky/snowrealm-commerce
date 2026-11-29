@@ -1,4 +1,5 @@
 /** User flows over synthetic data: blog reading tools, comments + moderation, wishlist share. */
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
 const ARTICLE = '/journal/snowrealm-official/laptop-buying-guide-2026';
@@ -273,4 +274,73 @@ test('unknown or unpublished creator site is a 404', async ({ page }) => {
   const r = await page.goto('/c/no-such-creator');
   expect(r?.status()).toBe(404);
   expect((await page.request.get('/v1/sites/no-such-creator')).status()).toBe(404);
+});
+
+test('page builder: reorder and add blocks, preview the draft, publish; platform desk can suspend and lift', async ({ browser }) => {
+  const creatorCtx = await browser.newContext();
+  const creator = await creatorCtx.newPage();
+  await creator.goto('/dev/login?as=creatorB&next=/admin/site');
+  await creator.goto('/admin/site?workspace=creator-b', { waitUntil: 'networkidle' });
+  const items = creator.locator('.block-item');
+  // leftovers from an interrupted earlier run would make "add" fail (same product twice): remove them first
+  while (await items.filter({ hasText: 'Solace Quiet 1000' }).count()) {
+    const n = await items.evaluateAll((els) => els.findIndex((e) => e.textContent?.includes('Solace Quiet 1000')));
+    await creator.getByRole('button', { name: `移除第 ${n + 1} 個區塊（單一商品）` }).click();
+    await expect(creator.getByRole('status')).toContainText('版面已更新');
+  }
+  if (await creator.getByRole('button', { name: '發布目前草稿' }).isEnabled()) {
+    await creator.getByRole('button', { name: '發布目前草稿' }).click();
+    await expect(creator.getByRole('status')).toContainText('已發布');
+  }
+  const before = await items.count();
+  // add a single-product block, then move it to the top
+  await creator.getByLabel('區塊類型').selectOption('product');
+  await creator.getByLabel('商品（單一商品區塊）').selectOption({ label: 'Solace Quiet 1000 降噪耳機' });
+  await creator.getByLabel('一句話推薦').fill('E2E 測試推薦');
+  await creator.getByRole('button', { name: '新增區塊' }).click();
+  await expect(creator.getByRole('status')).toContainText('版面已更新');
+  await expect(items).toHaveCount(before + 1);
+  for (let i = before; i > 0; i--) {
+    await creator.getByRole('button', { name: `上移第 ${i + 1} 個區塊（單一商品）` }).click();
+    await expect(creator.getByRole('status')).toContainText('版面已更新');
+  }
+  await expect(items.first()).toContainText('單一商品');
+  // preview shows the draft; the public page does not yet
+  await creator.goto('/admin/site/preview?workspace=creator-b');
+  await expect(creator.getByText('預覽（尚未發布）')).toBeVisible();
+  await expect(creator.getByLabel('推薦：Solace Quiet 1000 降噪耳機')).toBeVisible();
+  const ax = await new AxeBuilder({ page: creator }).withTags(['wcag2a', 'wcag2aa']).exclude('nextjs-portal').analyze();
+  expect(ax.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes[0]?.target.join(' ')}`)).toEqual([]);
+  await creator.goto('/c/creator-b');
+  await expect(creator.getByLabel('推薦：Solace Quiet 1000 降噪耳機')).toHaveCount(0);
+  await creator.goto('/admin/site?workspace=creator-b');
+  await creator.getByRole('button', { name: '發布目前草稿' }).click();
+  await expect(creator.getByRole('status')).toContainText('已發布');
+  await creator.goto('/c/creator-b');
+  await expect(creator.getByLabel('推薦：Solace Quiet 1000 降噪耳機')).toBeVisible();
+  // clean up: remove the block again and publish, so reruns start from the same layout
+  await creator.goto('/admin/site?workspace=creator-b');
+  await creator.getByRole('button', { name: '移除第 1 個區塊（單一商品）' }).click();
+  await creator.getByRole('button', { name: '發布目前草稿' }).click();
+  await expect(creator.getByRole('status')).toContainText('已發布');
+
+  const staffCtx = await browser.newContext();
+  const staff = await staffCtx.newPage();
+  await staff.goto('/dev/login?as=official&next=/admin/sites');
+  await staff.goto('/admin/sites', { waitUntil: 'networkidle' });
+  await expect(staff.getByRole('heading', { name: '品牌站治理', level: 1 })).toBeVisible();
+  await staff.getByLabel('暫停 creator-b 的原因').fill('E2E 合成測試：暫停');
+  await staff.getByLabel('輸入 creator-b 確認暫停').fill('creator-b');
+  await staff.getByRole('button', { name: '暫停' }).click();
+  await expect(staff.getByRole('status')).toContainText('已暫停');
+  expect((await staff.request.get('/v1/sites/creator-b')).status()).toBe(404);
+  await creator.goto('/admin/site?workspace=creator-b');
+  await expect(creator.getByText('平台暫停原因：E2E 合成測試：暫停')).toBeVisible();
+  await staff.getByRole('button', { name: '解除暫停' }).click();
+  await expect(staff.getByRole('status')).toContainText('已恢復');
+  await creator.goto('/admin/site?workspace=creator-b');
+  await creator.getByRole('button', { name: '儲存並發布' }).click();
+  await expect(creator.getByRole('status')).toContainText('已儲存並發布');
+  expect((await creator.request.get('/v1/sites/creator-b')).status()).toBe(200);
+  await creatorCtx.close(); await staffCtx.close();
 });

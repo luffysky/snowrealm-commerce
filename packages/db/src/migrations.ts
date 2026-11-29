@@ -1368,6 +1368,41 @@ revoke all on function public_site_picks(text) from public;
 grant execute on function public_site_picks(text) to app_runtime;
 `;
 
+/**
+ * Page Builder, first step (SPEC §07 Creator Sites, §28 Page Builder): the home page of a creator site is an ordered
+ * list of blocks (picks / articles / about / product). The app validates blocks against a fixed schema (no HTML,
+ * scripts or iframes); the DB caps the size. Every publish is kept in site_versions so an earlier version can be
+ * restored into the draft. site:moderate lets the platform desk suspend / lift sites.
+ */
+const m0016_site_blocks = `
+alter table sites add column blocks jsonb not null default '[{"type":"picks"},{"type":"articles"},{"type":"about"}]'
+  check (jsonb_typeof(blocks) = 'array' and jsonb_array_length(blocks) between 1 and 12 and length(blocks::text) <= 8000);
+grant update (blocks) on sites to app_runtime;
+
+create table site_versions (
+  site_id uuid not null references sites(id),
+  tenant_id uuid not null references tenants(id),
+  version int not null check (version >= 1),
+  snapshot jsonb not null,
+  published_by uuid,
+  published_at timestamptz not null default now(),
+  primary key (site_id, version)
+);
+alter table site_versions enable row level security;
+alter table site_versions force row level security;
+create policy site_versions_tenant on site_versions using (tenant_id = app_tenant_id()) with check (tenant_id = app_tenant_id());
+grant select, insert on site_versions to app_runtime;
+
+insert into site_versions (site_id, tenant_id, version, snapshot, published_at)
+  select id, tenant_id, published_version, published, coalesce(published_at, now()) from sites where published is not null and published_version > 0
+  on conflict do nothing;
+
+insert into permissions (permission_key, description)
+  select 'site:moderate', '平台站點治理（暫停／恢復品牌站）' where exists (select 1 from roles where role_key = 'owner') on conflict do nothing;
+insert into role_permissions (role_key, permission_key)
+  select 'owner', 'site:moderate' where exists (select 1 from roles where role_key = 'owner') on conflict do nothing;
+`;
+
 export const MIGRATIONS: Migration[] = [
   { id: '0001_core', sql: m0001_core },
   { id: '0002_merchandising', sql: m0002_merchandising },
@@ -1384,4 +1419,5 @@ export const MIGRATIONS: Migration[] = [
   { id: '0013_vault_refs', sql: m0013_vault_refs },
   { id: '0014_evidence', sql: m0014_evidence },
   { id: '0015_sites', sql: m0015_sites },
+  { id: '0016_site_blocks', sql: m0016_site_blocks },
 ];

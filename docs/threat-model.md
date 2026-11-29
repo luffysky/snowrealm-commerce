@@ -22,6 +22,7 @@
 | 顧問輸入的個資 | 輸入文字只用於當次回答，不寫入資料庫或 log；限流 30 次／分 | `apps/discover/src/app/v1/tools/advisor/route.ts` | 接模型時送出前去個資 |
 | 評論資料未授權或以少數意見誤導 | 只存統計不存評論內容；需來源 `review_license = licensed`、資料已驗證、樣本 ≥30、市場旗標開啟才顯示，否則回傳原因；面向少於 10 次提及不顯示；撤銷或過期立即下架；台灣預設關閉 | `tests/evidence.test.ts` | 真實來源授權審核流程 |
 | 整新／二手價格冒充最低價 | 整新、二手、福利品另存 `refurbished_offers`，搜尋、比價、工具、SEO 都讀不到；保固未提供顯示「未知」 | `tests/evidence.test.ts`、`e2e/a11y.spec.ts` | — |
+| Page Builder 注入 | 版面只接受 4 種區塊的 JSON（zod strict，未知欄位拒絕），由固定元件繪製；DB 限制陣列長度與大小；區塊文字同樣去 HTML／網址；單一商品區塊只能指向已上架商品，購買按鈕只用創作者自己的連結 | `tests/site-builder.test.ts` | 拖曳編輯器上線時重新檢查 |
 | 創作者品牌站濫用（XSS、偷換連結、未審內容外流） | 創作者文字只收純文字（移除 HTML、網址、控制與雙向字元），固定主題色；讀者只看到發布快照；精選只透過 SECURITY DEFINER 函式讀出已審核／精選項目與「同一租戶」的有效連結；頁面固定顯示合作揭露；平台可暫停，DB trigger 擋創作者自行解除；停權租戶整站不顯示 | `tests/sites.test.ts`、`e2e/flows.spec.ts` | 平台治理後台、自訂網域 DNS 驗證 |
 | 開放重新導向（開發登入） | `next` 只接受站內相對路徑，擋 `//host` 與反斜線 | `apps/discover/src/app/dev/login/route.ts` | — |
 | 研究結論造假／挑數據 | 實驗計畫登記後由 DB trigger 鎖定（含 plan hash）；未到期或樣本不足只能「無法判定」；結果只能追加且需區間；商機核准需全部證據已驗證且來源授權，核准綁內容雜湊；CHECK 以 coalesce 防 NULL 繞過 | `tests/research.test.ts` | 第二人覆核（需多位官方成員） |

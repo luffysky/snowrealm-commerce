@@ -952,3 +952,12 @@ a.creator { text-decoration: none; }
 a.creator:hover { border-color: var(--gold-2); }
 .theme-pick label.chip { flex-direction: row; }
 .box .theme-pick input[type="radio"] { padding: 0; border: 0; width: auto; margin: 0; accent-color: var(--forest); }
+.site-product { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: var(--sp-4); align-items: center; }
+.site-product-art { display: block; border-radius: var(--r-2); overflow: hidden; background: var(--paper-2); }
+@media (max-width: 560px) { .site-product { grid-template-columns: minmax(0, 1fr); } .site-product-art { max-width: 220px; } }
+a[aria-disabled="true"] { pointer-events: none; opacity: .6; }
+.block-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; counter-reset: blk; }
+.block-item { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-2); background: var(--surface); }
+.block-item::before { counter-increment: blk; content: counter(blk); font-weight: 700; color: var(--forest); margin-right: 4px; }
+.block-item > span:first-child { flex: 1 1 200px; }
+.theme-pick label.chip { color: var(--forest); }

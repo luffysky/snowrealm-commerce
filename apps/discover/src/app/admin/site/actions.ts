@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { ProblemError } from '@sr/contracts';
 import { withTenant } from '@sr/db';
-import { publishSite, saveSiteDraft, unpublishSite, type SiteTheme } from '@sr/sites';
+import { getOwnSite, publishSite, restoreSiteVersion, saveSiteBlocks, saveSiteDraft, unpublishSite, type SiteBlock, type SiteTheme } from '@sr/sites';
 import { getDb } from '@/lib/db.ts';
 import { requireTenant } from '@/lib/session.ts';
 
@@ -25,6 +25,36 @@ export async function siteAction(form: FormData) {
         if (op === 'save_publish') await publishSite(q, ctx);
       });
       ok = op === 'save_publish' ? '已儲存並發布' : '草稿已儲存（尚未發布）';
+    } else if (op.startsWith('block_')) {
+      await withTenant(db, ctx, async (q) => {
+        const site = await getOwnSite(q);
+        if (!site) throw new ProblemError('not_found', '請先建立品牌站');
+        const blocks: SiteBlock[] = [...site.blocks];
+        const i = Number(str(form, 'i'));
+        const valid = Number.isInteger(i) && i >= 0 && i < blocks.length;
+        if (op === 'block_up' && valid && i > 0) [blocks[i - 1], blocks[i]] = [blocks[i]!, blocks[i - 1]!];
+        else if (op === 'block_down' && valid && i < blocks.length - 1) [blocks[i + 1], blocks[i]] = [blocks[i]!, blocks[i + 1]!];
+        else if (op === 'block_remove' && valid) blocks.splice(i, 1);
+        else if (op === 'block_add') {
+          const type = str(form, 'type');
+          const title = str(form, 'title').trim();
+          const limit = Number(str(form, 'limit')) || undefined;
+          if (type === 'product') blocks.push({ type: 'product', product_id: str(form, 'product_id'), ...(str(form, 'note').trim() ? { note: str(form, 'note').trim() } : {}) });
+          else if (type === 'picks' || type === 'articles') blocks.push({ type, ...(title ? { title } : {}), ...(limit ? { limit } : {}) });
+          else if (type === 'about') blocks.push({ type: 'about', ...(title ? { title } : {}) });
+          else throw new ProblemError('bad_request', '請選擇區塊類型');
+        } else throw new ProblemError('bad_request', '無法調整這個區塊');
+        if (blocks.length === 0) throw new ProblemError('bad_request', '首頁至少要保留一個區塊');
+        await saveSiteBlocks(q, ctx, blocks);
+      });
+      ok = '版面已更新（草稿）';
+    } else if (op === 'restore') {
+      const v = Number(str(form, 'version'));
+      await withTenant(db, ctx, (q) => restoreSiteVersion(q, ctx, v));
+      ok = `已把第 ${v} 版還原到草稿，確認後按「發布」才會公開`;
+    } else if (op === 'publish') {
+      await withTenant(db, ctx, (q) => publishSite(q, ctx));
+      ok = '已發布';
     } else if (op === 'unpublish') {
       await withTenant(db, ctx, (q) => unpublishSite(q, ctx));
       ok = '已下架，公開頁面不再顯示';

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { withTenant, withUser } from '@sr/db';
-import { getOwnSite, SITE_LIMITS, SITE_THEMES } from '@sr/sites';
+import { BLOCK_TYPES, getOwnSite, listSiteVersions, MAX_BLOCKS, SITE_LIMITS, SITE_THEMES } from '@sr/sites';
 import { getDb } from '@/lib/db.ts';
 import { when } from '@/lib/format.ts';
 import { devAuthEnabled, getSession } from '@/lib/session.ts';
@@ -20,7 +20,11 @@ export default async function SiteAdmin({ searchParams }: { searchParams: Promis
   const perms = await withUser(db, session.user.id, async (q) =>
     (await q.query<{ permission_key: string }>(`select permission_key from role_permissions where role_key = $1`, [m.role_key])).rows.map((r) => r.permission_key));
   if (!perms.includes('site:manage')) return <div className="wrap page-pad"><h1>品牌站</h1><p className="notice">你的角色沒有「管理站點」權限。</p></div>;
-  const site = await withTenant(db, { tenantId: m.tenant_id, userId: session.user.id }, (q) => getOwnSite(q));
+  const { site, versions, products } = await withTenant(db, { tenantId: m.tenant_id, userId: session.user.id }, async (q) => ({
+    site: await getOwnSite(q), versions: await listSiteVersions(q),
+    products: (await q.query<{ id: string; name: string }>(`select id, name from products where status = 'published' order by name`)).rows,
+  }));
+  const productName = new Map(products.map((p) => [p.id, p.name]));
   const v = site ?? { slug: m.tenant_slug, title: m.tenant_name.slice(0, SITE_LIMITS.title), tagline: '', about: '', theme: 'forest' as const, seo_description: '' };
 
   return (
@@ -36,6 +40,7 @@ export default async function SiteAdmin({ searchParams }: { searchParams: Promis
           {site.published_version > 0 && <>・目前公開版本 v{site.published_version}{site.published_at && `（${when(site.published_at)}）`}</>}
           {site.has_unpublished_changes && site.published_version > 0 && <>・<span style={{ color: 'var(--warn)' }}>有尚未發布的修改</span></>}
           {site.status === 'published' && <>・<Link href={`/c/${site.slug}`}><u>查看公開頁</u></Link></>}
+          ・<Link href={`/admin/site/preview?workspace=${m.tenant_slug}`}><u>預覽草稿</u></Link>
         </p>
       )}
       {site?.status === 'suspended' && <p className="notice err" style={{ marginTop: 8 }}>平台暫停原因：{site.suspended_reason}</p>}
@@ -70,6 +75,76 @@ export default async function SiteAdmin({ searchParams }: { searchParams: Promis
           <button className="btn btn-outline btn-sm" type="submit" name="op" value="unpublish">下架公開頁</button>
         </form>
       )}
+      {site && (
+        <section className="panel box stack" style={{ marginTop: 16, maxWidth: 720 }} aria-labelledby="layout-h">
+          <h2 id="layout-h" style={{ margin: 0 }}>首頁版面</h2>
+          <p className="tiny muted" style={{ margin: 0 }}>區塊由上到下排列，最多 {MAX_BLOCKS} 個；只能用下列區塊，不接受 HTML 或程式碼。調整後是草稿，要按「發布」才會公開。</p>
+          <ol className="block-list">
+            {site.blocks.map((b, i) => (
+              <li key={i} className="block-item">
+                <span><b>{BLOCK_TYPES[b.type].label}</b>
+                  <span className="tiny muted">
+                    {b.type === 'product' ? `・${productName.get(b.product_id) ?? '商品已下架'}${b.note ? `・「${b.note}」` : ''}`
+                      : `${'title' in b && b.title ? `・標題「${b.title}」` : ''}${'limit' in b && b.limit ? `・最多 ${b.limit} 項` : ''}`}
+                  </span>
+                </span>
+                <span className="mod-actions">
+                  {(['block_up', 'block_down', 'block_remove'] as const).map((op) => (
+                    <form key={op} action={siteAction}>
+                      <input type="hidden" name="workspace" value={m.tenant_slug} /><input type="hidden" name="i" value={i} />
+                      <button className="btn btn-outline btn-sm" type="submit" name="op" value={op}
+                        disabled={(op === 'block_up' && i === 0) || (op === 'block_down' && i === site.blocks.length - 1) || (op === 'block_remove' && site.blocks.length === 1)}
+                        aria-label={`${op === 'block_up' ? '上移' : op === 'block_down' ? '下移' : '移除'}第 ${i + 1} 個區塊（${BLOCK_TYPES[b.type].label}）`}>
+                        {op === 'block_up' ? '上移' : op === 'block_down' ? '下移' : '移除'}
+                      </button>
+                    </form>
+                  ))}
+                </span>
+              </li>
+            ))}
+          </ol>
+          <form action={siteAction} className="mod-actions">
+            <input type="hidden" name="workspace" value={m.tenant_slug} />
+            <select name="type" aria-label="區塊類型" defaultValue="product">
+              {Object.entries(BLOCK_TYPES).map(([k, t]) => <option key={k} value={k}>{t.label}</option>)}
+            </select>
+            <select name="product_id" aria-label="商品（單一商品區塊）">
+              {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+            <input name="note" maxLength={140} placeholder="一句話推薦（單一商品）" aria-label="一句話推薦" />
+            <input name="title" maxLength={40} placeholder="區塊標題（選填）" aria-label="區塊標題" />
+            <input name="limit" type="number" min={1} max={12} placeholder="最多幾項" aria-label="最多顯示幾項" style={{ flex: '0 1 110px' }} />
+            <button className="btn btn-outline btn-sm" type="submit" name="op" value="block_add" disabled={site.blocks.length >= MAX_BLOCKS}>新增區塊</button>
+          </form>
+          <form action={siteAction}>
+            <input type="hidden" name="workspace" value={m.tenant_slug} />
+            <button className="btn btn-ink btn-sm" type="submit" name="op" value="publish" disabled={site.status === 'suspended' || !site.has_unpublished_changes}>發布目前草稿</button>
+          </form>
+        </section>
+      )}
+
+      {versions.length > 0 && (
+        <section className="panel box" style={{ marginTop: 16, maxWidth: 720 }} aria-labelledby="ver-h">
+          <h2 id="ver-h" style={{ marginTop: 0 }}>發布紀錄</h2>
+          <ul className="cost-list">
+            {versions.map((v) => (
+              <li key={v.version}>
+                <span>v{v.version}・{v.title}・{v.block_count} 個區塊{v.live && '（目前公開）'}</span>
+                <span className="mod-actions">
+                  <span className="tiny muted">{when(v.published_at)}</span>
+                  {!v.live && (
+                    <form action={siteAction}>
+                      <input type="hidden" name="workspace" value={m.tenant_slug} /><input type="hidden" name="version" value={v.version} />
+                      <button className="btn btn-outline btn-sm" type="submit" name="op" value="restore" aria-label={`把第 ${v.version} 版還原到草稿`}>還原到草稿</button>
+                    </form>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <p className="tiny muted" style={{ marginTop: 16 }}>推薦商品來自「推薦」中標為已審核或精選的項目；購買按鈕只使用你自己的聯盟連結。自訂網域之後開放。</p>
     </div>
   );

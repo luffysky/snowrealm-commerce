@@ -55,7 +55,7 @@ export const MODULES: ModuleManifest[] = [
     marketFlags: [], health: null, rollback: 'unpublish entries (pages fall back to defaults); AI drafting is optional' },
   { ...base, id: 'sites', version: '0.1.0', status: 'enabled', phase: 'P3', owner: 'D',
     dependencies: [{ id: 'content', range: '^0.1' }, { id: 'affiliate', range: '^0.1' }, { id: 'catalog', range: '^0.1' }],
-    routes: ['GET /v1/sites/{slug}'], permissions: ['site:manage'], events: none, migration: '0015_sites',
+    routes: ['GET /v1/sites/{slug}'], permissions: ['site:manage', 'site:moderate'], events: none, migration: '0016_site_blocks',
     rollback: 'unpublish or suspend sites (public page 404s at once); custom domains not built' },
   { ...base, id: 'social', version: '0.0.1', status: 'planned', phase: 'P4', owner: 'E', dependencies: [{ id: 'content', range: '^0.1' }],
     routes: [], permissions: [], events: { emits: ['social.publication_requested.v1', 'social.publication_completed.v1'], consumes: [] }, rollback: 'n/a (planned)' },

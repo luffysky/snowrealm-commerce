@@ -1,6 +1,6 @@
 # SnowRealm Commerce 交接說明
 
-更新：2026-11-29（第 16 輪）
+更新：2026-11-29（第 17 輪）
 
 - **GitHub：** https://github.com/luffysky/snowrealm-commerce（`main`）
 - **本機路徑：** `D:\SnowRealmRebirth\snowrealm-commerce`
@@ -15,7 +15,7 @@
   - P0 基礎、P1（Discover、Catalog、Affiliate、Content、SEO、Market Radar 基礎與研究流程）大致完成。
   - P2 已完成：八大工具中的 T01、T02、T03、T05、T06、T07、T08（分享／匯出），以及買家中心與隱私請求。
 - **測試與 CI：**
-  - 251 個單元／整合測試；84 個 Playwright E2E＋axe 無障礙檢查（桌面＋手機）。
+  - 260 個單元／整合測試；86 個 Playwright E2E＋axe 無障礙檢查（桌面＋手機）。
   - GitHub Actions 三個工作都綠燈：check、e2e、secrets-history。
 - **效能：**
   - 所有頁面 LCP、CLS 都達標；手機 TBT 8 頁中 6 頁達標。
@@ -41,10 +41,11 @@
 | 14 | 基礎 AI 購物顧問（T04，規則式）`/tools/advisor`；修復損壞的 `openapi.yaml`（重複段落、被截斷的欄位）並加防呆測試 |
 | 15 | 商品頁證據區：全新／整新／二手比較、耐用與維修證據、評論摘要框架（授權＋樣本門檻＋市場旗標，台灣預設關閉）與 API |
 | 16 | 創作者品牌站 `/c/<slug>`（`@sr/sites`）：草稿／發布快照、創作者自己的聯盟連結、合作揭露、純文字、平台暫停；創作者後台 `/admin/site` |
+| 17 | 品牌站治理後台 `/admin/sites`（暫停／恢復）；Page Builder 第一步：區塊版面、草稿預覽、發布版本與還原 |
 
 ## 建議接下來的順序（不需要外部授權，可以直接做）
 
-**下一輪（第 17 輪）：站點治理＋Page Builder 第一步（P3）。** 官方後台 `/admin/sites`：列出所有品牌站、暫停（必填原因，創作者看得到）與恢復、稽核紀錄；品牌站首頁模組改成可排序的區塊（精選、文章、關於、單一商品），區塊只接受經驗證的 JSON schema、不允許任意 HTML／腳本，草稿與發布版本可還原到上一版。
+**下一輪（第 18 輪）：資料保存期限與清理排程。** SPEC §19 的保存建議落地：分析原始事件 90 天、一般稽核 180 天、已送出的 outbox 事件與 inbox 紀錄、過期預覽連結與匯出檔；做成可設定的保存政策＋每日 Cron（需 `CRON_SECRET`），刪除數量寫入稽核，刪除帳本與隱私稽核不在清理範圍；同時做 DLQ 告警（失敗佇列有事件時在後台首頁顯示）與 Vault 存取紀錄寫入稽核表。
 
 1. ~~Outbox dispatcher（P0）~~ **第 12 輪完成。**
    - 程式在 `modules/core/src/outbox.ts`；訂閱者清單在 `apps/discover/src/lib/outbox.ts`（目前是空的）。
@@ -60,7 +61,8 @@
    - 台灣市場的 `reviews_summary` 旗標維持關閉：要有真實評論來源授權，由 Owner 決定才開。
 5. ~~創作者品牌站（P3）~~ **第 16 輪完成（第一版）。**
    - 程式在 `modules/sites`、頁面 `apps/discover/src/app/c/[slug]`、創作者後台 `apps/discover/src/app/admin/site`。
-   - 還沒做：官方暫停／恢復的操作畫面（目前只有 `suspendSite`／`liftSuspension` 函式）、站點「已驗證」狀態、自訂網域。
+   - 第 17 輪補上官方治理後台 `/admin/sites` 與 Page Builder 第一步（區塊、預覽、版本還原）。
+   - 還沒做：站點「已驗證」狀態、拖曳排序、自訂網域。
 6. **選購指南與文章頁的手機 TBT（245／332 ms）**
    - 剩下的成本來自標題襯線字＋粗體。
    - 要改字型會動到設計，**需要 Owner 同意**；建議先看上線後的真實 INP 再決定。
