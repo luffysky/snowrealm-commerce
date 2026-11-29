@@ -33,6 +33,7 @@
     "@sr/privacy": "workspace:*",
     "@sr/seo": "workspace:*",
     "@sr/sites": "workspace:*",
+    "@sr/social": "workspace:*",
     "@sr/tools": "workspace:*",
     "@sr/vault": "workspace:*",
     "@types/node": "^24.0.0",

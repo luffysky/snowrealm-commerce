@@ -637,3 +637,34 @@ test('academy lessons can be reordered by keyboard and the public course follows
   await page.getByRole('button', { name: '儲存順序' }).click();
   await expect(page.getByRole('status')).toContainText('已更新');
 });
+
+test('studio: draft → approve → schedule; one channel publishes, the rate-limited one retries without a duplicate; cron fails closed', async ({ page }) => {
+  const mark = `e2e-${Date.now().toString(36)}`;
+  await page.goto('/dev/login?as=creatorB&next=/admin/studio');
+  await page.goto('/admin/studio?workspace=creator-b', { waitUntil: 'networkidle' });
+  await expect(page.getByRole('heading', { name: 'Studio 社群排程', level: 1 })).toBeVisible();
+  await expect(page.getByText('不會連到任何真實社群平台')).toBeVisible();
+  const create = page.locator('form', { has: page.getByRole('button', { name: '建立草稿' }) });
+  await create.locator('textarea[name=text]').fill(`合成貼文 ${mark}`);
+  await create.getByRole('button', { name: '建立草稿' }).click();
+  await expect(page.getByRole('status')).toContainText('已更新');
+  const post = page.locator('.mod-item', { hasText: mark });
+  await expect(post).toContainText('草稿');
+  await post.getByRole('button', { name: '核准這個版本' }).click();
+  await expect(post).toContainText('已核准');
+  const t = new Date(Date.now() + 8 * 3_600_000 + 86_400_000).toISOString().slice(0, 16); // tomorrow, Taipei wall clock
+  await post.locator('input[name=at]').fill(t);
+  await post.getByRole('button', { name: '排程' }).click();
+  await expect(post).toContainText('已排程');
+  await expect(post.getByRole('button', { name: '核准這個版本' })).toHaveCount(0);
+  const run = page.getByRole('button', { name: /執行下一批發布/ });
+  // other leftover schedules in a reused dev DB may be due first; run until this post is done
+  await expect(async () => {
+    await run.click();
+    await expect(post).toContainText('已完成', { timeout: 3_000 });
+  }).toPass({ timeout: 40_000 });
+  const items = post.locator('.studio-target');
+  await expect(items.filter({ hasText: '已發布' })).toHaveCount(2);
+  await expect(items.filter({ hasText: '模擬渠道 B' })).toContainText('第 2 次'); // 429 once, then published on the retry
+  expect((await page.request.get('/api/cron/social-publish')).status()).toBe(401);
+});

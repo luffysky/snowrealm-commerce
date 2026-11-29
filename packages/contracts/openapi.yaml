@@ -278,6 +278,13 @@ paths:
       responses:
         '200': { description: 'run id and per-policy counts (cutoff, deleted, rolled_up, skipped) — never row contents' }
         '401': { description: missing or wrong secret }
+  /api/cron/social-publish:
+    get:
+      tags: [internal]
+      summary: Studio publishing worker (Vercel Cron) — due channel deliveries via adapters (mock only); 429 waits Retry-After, 401 stops and needs re-authorisation, unknown results are looked up before any retry; idempotent per delivery. Requires Authorization Bearer CRON_SECRET; fails closed when unset.
+      responses:
+        '200': { description: 'counts (published, retrying, failed, checked)' }
+        '401': { description: missing or wrong secret }
   /api/cron/dispatch-outbox:
     get:
       tags: [internal]

@@ -11,7 +11,7 @@ import type { OutboxConsumer, OutboxEvent } from './outbox.ts';
 export const NOTIFICATION_EVENT_TYPES = [
   'site.review_decided.v1', 'site.suspended.v1', 'site.suspension_lifted.v1', 'site.scheduled_published.v1', 'site.schedule_dropped.v1',
   'content.review_decided.v1', 'content.published.v1', 'content.official_feature_decided.v1',
-  'academy.course_published.v1', 'academy.lesson_added.v1',
+  'academy.course_published.v1', 'academy.lesson_added.v1', 'social.publication_completed.v1',
 ] as const;
 
 interface Notice { kind: string; title: string; body: string; link: string | null }
@@ -76,6 +76,14 @@ async function articleNotice(q: Queryable, e: OutboxEvent): Promise<Notice | nul
   }
 }
 
+function socialNotice(e: OutboxEvent): Notice | null {
+  const p = e.payload as { published?: number; failed?: number };
+  const ok = Number(p.published) || 0, bad = Number(p.failed) || 0;
+  return bad > 0
+    ? { kind: 'social.publication_partial', title: `社群貼文發布完成：${ok} 個渠道成功、${bad} 個失敗`, body: '失敗的渠道請到 Studio 查看原因。', link: '/admin/studio' }
+    : { kind: 'social.publication_done', title: `社群貼文已發布到 ${ok} 個渠道`, body: '', link: '/admin/studio' };
+}
+
 /** Academy updates go to every active creator workspace (the Academy is for creators). */
 async function academyNotices(q: Queryable, e: OutboxEvent): Promise<Array<{ tenantId: string; n: Notice }>> {
   const p = e.payload as { course_id?: string; article_id?: string };
@@ -101,7 +109,7 @@ export const notificationsConsumer: OutboxConsumer = {
     let targets: Array<{ tenantId: string; n: Notice }> = [];
     if (e.type.startsWith('academy.')) targets = await academyNotices(q, e);
     else if (e.tenant_id) { // workspace events: notify the workspace the event belongs to
-      const n = e.type.startsWith('site.') ? await siteNotice(q, e) : await articleNotice(q, e);
+      const n = e.type.startsWith('site.') ? await siteNotice(q, e) : e.type.startsWith('social.') ? socialNotice(e) : await articleNotice(q, e);
       if (n) targets = [{ tenantId: e.tenant_id, n }];
     }
     for (const { tenantId, n } of targets) {

@@ -1672,6 +1672,99 @@ revoke all on function public_site_certificates(text) from public;
 grant execute on function public_site_certificates(text) to app_runtime;
 `;
 
+/**
+ * Studio, first step (SPEC §09, §17 social_accounts, QA-05 / AC-06): social posts from published articles, approval bound
+ * to a content hash, UTC scheduling with an IANA zone, one delivery row per channel with its own state, external ID,
+ * error and retries, and an idempotency key so a retry never posts twice. Only a MOCK channel exists: nothing is
+ * sent to a real platform; real OAuth is blocked on platform approval.
+ * - mock_channel_posts plays the fake platform's own store (what it "received"), keyed by the idempotency key.
+ */
+const m0024_studio = `
+create table social_accounts (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  provider text not null check (provider in ('mock')),
+  display_name text not null check (length(display_name) between 1 and 60),
+  credential_ref text,
+  settings jsonb not null default '{}',
+  state text not null default 'active' check (state in ('active','reauth_required','revoked')),
+  created_at timestamptz not null default now(),
+  unique (tenant_id, id),
+  check (credential_ref is null or coalesce(credential_ref ~ ('^vault://t/' || tenant_id::text || '/social/[a-z0-9][a-z0-9_-]{0,62}$'), false))
+);
+create table social_posts (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  article_id uuid not null,
+  article_version int not null,
+  status text not null default 'draft' check (status in ('draft','approved','scheduled','cancelled','done')),
+  version int not null default 1,
+  content_hash text not null check (content_hash ~ '^[0-9a-f]{64}$'),
+  approved_hash text check (approved_hash is null or approved_hash ~ '^[0-9a-f]{64}$'),
+  approved_by uuid,
+  scheduled_at timestamptz,
+  timezone text not null default 'Asia/Taipei',
+  created_by uuid not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (tenant_id, id),
+  foreign key (tenant_id, article_id) references articles(tenant_id, id),
+  check (coalesce(status <> 'scheduled' or (scheduled_at is not null and approved_hash = content_hash), false))
+);
+create table social_targets (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null,
+  post_id uuid not null,
+  account_id uuid not null,
+  text text not null check (length(text) between 1 and 2000),
+  state text not null default 'draft' check (state in ('draft','scheduled','queued','publishing','published','retry_wait','failed','cancelled')),
+  idempotency_key uuid not null unique default gen_random_uuid(),
+  external_id text,
+  attempt int not null default 0 check (attempt >= 0),
+  next_attempt_at timestamptz,
+  outcome_unknown boolean not null default false,
+  last_error text check (last_error is null or length(last_error) <= 300),
+  published_at timestamptz,
+  updated_at timestamptz not null default now(),
+  unique (post_id, account_id),
+  foreign key (tenant_id, post_id) references social_posts(tenant_id, id),
+  foreign key (tenant_id, account_id) references social_accounts(tenant_id, id)
+);
+create index social_targets_due on social_targets(state, next_attempt_at);
+do $$
+declare t text;
+begin
+  foreach t in array array['social_accounts','social_posts','social_targets'] loop
+    execute format('alter table %I enable row level security', t);
+    execute format('alter table %I force row level security', t);
+    execute format('create policy %I on %I using (tenant_id = app_tenant_id()) with check (tenant_id = app_tenant_id())', t || '_tenant', t);
+  end loop;
+end $$;
+grant select, insert on social_accounts, social_posts, social_targets to app_runtime;
+grant update (display_name, state, settings) on social_accounts to app_runtime;
+grant update (status, version, content_hash, approved_hash, approved_by, scheduled_at, timezone, updated_at) on social_posts to app_runtime;
+grant update (text, state, updated_at) on social_targets to app_runtime;
+
+create table mock_channel_posts (
+  idempotency_key uuid primary key,
+  account_id uuid not null,
+  external_id text not null unique,
+  text text not null,
+  received_at timestamptz not null default now()
+);
+
+insert into retention_policies (key, days, min_days, max_days, description) values
+  ('mock_channel_posts', 30, 7, 365, '模擬渠道收到的貼文（開發用假平台）')
+on conflict (key) do nothing;
+
+insert into permissions (permission_key, description)
+  select * from (values ('social:edit', '編輯社群貼文'), ('social:publish', '核准與排程社群貼文')) v(k, d)
+   where exists (select 1 from roles where role_key = 'owner') on conflict do nothing;
+insert into role_permissions (role_key, permission_key)
+  select r, p from (values ('owner','social:edit'), ('owner','social:publish'), ('editor','social:edit')) v(r, p)
+   where exists (select 1 from roles where role_key = 'owner') on conflict do nothing;
+`;
+
 export const MIGRATIONS: Migration[] = [
   { id: '0001_core', sql: m0001_core },
   { id: '0002_merchandising', sql: m0002_merchandising },
@@ -1696,4 +1789,5 @@ export const MIGRATIONS: Migration[] = [
   { id: '0021_notifications', sql: m0021_notifications },
   { id: '0022_notify_more', sql: m0022_notify_more },
   { id: '0023_academy_quiz', sql: m0023_academy_quiz },
+  { id: '0024_studio', sql: m0024_studio },
 ];

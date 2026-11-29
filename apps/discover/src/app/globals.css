@@ -997,3 +997,5 @@ a[aria-disabled="true"] { pointer-events: none; opacity: .6; }
 .block-item.is-dragging .drag-handle { cursor: grabbing; }
 .sortable-actions { border: 0; margin: 0 0 0 auto; padding: 0; min-width: 0; }
 .sortable .block-item > span { flex: 1 1 200px; }
+/* studio */
+.cost-list li.studio-target { display: grid; gap: 6px; }

@@ -64,10 +64,12 @@ test('buyer center (signed in) and privacy desk pass axe', async ({ page }) => {
     expect(rs.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${url} ${v.id}: ${v.nodes[0]?.target.join(' ')}`)).toEqual([]);
   }
   await page.goto('/dev/login?as=creatorB&next=/admin/site');
-  await page.goto('/admin/site?workspace=creator-b', { waitUntil: 'networkidle' });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
-  const rc = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).exclude('nextjs-portal').analyze();
-  expect(rc.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `/admin/site ${v.id}: ${v.nodes[0]?.target.join(' ')}`)).toEqual([]);
+  for (const url of ['/admin/site?workspace=creator-b', '/admin/studio?workspace=creator-b']) {
+    await page.goto(url, { waitUntil: 'networkidle' });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    const rc = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).exclude('nextjs-portal').analyze();
+    expect(rc.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${url} ${v.id}: ${v.nodes[0]?.target.join(' ')}`)).toEqual([]);
+  }
   await page.goto('/dev/login?as=official&next=/admin/privacy');
   await page.goto('/admin/privacy', { waitUntil: 'networkidle' });
   await expect(page.getByRole('heading', { name: '隱私請求', level: 1 })).toBeVisible();
