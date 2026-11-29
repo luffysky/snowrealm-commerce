@@ -37,6 +37,12 @@ export interface SiteRow extends SiteDraft {
   can_publish: boolean;
   /** Why publishing is not allowed yet (shown to the creator). */
   publish_blocker: string | null;
+  /** A scheduled publication of the draft as it was when scheduled. */
+  scheduled_publish_at: string | null;
+  /** The draft changed after scheduling: the schedule will be dropped when it comes due. */
+  schedule_stale: boolean;
+  /** Why the last schedule was dropped, if it was. */
+  schedule_note: string | null;
 }
 
 /**
@@ -69,7 +75,7 @@ function cleanDraft(input: Partial<SiteDraft>): SiteDraft {
 }
 
 const COLS = `id, slug, status, title, tagline, about, theme, seo_description, blocks, published, published_version, published_at, suspended_reason,
-  review_state, review_hash, review_note, review_requested_at, verified_hash, verified_at`;
+  review_state, review_hash, review_note, review_requested_at, verified_hash, verified_at, scheduled_publish_at, scheduled_hash, schedule_note`;
 const draftOf = (r: SiteDraft): SiteDraft => ({ title: r.title, tagline: r.tagline, about: r.about, theme: r.theme, seo_description: r.seo_description });
 const sameDraft = (a: SiteDraft & { blocks: SiteBlock[] }, b: SiteSnapshot | null) => !!b
   && (Object.keys(draftOf(a)) as Array<keyof SiteDraft>).every((k) => a[k] === b[k])
@@ -81,7 +87,7 @@ export function siteDraftHash(d: SiteDraft & { blocks: SiteBlock[] }): string {
   return createHash('sha256').update(canon).digest('hex');
 }
 
-type RawSite = Omit<SiteRow, 'has_unpublished_changes' | 'draft_hash' | 'can_publish' | 'publish_blocker'> & { review_hash: string | null; verified_hash: string | null };
+type RawSite = Omit<SiteRow, 'has_unpublished_changes' | 'draft_hash' | 'can_publish' | 'publish_blocker' | 'schedule_stale'> & { review_hash: string | null; verified_hash: string | null; scheduled_hash: string | null };
 
 function toRow(r: RawSite): SiteRow {
   const blocks = blocksOf({ blocks: r.blocks });
@@ -91,9 +97,11 @@ function toRow(r: RawSite): SiteRow {
   if (r.status === 'suspended') publish_blocker = '站點已被平台暫停';
   else if (!r.verified_at) publish_blocker = r.review_state === 'pending' ? '已送審，等待平台審核' : r.review_state === 'rejected' ? '審核未通過，修改後請重新送審' : '第一次公開前需要送審';
   else if (firstTime && r.verified_hash && r.verified_hash !== draft_hash) publish_blocker = '審核通過後內容有修改，請重新送審';
-  const { review_hash: _rh, verified_hash: _vh, ...rest } = r;
+  const { review_hash: _rh, verified_hash: _vh, scheduled_hash, ...rest } = r;
   return {
     ...rest, blocks, draft_hash, can_publish: publish_blocker === null, publish_blocker,
+    scheduled_publish_at: r.scheduled_publish_at ? new Date(r.scheduled_publish_at).toISOString() : null,
+    schedule_stale: !!scheduled_hash && scheduled_hash !== draft_hash,
     published_at: r.published_at ? new Date(r.published_at).toISOString() : null,
     review_requested_at: r.review_requested_at ? new Date(r.review_requested_at).toISOString() : null,
     verified_at: r.verified_at ? new Date(r.verified_at).toISOString() : null,
@@ -134,6 +142,20 @@ export async function saveSiteDraft(q: Queryable, ctx: { tenantId: string; userI
 }
 
 /** Publishes the current draft as a new version. A suspended site cannot be published by its owner. */
+/** Writes a new published version from the current draft (caller has checked that publishing is allowed). */
+async function doPublish(q: Queryable, s: SiteRow, tenantId: string, actorId: string | null, action: string): Promise<number> {
+  const version = s.published_version + 1;
+  const snapshot: SiteSnapshot = { ...draftOf(s), blocks: s.blocks, version };
+  await q.query(`update sites set status = 'published', published = $2, published_version = $3, published_at = now(), updated_at = now(),
+                        scheduled_publish_at = null, scheduled_hash = null where id = $1`, [s.id, JSON.stringify(snapshot), version]);
+  await q.query(`insert into site_versions (site_id, tenant_id, version, snapshot, published_by) values ($1,$2,$3,$4,$5)`,
+    [s.id, tenantId, version, JSON.stringify(snapshot), actorId]);
+  await q.query(`insert into audit_events (tenant_id, actor_id, action, resource_ref, result) values ($1,$2,$3,$4,'succeeded')`,
+    [tenantId, actorId, `${action}@v${version}`, `sites/${s.id}`]);
+  return version;
+}
+
+/** Publishes the current draft as a new version. A suspended site cannot be published by its owner. */
 export async function publishSite(q: Queryable, ctx: { tenantId: string; userId: string }): Promise<SiteRow> {
   const s = await getOwnSite(q);
   if (!s) throw new ProblemError('not_found', '尚未建立品牌站');
@@ -141,14 +163,69 @@ export async function publishSite(q: Queryable, ctx: { tenantId: string; userId:
   if (s.status === 'archived') throw new ProblemError('conflict', '站點已封存');
   if (s.status === 'published' && !s.has_unpublished_changes) return s;
   if (!s.can_publish) throw new ProblemError('rule_violation', s.publish_blocker ?? '目前不能發布');
-  const version = s.published_version + 1;
-  const snapshot: SiteSnapshot = { ...draftOf(s), blocks: s.blocks, version };
-  await q.query(`update sites set status = 'published', published = $2, published_version = $3, published_at = now(), updated_at = now() where id = $1`,
-    [s.id, JSON.stringify(snapshot), version]);
-  await q.query(`insert into site_versions (site_id, tenant_id, version, snapshot, published_by) values ($1,$2,$3,$4,$5)`,
-    [s.id, ctx.tenantId, version, JSON.stringify(snapshot), ctx.userId]);
-  await audit(q, ctx, `site.publish@v${version}`);
+  await doPublish(q, s, ctx.tenantId, ctx.userId, 'site.publish');
   return (await getOwnSite(q))!;
+}
+
+export const SCHEDULE_LIMITS = { minMinutes: 5, maxDays: 90 } as const;
+
+/**
+ * Schedules the current draft for publication at `at`. The schedule is bound to the draft's hash: editing the draft
+ * afterwards makes the run drop the schedule instead of publishing something nobody scheduled.
+ */
+export async function scheduleSitePublish(q: Queryable, ctx: { tenantId: string; userId: string }, at: Date, now = new Date()): Promise<SiteRow> {
+  const s = await getOwnSite(q);
+  if (!s) throw new ProblemError('not_found', '尚未建立品牌站');
+  if (!s.can_publish) throw new ProblemError('rule_violation', s.publish_blocker ?? '目前不能發布');
+  if (s.status === 'published' && !s.has_unpublished_changes) throw new ProblemError('conflict', '草稿與公開版本相同，不需要排程');
+  const ms = at.getTime() - now.getTime();
+  if (!Number.isFinite(ms) || ms < SCHEDULE_LIMITS.minMinutes * 60_000 || ms > SCHEDULE_LIMITS.maxDays * 86_400_000) {
+    throw new ProblemError('bad_request', `排程時間需在 ${SCHEDULE_LIMITS.minMinutes} 分鐘後、${SCHEDULE_LIMITS.maxDays} 天內`);
+  }
+  await q.query(`update sites set scheduled_publish_at = $2, scheduled_hash = $3, schedule_note = null, updated_at = now() where id = $1`,
+    [s.id, at.toISOString(), s.draft_hash]);
+  await audit(q, ctx, `site.schedule@${at.toISOString()}`);
+  return (await getOwnSite(q))!;
+}
+
+export async function cancelSiteSchedule(q: Queryable, ctx: { tenantId: string; userId: string }): Promise<SiteRow> {
+  const s = await getOwnSite(q);
+  if (!s?.scheduled_publish_at) throw new ProblemError('not_found', '沒有排程');
+  await q.query(`update sites set scheduled_publish_at = null, scheduled_hash = null, updated_at = now() where id = $1`, [s.id]);
+  await audit(q, ctx, 'site.schedule_cancel');
+  return (await getOwnSite(q))!;
+}
+
+/**
+ * Cron: publishes due scheduled sites (owner connection). A schedule is dropped, with a note for the creator, when the
+ * draft changed since scheduling or the site can no longer publish (suspended, archived, not verified).
+ */
+export async function runScheduledSitePublishing(db: Db, now = new Date()): Promise<{ published: string[]; dropped: Array<{ slug: string; reason: string }> }> {
+  return db.transaction(async (tx) => {
+    const due = (await tx.query<RawSite & { tenant_id: string }>(
+      `select tenant_id, ${COLS} from sites where scheduled_publish_at is not null and scheduled_publish_at <= $1 order by scheduled_publish_at for update`,
+      [now.toISOString()])).rows;
+    const published: string[] = [], dropped: Array<{ slug: string; reason: string }> = [];
+    for (const raw of due) {
+      const s = toRow(raw);
+      const tenantActive = (await tx.query(`select 1 from tenants where id = $1 and status = 'active'`, [raw.tenant_id])).rows.length > 0;
+      const reason = !tenantActive ? '工作空間已停用'
+        : s.status === 'suspended' ? '站點已被平台暫停'
+        : s.status === 'archived' ? '站點已封存'
+        : raw.scheduled_hash !== s.draft_hash ? '排程後內容有修改，排程已取消，請重新排程'
+        : !s.can_publish ? (s.publish_blocker ?? '目前不能發布') : null;
+      if (reason) {
+        await tx.query(`update sites set scheduled_publish_at = null, scheduled_hash = null, schedule_note = $2, updated_at = now() where id = $1`, [s.id, reason.slice(0, 200)]);
+        await tx.query(`insert into audit_events (tenant_id, action, resource_ref, result) values ($1,'site.schedule_dropped',$2,'failed')`, [raw.tenant_id, `sites/${s.id}`]);
+        dropped.push({ slug: s.slug, reason });
+        continue;
+      }
+      await doPublish(tx, s, raw.tenant_id, null, 'site.scheduled_publish');
+      await tx.query(`update sites set schedule_note = null where id = $1`, [s.id]);
+      published.push(s.slug);
+    }
+    return { published, dropped };
+  });
 }
 
 /** Submits the current draft for the platform's first-publication review. The review is bound to the draft's hash. */

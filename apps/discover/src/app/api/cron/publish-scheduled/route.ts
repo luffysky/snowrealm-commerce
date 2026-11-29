@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { runScheduledPublishing } from '@sr/content';
+import { runScheduledSitePublishing } from '@sr/sites';
 import { cronAuthorized } from '@/lib/cron.ts';
 import { getDb } from '@/lib/db.ts';
 
@@ -10,6 +11,8 @@ import { getDb } from '@/lib/db.ts';
  */
 export async function GET(req: NextRequest) {
   if (!cronAuthorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
-  const published = await runScheduledPublishing(await getDb());
-  return NextResponse.json({ published, ran_at: new Date().toISOString() }, { headers: { 'cache-control': 'no-store' } });
+  const db = await getDb();
+  const published = await runScheduledPublishing(db);
+  const sites = await runScheduledSitePublishing(db);
+  return NextResponse.json({ published, sites, ran_at: new Date().toISOString() }, { headers: { 'cache-control': 'no-store' } });
 }

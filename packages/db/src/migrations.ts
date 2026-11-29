@@ -1557,6 +1557,29 @@ insert into role_permissions (role_key, permission_key)
   select 'owner', 'academy:manage' where exists (select 1 from roles where role_key = 'owner') on conflict do nothing;
 `;
 
+/**
+ * Scheduled site publishing + vault key age (Page Builder follow-up).
+ * - sites.scheduled_publish_at / scheduled_hash: the creator schedules the current draft; the cron publishes it only if
+ *   the draft is unchanged (same hash) and the site may still publish (verified, not suspended). Otherwise the schedule
+ *   is dropped with a note the creator sees.
+ * - vault_key_versions: first time each key version was seen, so the desk can remind about rotation.
+ */
+const m0020_site_schedule = `
+alter table sites add column scheduled_publish_at timestamptz;
+alter table sites add column scheduled_hash text check (scheduled_hash is null or scheduled_hash ~ '^[0-9a-f]{64}$');
+alter table sites add column schedule_note text check (schedule_note is null or length(schedule_note) <= 200);
+alter table sites add constraint sites_schedule_pair check (coalesce((scheduled_publish_at is null) = (scheduled_hash is null), false));
+create index sites_scheduled on sites(scheduled_publish_at) where scheduled_publish_at is not null;
+grant update (scheduled_publish_at, scheduled_hash, schedule_note) on sites to app_runtime;
+
+create table vault_key_versions (
+  driver text not null,
+  version int not null check (version >= 1),
+  first_seen_at timestamptz not null default now(),
+  primary key (driver, version)
+);
+`;
+
 export const MIGRATIONS: Migration[] = [
   { id: '0001_core', sql: m0001_core },
   { id: '0002_merchandising', sql: m0002_merchandising },
@@ -1577,4 +1600,5 @@ export const MIGRATIONS: Migration[] = [
   { id: '0017_retention', sql: m0017_retention },
   { id: '0018_site_review', sql: m0018_site_review },
   { id: '0019_academy', sql: m0019_academy },
+  { id: '0020_site_schedule', sql: m0020_site_schedule },
 ];

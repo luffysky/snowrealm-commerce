@@ -118,3 +118,21 @@ export function vaultAuditRecorder(db: Db): ((r: VaultAccessLike) => void) & { f
   };
   return Object.assign(record, { flush: async () => { await Promise.all([...pending]); } });
 }
+
+// ── Vault key age (rotation reminder) ───────────────────────────────────
+export const VAULT_KEY_MAX_AGE_DAYS = 180;
+
+/** Records the first time a key version was seen (idempotent). Called whenever the app opens the vault. */
+export async function recordVaultKeyVersion(db: Db, driver: string, version: number): Promise<void> {
+  await db.query(`insert into vault_key_versions (driver, version) values ($1,$2) on conflict do nothing`, [driver, version]);
+}
+
+export interface VaultKeyStatus { driver: string; version: number; first_seen_at: string | null; age_days: number | null; rotation_due: boolean; max_age_days: number }
+
+/** Age of the active key version. Unknown first-seen time is reported as unknown, not as fresh. */
+export async function vaultKeyStatus(db: Db, active: { driver: string; keyVersion: number }, now = new Date(), maxAgeDays = VAULT_KEY_MAX_AGE_DAYS): Promise<VaultKeyStatus> {
+  const r = (await db.query<{ first_seen_at: string }>(`select first_seen_at from vault_key_versions where driver = $1 and version = $2`, [active.driver, active.keyVersion])).rows[0];
+  const first = r ? new Date(r.first_seen_at) : null;
+  const age = first ? Math.floor((now.getTime() - first.getTime()) / 86_400_000) : null;
+  return { driver: active.driver, version: active.keyVersion, first_seen_at: first?.toISOString() ?? null, age_days: age, rotation_due: age !== null && age >= maxAgeDays, max_age_days: maxAgeDays };
+}

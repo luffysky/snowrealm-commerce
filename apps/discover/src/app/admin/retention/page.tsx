@@ -1,9 +1,10 @@
 import Link from 'next/link';
-import { listRetentionPolicies, listRetentionRuns } from '@sr/core';
+import { listRetentionPolicies, listRetentionRuns, vaultKeyStatus, type VaultKeyStatus } from '@sr/core';
 import { withUser } from '@sr/db';
 import { getDb, OFFICIAL_TENANT_SLUG } from '@/lib/db.ts';
 import { when } from '@/lib/format.ts';
 import { devAuthEnabled, getSession } from '@/lib/session.ts';
+import { getVault } from '@/lib/vault.ts';
 import { retentionAction } from './actions.ts';
 
 export const dynamic = 'force-dynamic';
@@ -24,6 +25,8 @@ export default async function RetentionDesk({ searchParams }: { searchParams: Pr
     (await q.query<{ permission_key: string }>(`select permission_key from role_permissions where role_key = $1`, [m.role_key])).rows.map((r) => r.permission_key));
   if (!perms.includes('retention:manage')) return <div className="wrap page-pad"><h1>資料保存期限</h1><p className="notice">你的角色沒有「資料保存期限與清理」權限。</p></div>;
   const [policies, runs] = await Promise.all([listRetentionPolicies(db), listRetentionRuns(db, 10)]);
+  let key: VaultKeyStatus | null = null;
+  try { key = await vaultKeyStatus(db, await (await getVault()).status()); } catch { key = null; } // production has no vault adapter yet
 
   return (
     <div className="wrap page-pad">
@@ -55,6 +58,16 @@ export default async function RetentionDesk({ searchParams }: { searchParams: Pr
           </li>
         ))}
       </ul>
+
+      <section className="panel box" style={{ marginTop: 16 }} aria-labelledby="vk-h">
+        <h2 id="vk-h" style={{ marginTop: 0 }}>Vault 金鑰</h2>
+        {!key ? <p className="small muted" style={{ margin: 0 }}>Vault 尚未啟用（正式環境還沒有 KMS／託管 Vault adapter）。</p> : (
+          <>
+            <p className="small" style={{ margin: 0 }}>使用中：{key.driver} 金鑰第 {key.version} 版・{key.age_days === null ? '啟用時間未知' : `已使用 ${key.age_days} 天`}（建議每 {key.max_age_days} 天輪替）</p>
+            {key.rotation_due && <p className="notice err" role="alert" style={{ marginTop: 8 }}>金鑰已超過建議輪替天數：在 <code>VAULT_LOCAL_KEYS</code> 加入新版本金鑰後重新啟動，再執行 rekey 讓舊資料改用新金鑰加密。</p>}
+          </>
+        )}
+      </section>
 
       <section className="panel box" style={{ marginTop: 16 }} aria-labelledby="run-h">
         <h2 id="run-h" style={{ marginTop: 0 }}>立即清理</h2>

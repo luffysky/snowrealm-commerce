@@ -1,7 +1,7 @@
 import 'server-only';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { vaultAuditRecorder } from '@sr/core';
+import { recordVaultKeyVersion, vaultAuditRecorder } from '@sr/core';
 import { openVault, type Vault } from '@sr/vault';
 import { getDb } from './db.ts';
 
@@ -13,7 +13,13 @@ const g = globalThis as unknown as { __srVault?: Promise<Vault> };
  * KMS / managed-vault adapter exists (BLOCKED).
  */
 export function getVault(): Promise<Vault> {
-  g.__srVault ??= (async () => openVault(process.env, join(tmpdir(), 'snowrealm-commerce-dev', 'vault'), vaultAuditRecorder(await getDb())))();
+  g.__srVault ??= (async () => {
+    const db = await getDb();
+    const vault = openVault(process.env, join(tmpdir(), 'snowrealm-commerce-dev', 'vault'), vaultAuditRecorder(db));
+    const st = await vault.status();
+    await recordVaultKeyVersion(db, st.driver, st.keyVersion); // remember when this key version was first used (rotation reminder)
+    return vault;
+  })();
   g.__srVault.catch(() => { g.__srVault = undefined; });
   return g.__srVault;
 }

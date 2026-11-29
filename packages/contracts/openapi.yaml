@@ -267,7 +267,7 @@ paths:
   /api/cron/publish-scheduled:
     get:
       tags: [internal]
-      summary: Publish due scheduled articles (Vercel Cron). Requires Authorization Bearer CRON_SECRET; fails closed when unset.
+      summary: Publish due scheduled articles and creator sites (Vercel Cron). A site schedule is dropped if the draft changed or the site can no longer publish. Requires Authorization Bearer CRON_SECRET; fails closed when unset.
       responses:
         '200': { description: ids published in this run }
         '401': { description: missing or wrong secret }

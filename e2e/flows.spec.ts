@@ -429,3 +429,40 @@ test('academy: course → lessons in order, drafts hidden, not in the journal; a
   const api = await page.request.get('/v1/academy/courses');
   expect((await api.json()).courses[0]).toMatchObject({ slug: 'creator-starter', lesson_count: 3 });
 });
+
+test('site preview at phone width in a same-origin frame; schedule and cancel a publication; only the preview frame may be framed', async ({ page }) => {
+  await page.goto('/dev/login?as=creatorB&next=/admin/site');
+  await page.goto('/admin/site/preview?workspace=creator-b&view=mobile', { waitUntil: 'networkidle' });
+  await expect(page.getByRole('link', { name: '手機（390px）' })).toHaveAttribute('aria-current', 'page');
+  const frame = page.frameLocator('iframe[title="手機版預覽（390px 寬）"]');
+  await expect(frame.getByText('預覽（尚未發布）')).toBeVisible();
+  expect(await page.locator('iframe.preview-phone').evaluate((el) => (el as HTMLIFrameElement).contentWindow!.innerWidth)).toBeLessThanOrEqual(390);
+  const csp = (p: string) => page.request.get(p).then((r) => r.headers()['content-security-policy'] ?? '');
+  expect(await csp('/admin/site/preview/frame?workspace=creator-b')).toContain("frame-ancestors 'self'");
+  expect(await csp('/admin/site/preview?workspace=creator-b')).toContain("frame-ancestors 'none'");
+  expect(await csp('/')).toContain("frame-ancestors 'none'");
+
+  await page.goto('/admin/site?workspace=creator-b', { waitUntil: 'networkidle' });
+  if (await page.getByRole('button', { name: '取消排程' }).count()) {
+    await page.getByRole('button', { name: '取消排程' }).click();
+    await expect(page.getByRole('status')).toContainText('已取消排程');
+  }
+  // make the draft differ from the live version so there is something to schedule
+  await page.getByLabel('一句話介紹').fill(`排程測試 ${Date.now()}`);
+  await page.getByRole('button', { name: '儲存草稿' }).click();
+  await expect(page.getByRole('status')).toContainText('草稿已儲存');
+  const at = new Date(Date.now() + 8 * 3600_000 + 2 * 86_400_000).toISOString().slice(0, 16); // two days ahead, Taipei clock
+  await page.getByLabel('發布時間（台北時間）').fill(at);
+  await page.getByRole('button', { name: '排程發布' }).click();
+  await expect(page.getByRole('status')).toContainText('已排程');
+  await expect(page.getByText(/將在 .* 發布目前的草稿/)).toBeVisible();
+  await page.getByRole('button', { name: '取消排程' }).click();
+  await expect(page.getByRole('status')).toContainText('已取消排程');
+});
+
+test('retention desk shows the vault key age in development', async ({ page }) => {
+  await page.goto('/dev/login?as=official&next=/admin/retention');
+  await page.goto('/admin/retention', { waitUntil: 'networkidle' });
+  await expect(page.getByRole('heading', { name: 'Vault 金鑰' })).toBeVisible();
+  await expect(page.getByText(/使用中：local 金鑰第 \d+ 版/)).toBeVisible();
+});

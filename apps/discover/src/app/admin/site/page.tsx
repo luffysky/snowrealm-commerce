@@ -136,6 +136,33 @@ export default async function SiteAdmin({ searchParams }: { searchParams: Promis
         </section>
       )}
 
+      {site && (
+        <section className="panel box stack" style={{ marginTop: 16, maxWidth: 720 }} aria-labelledby="sch-h">
+          <h2 id="sch-h" style={{ margin: 0 }}>排程發布</h2>
+          {site.scheduled_publish_at ? (
+            <>
+              <p className="small" style={{ margin: 0 }}>將在 <b>{when(site.scheduled_publish_at)}</b> 發布目前的草稿。</p>
+              {site.schedule_stale && <p className="notice err" style={{ margin: 0 }}>排程後草稿又被修改，時間到時這個排程會被取消（不會發布未排程的內容）。請重新排程。</p>}
+              <form action={siteAction}>
+                <input type="hidden" name="workspace" value={m.tenant_slug} />
+                <button className="btn btn-outline btn-sm" type="submit" name="op" value="unschedule">取消排程</button>
+              </form>
+            </>
+          ) : (
+            <>
+              {site.schedule_note && <p className="notice" style={{ margin: 0 }}>上一個排程未發布：{site.schedule_note}</p>}
+              <p className="tiny muted" style={{ margin: 0 }}>排程的是「現在的草稿」；排程後再修改，排程會在時間到時取消。最快 5 分鐘後、最晚 90 天內。</p>
+              <form action={siteAction} className="mod-actions">
+                <input type="hidden" name="workspace" value={m.tenant_slug} />
+                <label className="small" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, color: 'var(--text)' }}>發布時間（台北時間）
+                  <input type="datetime-local" name="at" required style={{ flex: '0 1 220px' }} /></label>
+                <button className="btn btn-outline btn-sm" type="submit" name="op" value="schedule" disabled={!site.can_publish || (site.status === 'published' && !site.has_unpublished_changes)}>排程發布</button>
+              </form>
+            </>
+          )}
+        </section>
+      )}
+
       {versions.length > 0 && (
         <section className="panel box" style={{ marginTop: 16, maxWidth: 720 }} aria-labelledby="ver-h">
           <h2 id="ver-h" style={{ marginTop: 0 }}>發布紀錄</h2>

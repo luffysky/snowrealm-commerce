@@ -10,9 +10,11 @@ const csp = [
   "base-uri 'self'",
   "form-action 'self'",
 ].join('; ');
+/** Only the creator's draft-preview frame may be embedded, and only by this site (phone-width preview). */
+const cspPreviewFrame = csp.replace("frame-ancestors 'none'", "frame-ancestors 'self'");
 
 const config: NextConfig = {
-  transpilePackages: ['@sr/affiliate', '@sr/analytics', '@sr/catalog', '@sr/content', '@sr/contracts', '@sr/core', '@sr/db', '@sr/market-radar', '@sr/privacy', '@sr/seo', '@sr/tools'],
+  transpilePackages: ['@sr/academy', '@sr/affiliate', '@sr/analytics', '@sr/catalog', '@sr/content', '@sr/contracts', '@sr/core', '@sr/db', '@sr/market-radar', '@sr/privacy', '@sr/seo', '@sr/sites', '@sr/tools', '@sr/vault'],
   serverExternalPackages: ['@electric-sql/pglite'],
   poweredByHeader: false,
   async headers() {
@@ -24,6 +26,10 @@ const config: NextConfig = {
         { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
         { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
       ],
+    }, {
+      // later rules win for the same header key
+      source: '/admin/site/preview/frame',
+      headers: [{ key: 'Content-Security-Policy', value: cspPreviewFrame }],
     }];
   },
 };
