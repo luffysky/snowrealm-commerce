@@ -1492,6 +1492,71 @@ begin
 end $$;
 `;
 
+/**
+ * Academy, first step (SPEC §07/§28: Academy 教學). Lessons are ordinary articles (same draft → review → approved-hash →
+ * publish workflow) on the `academy` channel, so they never appear in the journal, search, RSS or sitemap.
+ * - academy_courses / academy_lessons: ordered lessons per course; readers see published courses and published lessons only.
+ * - academy_progress: a signed-in creator ticks lessons off for themself in their workspace. Readers are not tracked.
+ */
+const m0019_academy = `
+alter table articles add column channel text not null default 'journal' check (channel in ('journal','academy'));
+create index articles_channel on articles(channel, status);
+
+create table academy_courses (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  slug text not null unique check (slug ~ '^[a-z0-9][a-z0-9-]{1,62}$'),
+  title text not null check (length(title) between 1 and 60),
+  summary text not null default '' check (length(summary) <= 300),
+  sort int not null default 0,
+  status text not null default 'draft' check (status in ('draft','published')),
+  updated_at timestamptz not null default now(),
+  unique (tenant_id, id)
+);
+alter table academy_courses enable row level security;
+alter table academy_courses force row level security;
+create policy academy_courses_tenant on academy_courses using (tenant_id = app_tenant_id()) with check (tenant_id = app_tenant_id());
+-- the Academy is the platform's: only courses of an active official tenant are public
+create policy academy_courses_public on academy_courses for select using (
+  status = 'published' and exists (select 1 from tenants t where t.id = academy_courses.tenant_id and t.status = 'active' and t.kind = 'official'));
+
+create table academy_lessons (
+  course_id uuid not null,
+  tenant_id uuid not null,
+  article_id uuid not null unique,
+  sort int not null default 0,
+  primary key (course_id, article_id),
+  foreign key (tenant_id, course_id) references academy_courses(tenant_id, id),
+  foreign key (tenant_id, article_id) references articles(tenant_id, id)
+);
+alter table academy_lessons enable row level security;
+alter table academy_lessons force row level security;
+create policy academy_lessons_tenant on academy_lessons using (tenant_id = app_tenant_id()) with check (tenant_id = app_tenant_id());
+create policy academy_lessons_public on academy_lessons for select using (
+  exists (select 1 from academy_courses c where c.id = academy_lessons.course_id and c.status = 'published'));
+
+create table academy_progress (
+  tenant_id uuid not null references tenants(id),
+  user_id uuid not null references users(id),
+  article_id uuid not null,
+  completed_at timestamptz not null default now(),
+  primary key (tenant_id, user_id, article_id)
+);
+alter table academy_progress enable row level security;
+alter table academy_progress force row level security;
+create policy academy_progress_self on academy_progress
+  using (tenant_id = app_tenant_id() and user_id = app_user_id()) with check (tenant_id = app_tenant_id() and user_id = app_user_id());
+
+grant select, insert, update on academy_courses to app_runtime;
+grant select, insert, update, delete on academy_lessons to app_runtime;
+grant select, insert, delete on academy_progress to app_runtime;
+
+insert into permissions (permission_key, description)
+  select 'academy:manage', '管理學院課程' where exists (select 1 from roles where role_key = 'owner') on conflict do nothing;
+insert into role_permissions (role_key, permission_key)
+  select 'owner', 'academy:manage' where exists (select 1 from roles where role_key = 'owner') on conflict do nothing;
+`;
+
 export const MIGRATIONS: Migration[] = [
   { id: '0001_core', sql: m0001_core },
   { id: '0002_merchandising', sql: m0002_merchandising },
@@ -1511,4 +1576,5 @@ export const MIGRATIONS: Migration[] = [
   { id: '0016_site_blocks', sql: m0016_site_blocks },
   { id: '0017_retention', sql: m0017_retention },
   { id: '0018_site_review', sql: m0018_site_review },
+  { id: '0019_academy', sql: m0019_academy },
 ];

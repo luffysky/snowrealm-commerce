@@ -350,7 +350,7 @@ async function assemble(q: Queryable, base: { slug: string; tenant_id: string; t
   const articles = artBlock ? (await q.query<PublicSite['articles'][number]>(
     `select a.slug, v.title, v.excerpt, a.published_at, a.hero_art, a.hero_accent
        from articles a join article_versions v on v.article_id = a.id and v.version = a.published_version
-      where a.tenant_id = $1 and a.published_version is not null and a.status <> 'archived'
+      where a.tenant_id = $1 and a.published_version is not null and a.status <> 'archived' and a.channel = 'journal'
       order by a.published_at desc limit $2`, [base.tenant_id, artBlock.limit ?? 12])).rows
     .map((a) => ({ ...a, published_at: new Date(a.published_at).toISOString() })) : [];
 

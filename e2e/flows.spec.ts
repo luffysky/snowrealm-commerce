@@ -401,3 +401,31 @@ test('site review: a new site is submitted, approved on the platform desk, then 
   await page.goto('/c/official-picks');
   await expect(page.getByRole('heading', { name: '官方選物（合成）', level: 1 })).toBeVisible();
 });
+
+test('academy: course → lessons in order, drafts hidden, not in the journal; a creator tracks their own progress', async ({ page }) => {
+  await page.goto('/academy');
+  await page.getByRole('link', { name: /創作者入門/ }).click();
+  await expect(page.getByRole('heading', { name: '創作者入門（合成）', level: 1 })).toBeVisible();
+  await expect(page.locator('.lesson-item')).toHaveCount(3);
+  await expect(page.getByText('第 4 課')).toHaveCount(0);
+  await page.getByRole('link', { name: /第 1 課/ }).click();
+  await expect(page.getByText('第 1/3 課')).toBeVisible();
+  await page.getByRole('link', { name: /下一課/ }).click();
+  await expect(page.getByRole('heading', { name: '第 2 課：合作揭露怎麼寫', level: 1 })).toBeVisible();
+  expect((await page.request.get('/academy/creator-starter/reading-your-reports')).status()).toBe(404);
+  expect((await page.request.get('/journal/snowrealm-official/disclosure-rules')).status()).toBe(404);
+  await page.goto('/journal?q=合作揭露');
+  await expect(page.getByText('第 2 課：合作揭露怎麼寫')).toHaveCount(0);
+
+  await page.goto('/dev/login?as=creatorB&next=/admin/academy');
+  await page.goto('/admin/academy?workspace=creator-b', { waitUntil: 'networkidle' });
+  const mark = page.getByRole('button', { name: '標記讀完：第 1 課：用你自己的聯盟帳號' });
+  if (await mark.count()) {
+    await mark.click();
+    await expect(page.getByRole('status')).toContainText('已標記為讀完');
+  }
+  await expect(page.getByRole('button', { name: '取消讀完：第 1 課：用你自己的聯盟帳號' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '管理課程' })).toHaveCount(0); // creators cannot manage courses
+  const api = await page.request.get('/v1/academy/courses');
+  expect((await api.json()).courses[0]).toMatchObject({ slug: 'creator-starter', lesson_count: 3 });
+});

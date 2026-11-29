@@ -128,7 +128,7 @@ export function Footer() {
         </nav>
         <nav aria-label="關於">
           <h3>關於 SnowRealm</h3>
-          <span>品牌故事</span><span>聯盟行銷揭露</span><span>隱私權政策（草案）</span><span>服務條款（草案）</span>
+          <span>品牌故事</span><Link href="/academy">創作者學院</Link><span>聯盟行銷揭露</span><span>隱私權政策（草案）</span><span>服務條款（草案）</span>
         </nav>
         <div className="newsletter">
           <h3>訂閱 SnowRealm 電子報</h3>

@@ -1,6 +1,6 @@
 # SnowRealm Commerce 交接說明
 
-更新：2026-11-29（第 19 輪）
+更新：2026-11-29（第 20 輪）
 
 - **GitHub：** https://github.com/luffysky/snowrealm-commerce（`main`）
 - **本機路徑：** `D:\SnowRealmRebirth\snowrealm-commerce`
@@ -15,7 +15,7 @@
   - P0 基礎、P1（Discover、Catalog、Affiliate、Content、SEO、Market Radar 基礎與研究流程）大致完成。
   - P2 已完成：八大工具中的 T01、T02、T03、T05、T06、T07、T08（分享／匯出），以及買家中心與隱私請求。
 - **測試與 CI：**
-  - 279 個單元／整合測試；90 個 Playwright E2E＋axe 無障礙檢查（桌面＋手機）。
+  - 289 個單元／整合測試；98 個 Playwright E2E＋axe 無障礙檢查（桌面＋手機）。
   - GitHub Actions 三個工作都綠燈：check、e2e、secrets-history。
 - **效能：**
   - 所有頁面 LCP、CLS 都達標；手機 TBT 8 頁中 6 頁達標。
@@ -44,10 +44,11 @@
 | 17 | 品牌站治理後台 `/admin/sites`（暫停／恢復）；Page Builder 第一步：區塊版面、草稿預覽、發布版本與還原 |
 | 18 | 資料保存期限與每日清理（原始事件先彙總）、後台 `/admin/retention`；失敗佇列告警；Vault 存取寫入稽核 |
 | 19 | 品牌站審核（送審 → 官方核准／退回 → 第一次公開；核准綁內容雜湊）；確認 Vercel 正式部署正常、無執行期錯誤 |
+| 20 | 創作者學院（`@sr/academy`）：課程／章節（章節是走審核流程的文章）、官方管理、創作者自己的學習進度 |
 
 ## 建議接下來的順序（不需要外部授權，可以直接做）
 
-**下一輪（第 20 輪）：Academy 教學第一步（P3）。** 給創作者的學院：課程與章節（申請聯盟帳號、合作揭露、不換連結規則、品牌站與推薦怎麼做），內容沿用 Content 模組的審核流程（核准綁雜湊）；創作者後台顯示學習進度（只記在自己的工作空間，不追蹤讀者）；公開的 `/academy` 只顯示已發布章節。
+**下一輪（第 21 輪）：Page Builder 後續＋品牌站排程發布。** 創作者預覽加上手機／桌面切換（固定寬度框，不改設計）；品牌站可以設定「在某個時間發布目前草稿」（UTC 保存、顯示台北時間），接上既有的排程 Cron，未驗證或被暫停的站點不會被排程發布；順便做 Vault 金鑰到期提醒（金鑰超過設定天數未輪替時在資料保存後台提示，`rekey` 已可手動執行）。
 
 1. ~~Outbox dispatcher（P0）~~ **第 12 輪完成。**
    - 程式在 `modules/core/src/outbox.ts`；訂閱者清單在 `apps/discover/src/lib/outbox.ts`（目前是空的）。

@@ -275,11 +275,11 @@ export default async function Home() {
                     <small>品牌站尚未公開</small>
                   </div>
                 ))}
-                <div className="creator cta">
-                  <span className="creator-avatar">＋</span>
+                <Link href="/academy" className="creator cta">
+                  <span className="creator-avatar" aria-hidden="true">＋</span>
                   <b>成為創作者</b>
-                  <small>建立品牌站、使用自己的聯盟連結</small>
-                </div>
+                  <small>先看創作者學院：自己的聯盟連結、合作揭露、品牌站</small>
+                </Link>
               </div>
             </div>
             <div className="panel radar">

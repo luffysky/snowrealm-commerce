@@ -244,7 +244,7 @@ export async function listJournal(q: Queryable, opts: { officialSlug: string; li
   if (opts.category) { params.push(opts.category); extra = ` and c.slug = $3`; }
   return (await q.query<PublicArticle>(
     `${PUBLIC_SELECT}
-      where a.published_version is not null and a.status <> 'archived'
+      where a.published_version is not null and a.status <> 'archived' and a.channel = 'journal'
         and (t.slug = $1 or f.status = 'featured')${extra}
       order by a.published_at desc limit $2`, params)).rows;
 }
@@ -252,7 +252,7 @@ export async function listJournal(q: Queryable, opts: { officialSlug: string; li
 export async function getPublicArticle(q: Queryable, tenantSlug: string, slug: string) {
   const a = (await q.query<PublicArticle & { blocks: Block[]; source_refs: SourceRef[] }>(
     `${PUBLIC_SELECT.replace('a.published_version as version', 'a.published_version as version, v.blocks, v.source_refs')}
-      where t.slug = $1 and a.slug = $2 and a.published_version is not null and a.status <> 'archived'`, [tenantSlug, slug])).rows[0];
+      where t.slug = $1 and a.slug = $2 and a.published_version is not null and a.status <> 'archived' and a.channel = 'journal'`, [tenantSlug, slug])).rows[0];
   if (!a) throw new ProblemError('not_found', 'article not found');
   return a;
 }

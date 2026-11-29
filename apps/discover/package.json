@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.1",
+    "@sr/academy": "workspace:*",
     "@sr/affiliate": "workspace:*",
     "@sr/analytics": "workspace:*",
     "@sr/catalog": "workspace:*",

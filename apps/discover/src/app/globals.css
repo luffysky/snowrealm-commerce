@@ -965,3 +965,12 @@ a[aria-disabled="true"] { pointer-events: none; opacity: .6; }
 .review-fields { display: grid; grid-template-columns: 7em minmax(0, 1fr); gap: 4px 12px; margin: 0; font-size: 13px; }
 .review-fields dt { color: var(--muted); }
 .review-fields dd { margin: 0; overflow-wrap: anywhere; }
+/* academy */
+.course-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--sp-4); }
+.course-card { display: grid; gap: 8px; text-decoration: none; color: inherit; }
+.course-card:hover { border-color: var(--gold-2); }
+.course-card h2 { margin: 0; font-size: 20px; }
+.lesson-list { list-style: none; padding: 0; margin: var(--sp-4) 0 var(--sp-6); display: grid; gap: 10px; }
+.lesson-item { display: flex; gap: 14px; align-items: center; text-decoration: none; color: inherit; }
+.lesson-item:hover { border-color: var(--gold-2); }
+.lesson-no { flex: none; width: 36px; height: 36px; border-radius: 999px; display: grid; place-items: center; background: var(--sage); color: var(--forest); font-weight: 700; }

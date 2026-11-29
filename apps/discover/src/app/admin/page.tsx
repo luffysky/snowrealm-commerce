@@ -67,6 +67,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           ))}
           <Link className="btn btn-ink btn-sm" href={`/admin/content?workspace=${m.tenant_slug}`}>內容管理</Link>
           {isOwner && <Link className="btn btn-ink btn-sm" href={`/admin/site?workspace=${m.tenant_slug}`}>品牌站</Link>}
+          <Link className="btn btn-ink btn-sm" href={`/admin/academy?workspace=${m.tenant_slug}`}>創作者學院</Link>
           {m.tenant_slug === 'snowrealm-official' && <Link className="btn btn-ink btn-sm" href="/admin/seo">SEO・GEO・AEO</Link>}
           {m.tenant_slug === 'snowrealm-official' && <Link className="btn btn-ink btn-sm" href="/admin/radar">Market Radar</Link>}
           {m.tenant_slug === 'snowrealm-official' && <Link className="btn btn-ink btn-sm" href="/admin/privacy">隱私請求</Link>}

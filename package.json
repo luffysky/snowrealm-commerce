@@ -21,6 +21,7 @@
   "devDependencies": {
     "@axe-core/playwright": "4.11.0",
     "@playwright/test": "1.58.2",
+    "@sr/academy": "workspace:*",
     "@sr/affiliate": "workspace:*",
     "@sr/analytics": "workspace:*",
     "@sr/catalog": "workspace:*",

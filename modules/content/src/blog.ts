@@ -90,7 +90,7 @@ export async function searchArticles(q: Queryable, opts: { query: string; offici
        from articles a join article_versions v on v.article_id = a.id and v.version = a.published_version
        join tenants t on t.id = a.tenant_id left join categories c on c.id = a.category_id
        left join official_features f on f.article_id = a.id
-      where a.published_version is not null and a.status <> 'archived' and (t.slug = $2 or f.status = 'featured')
+      where a.published_version is not null and a.status <> 'archived' and a.channel = 'journal' and (t.slug = $2 or f.status = 'featured')
         and v.search_text like $1
       order by score desc, a.published_at desc limit $3`, [like, opts.officialSlug, Math.min(opts.limit ?? 20, 50)])).rows;
   return rows.map(({ search_text, ...r }) => {

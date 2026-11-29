@@ -1,5 +1,6 @@
 import { seedEvidence } from './seed-evidence.ts';
 import { seedSites } from './seed-sites.ts';
+import { seedAcademy } from './seed-academy.ts';
 import { seedMarketRadar } from './seed-radar.ts';
 import { createHash } from 'node:crypto';
 import type { Db, Queryable } from './client.ts';
@@ -427,7 +428,7 @@ const P: ProductSeed[] = [
 
 export async function seed(db: Db): Promise<boolean> {
   const { rows } = await db.query<{ n: number }>('select count(*)::int as n from tenants');
-  if ((rows[0]?.n ?? 0) > 0) { await seedMarketRadar(db); await seedEvidence(db); await seedSites(db); return false; }
+  if ((rows[0]?.n ?? 0) > 0) { await seedMarketRadar(db); await seedEvidence(db); await seedSites(db); await seedAcademy(db); return false; }
 
   await db.transaction(async (q) => {
     await insert(q, 'markets', [
@@ -454,7 +455,7 @@ export async function seed(db: Db): Promise<boolean> {
       ['affiliate:manage', '管理聯盟帳號參照'], ['affiliate:write', '建立聯盟連結'], ['affiliate:import', '匯入外部報表'],
       ['analytics:read', '讀取成效報表'], ['content:edit', '編輯內容'], ['content:publish', '發布內容'], ['site:manage', '管理站點'],
       ['radar:edit', '登錄市場觀測與節日'], ['radar:manage', '審核來源授權與觀測'],
-      ['privacy:manage', '處理隱私請求'], ['outbox:manage', '檢視事件投遞與重送失敗事件'], ['site:moderate', '平台站點治理（暫停／恢復品牌站）'], ['retention:manage', '資料保存期限與清理'],
+      ['privacy:manage', '處理隱私請求'], ['outbox:manage', '檢視事件投遞與重送失敗事件'], ['site:moderate', '平台站點治理（暫停／恢復品牌站）'], ['retention:manage', '資料保存期限與清理'], ['academy:manage', '管理學院課程'],
     ];
     await insert(q, 'roles', [
       { role_key: 'owner', description: '租戶擁有者' }, { role_key: 'editor', description: '編輯' }, { role_key: 'analyst', description: '分析員（唯讀報表）' },
@@ -595,6 +596,7 @@ export async function seed(db: Db): Promise<boolean> {
   await seedMarketRadar(db);
   await seedEvidence(db);
   await seedSites(db);
+  await seedAcademy(db);
   return true;
 }
 

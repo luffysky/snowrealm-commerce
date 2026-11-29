@@ -63,6 +63,12 @@ paths:
       responses:
         '200': { description: 'slug, version, published_at, snapshot, picks[], articles[]' }
         '404': { $ref: '#/components/responses/Problem' }
+  /v1/academy/courses:
+    get:
+      tags: [public]
+      summary: Published Academy courses with published lesson counts (lessons are approved articles on the academy channel)
+      responses:
+        '200': { description: 'courses[] (slug, title, summary, lesson_count)' }
   /v1/tools/compare:
     post:
       tags: [public]

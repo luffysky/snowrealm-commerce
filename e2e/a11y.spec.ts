@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test';
 const PAGES = [
   '/', '/search', '/search?category=laptops', '/compare', '/wishlist', '/deals',
   '/tools/budget', '/tools/gifts', '/tools/pc-builder', '/tools/advisor',
-  '/journal', '/journal?q=露營', '/journal/snowrealm-official/laptop-buying-guide-2026', '/calendar', '/me', '/research/shopping-habits-2026', '/research/withdraw', '/c/creator-b',
+  '/journal', '/journal?q=露營', '/journal/snowrealm-official/laptop-buying-guide-2026', '/calendar', '/me', '/research/shopping-habits-2026', '/research/withdraw', '/c/creator-b', '/academy', '/academy/creator-starter', '/academy/creator-starter/disclosure-rules',
 ];
 
 for (const path of PAGES) {
@@ -56,7 +56,7 @@ test('buyer center (signed in) and privacy desk pass axe', async ({ page }) => {
     const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).exclude('nextjs-portal').analyze();
     expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes[0]?.target.join(' ')}`)).toEqual([]);
   }
-  for (const url of ['/admin/sites', '/admin/retention', '/admin']) {
+  for (const url of ['/admin/sites', '/admin/retention', '/admin', '/admin/academy']) {
     await page.goto('/dev/login?as=official&next=' + url);
     await page.goto(url, { waitUntil: 'networkidle' });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
