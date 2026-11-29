@@ -1908,6 +1908,198 @@ insert into role_permissions (role_key, permission_key)
    where exists (select 1 from roles where role_key = 'owner') on conflict do nothing;
 `;
 
+const m0027_product_radar = `
+-- Product Radar & Affiliate Hub (Addendum V1.2.1, PR-002..PR-004A). Provider registry and policy gate are platform data
+-- (the runtime can only read them); every capability is authorised on its own and nothing real is enabled: only the mock
+-- provider can search, and mock rows can never become links, public offers or commission. Discovered offers live in
+-- pr_offers, separate from the price-comparison offers table, so research data never becomes a public "lowest price".
+create table pr_providers (
+  code text primary key check (code ~ '^[a-z][a-z0-9_]{2,40}$'),
+  name text not null,
+  market text not null check (market in ('TW','CN','GLOBAL','TRAVEL')),
+  kind text not null check (kind in ('affiliate_network','marketplace','travel','mock')),
+  official_url text check (official_url is null or official_url ~ '^https://'),
+  eligibility text not null default 'UNKNOWN' check (eligibility in ('UNKNOWN','PENDING','VERIFIED','DENIED','EXPIRED')),
+  eligibility_note text not null default '' check (char_length(eligibility_note) <= 300),
+  enabled boolean not null default false,
+  emergency_disabled boolean not null default false,
+  policy_version text not null default 'v0',
+  checked_at date,
+  sort int not null default 0,
+  check (kind <> 'mock' or eligibility = 'VERIFIED')
+);
+create table pr_capabilities (
+  provider_code text not null references pr_providers(code),
+  capability text not null check (capability in ('search','get_offer','create_link','import_feed','fetch_conversions','manual_csv')),
+  status text not null default 'auth_required' check (status in ('unsupported','auth_required','enabled')),
+  evidence_url text check (evidence_url is null or evidence_url ~ '^https://'),
+  checked_at date,
+  primary key (provider_code, capability)
+);
+-- a mock provider may never create links or report conversions
+create or replace function pr_mock_guard() returns trigger language plpgsql as $f$
+begin
+  if new.status = 'enabled' and new.capability in ('create_link','fetch_conversions')
+     and exists (select 1 from pr_providers p where p.code = new.provider_code and p.kind = 'mock') then
+    raise exception 'a mock provider cannot create links or report conversions';
+  end if;
+  return new;
+end $f$;
+create trigger pr_capabilities_mock_guard before insert or update on pr_capabilities for each row execute function pr_mock_guard();
+
+create table pr_provider_policies (
+  provider_code text not null references pr_providers(code),
+  version text not null,
+  channel_rules text not null default '' check (char_length(channel_rules) <= 500),
+  ai_use text not null default 'UNKNOWN' check (ai_use in ('UNKNOWN','ALLOWED','DENIED')),
+  cross_tenant_reuse boolean not null default false,
+  cache_ttl_hours int check (cache_ttl_hours is null or cache_ttl_hours between 1 and 8760),
+  evidence_url text check (evidence_url is null or evidence_url ~ '^https://'),
+  effective_at date,
+  primary key (provider_code, version)
+);
+
+insert into pr_providers (code, name, market, kind, official_url, eligibility, eligibility_note, enabled, sort) values
+  ('mock_tw', '模擬平台（合成資料）', 'TW', 'mock', null, 'VERIFIED', '開發與測試用的固定合成資料；不能轉鏈、不能公開、不計佣金。', true, 0),
+  ('shopee_tw', '蝦皮分潤', 'TW', 'marketplace', 'https://shopee.tw/m/affiliateprogram', 'UNKNOWN', '官方計畫可申請；分潤 API 權限與文件須登入核實，不可混用賣家 API。先支援官方轉鏈與報表匯入。', false, 10),
+  ('coupang_tw', '酷澎 Partners', 'TW', 'marketplace', 'https://partners.tw.coupang.com/', 'UNKNOWN', '官方台灣計畫存在；實名、媒體、提款與 API 權限待帳號核實。', false, 11),
+  ('ichannels_tw', '通路王', 'TW', 'affiliate_network', 'https://www.ichannels.com.tw/', 'UNKNOWN', '個人帳戶與品牌計畫；Feed／API 待確認。', false, 12),
+  ('affiliatesone_tw', '聯盟網', 'TW', 'affiliate_network', 'https://www.affiliates.one/', 'UNKNOWN', '品牌計畫逐一審核；報表和 API 待授權。', false, 13),
+  ('momo_tw', 'momo 點點賺', 'TW', 'marketplace', 'https://www.momoshop.com.tw/', 'UNKNOWN', '候選；外站媒體、結算方式與素材授權待確認，不預設支援。', false, 14),
+  ('taobao_cn', '淘寶聯盟', 'CN', 'marketplace', 'https://pub.alimama.com/', 'UNKNOWN', '境內淘客的台灣個人資格、媒體及提領未證實；海外物料 API 另行申請。', false, 20),
+  ('jd_cn', '京東聯盟', 'CN', 'marketplace', 'https://union.jd.com/', 'UNKNOWN', '官方聯盟 API 存在；台灣個人實名、結算與網站資格未知。', false, 21),
+  ('pdd_cn', '多多進寶', 'CN', 'marketplace', 'https://jinbao.pinduoduo.com/', 'UNKNOWN', '官方 CPS 計畫存在；台灣推廣者資格未知；手機註冊不代表提款通過。', false, 22),
+  ('douyin_cn', '抖音精選聯盟', 'CN', 'marketplace', 'https://school.jinritemai.com/', 'UNKNOWN', '站內帶貨與站外合作分開；不能預設外站可導購。', false, 23),
+  ('amazon_global', 'Amazon Associates', 'GLOBAL', 'marketplace', 'https://affiliate-program.amazon.com/creatorsapi/docs/', 'UNKNOWN', '各站點申請；Creators API 有近 30 天合資格銷售門檻；不使用已淘汰的 PA-API 5。', false, 30),
+  ('awin_global', 'Awin', 'GLOBAL', 'affiliate_network', 'https://help.awin.com/developers', 'UNKNOWN', 'Publisher API 與授權 Feed；Feed Key 與 API Key 分離。', false, 31)
+on conflict (code) do nothing;
+insert into pr_capabilities (provider_code, capability, status)
+  select p.code, c.cap,
+         case when p.kind = 'mock' then (case when c.cap in ('search','get_offer','manual_csv') then 'enabled' else 'unsupported' end)
+              when c.cap = 'manual_csv' then 'enabled'   -- the member pastes data exported from their own account
+              else 'auth_required' end
+    from pr_providers p cross join (values ('search'),('get_offer'),('create_link'),('import_feed'),('fetch_conversions'),('manual_csv')) c(cap)
+on conflict do nothing;
+insert into pr_provider_policies (provider_code, version, channel_rules, ai_use, cross_tenant_reuse, cache_ttl_hours, effective_at)
+  select code, 'v0', '未取得官方條款前一律視為不可公開、不可再散布。', 'UNKNOWN', false, 24, date '2026-11-29' from pr_providers
+on conflict do nothing;
+
+create table product_research_seeds (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  seed_code text not null check (seed_code ~ '^[A-Z0-9-]{3,40}$'),
+  category text not null check (char_length(category) between 1 and 60),
+  brand_candidates text[] not null default '{}',
+  keywords_by_locale jsonb not null default '{}',
+  spec_dimensions text[] not null default '{}',
+  content_angles text[] not null default '{}',
+  search_entries jsonb not null default '[]',
+  status text not null default 'RESEARCH_PENDING' check (status in ('RESEARCH_PENDING','RESEARCHING','MATCHED','REJECTED')),
+  source_type text not null default 'USER_CANDIDATE' check (source_type in ('EDITORIAL_CANDIDATE','USER_CANDIDATE')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (tenant_id, id),
+  unique (tenant_id, seed_code)
+);
+
+create table pr_imports (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  provider_code text not null references pr_providers(code),
+  file_hash text not null,
+  mapping_version text not null,
+  state text not null default 'completed' check (state in ('completed','rolled_back')),
+  imported_count int not null default 0,
+  rejected_count int not null default 0,
+  duplicate_count int not null default 0,
+  rejected jsonb not null default '[]',
+  created_by uuid not null references users(id),
+  created_at timestamptz not null default now(),
+  rolled_back_at timestamptz,
+  unique (tenant_id, id),
+  unique (tenant_id, provider_code, file_hash)
+);
+
+create table pr_offers (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  provider_code text not null references pr_providers(code),
+  provider_item_id text not null check (provider_item_id ~ '^[A-Za-z0-9._:-]{1,80}$'),
+  seed_id uuid,
+  import_id uuid,
+  title text not null check (char_length(title) between 1 and 200),
+  brand text check (brand is null or char_length(brand) <= 60),
+  model text check (model is null or char_length(model) <= 80),
+  market text not null check (market in ('TW','CN','GLOBAL','TRAVEL')),
+  price_minor bigint check (price_minor is null or price_minor >= 0),
+  currency char(3),
+  price_observed_at timestamptz,
+  stock_status text not null default 'unknown' check (stock_status in ('unknown','in_stock','out_of_stock')),
+  commission_rate numeric(6,4) check (commission_rate is null or (commission_rate >= 0 and commission_rate <= 1)),
+  commission_verified boolean not null default false,
+  source_url text check (source_url is null or source_url ~ '^https://'),
+  rights text not null default 'unknown' check (rights in ('unknown','synthetic','user_provided','licensed')),
+  origin text not null check (origin in ('mock','csv')),
+  synthetic boolean not null default false,
+  fetched_at timestamptz not null default now(),
+  expires_at timestamptz,
+  created_at timestamptz not null default now(),
+  unique (tenant_id, id),
+  unique (tenant_id, provider_code, provider_item_id),
+  foreign key (tenant_id, seed_id) references product_research_seeds(tenant_id, id),
+  foreign key (tenant_id, import_id) references pr_imports(tenant_id, id),
+  -- unknown is not zero: a price needs its currency and the time it was seen
+  check ((price_minor is null) = (currency is null) and (price_minor is null or price_observed_at is not null)),
+  check (commission_verified = false or commission_rate is not null),
+  check ((origin = 'mock') = synthetic and (synthetic = false or rights = 'synthetic'))
+);
+create index pr_offers_tenant_fetched on pr_offers (tenant_id, fetched_at desc, id);
+
+create table pr_search_jobs (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  idempotency_key text not null check (idempotency_key ~ '^[A-Za-z0-9_-]{8,80}$'),
+  query_hash text not null,
+  query jsonb not null,
+  state text not null default 'queued' check (state in ('queued','running','partial_success','succeeded','failed','cancelled')),
+  provider_errors jsonb not null default '[]',
+  result_count int not null default 0,
+  requested_by uuid not null references users(id),
+  created_at timestamptz not null default now(),
+  finished_at timestamptz,
+  unique (tenant_id, id),
+  unique (tenant_id, idempotency_key)
+);
+
+do $$
+declare t text;
+begin
+  foreach t in array array['product_research_seeds','pr_imports','pr_offers','pr_search_jobs'] loop
+    execute format('alter table %I enable row level security', t);
+    execute format('alter table %I force row level security', t);
+    execute format('create policy %I on %I using (tenant_id = app_tenant_id()) with check (tenant_id = app_tenant_id())', t || '_tenant', t);
+  end loop;
+end $$;
+grant select on pr_providers, pr_capabilities, pr_provider_policies to app_runtime;
+grant select, insert on product_research_seeds, pr_imports, pr_offers, pr_search_jobs to app_runtime;
+grant update (status, updated_at) on product_research_seeds to app_runtime;
+grant update (state, rolled_back_at, imported_count, duplicate_count) on pr_imports to app_runtime;
+grant update (title, brand, model, price_minor, currency, price_observed_at, stock_status, commission_rate, source_url, fetched_at, expires_at, seed_id) on pr_offers to app_runtime;
+grant delete on pr_offers to app_runtime;
+grant update (state, provider_errors, result_count, finished_at) on pr_search_jobs to app_runtime;
+
+insert into retention_policies (key, days, min_days, max_days, description) values
+  ('pr_search_jobs', 90, 30, 365, 'Product Radar 搜尋任務紀錄')
+on conflict (key) do nothing;
+
+insert into permissions (permission_key, description)
+  select * from (values ('radar:search', '商品探索搜尋'), ('radar:read', '檢視商品探索結果'), ('radar:write', '匯入與管理商品探索資料')) v(k, d)
+   where exists (select 1 from roles where role_key = 'owner') on conflict do nothing;
+insert into role_permissions (role_key, permission_key)
+  select r, p from (values ('owner','radar:search'), ('owner','radar:read'), ('owner','radar:write'), ('editor','radar:search'), ('editor','radar:read')) v(r, p)
+   where exists (select 1 from roles where role_key = 'owner') on conflict do nothing;
+`;
+
 export const MIGRATIONS: Migration[] = [
   { id: '0001_core', sql: m0001_core },
   { id: '0002_merchandising', sql: m0002_merchandising },
@@ -1935,4 +2127,5 @@ export const MIGRATIONS: Migration[] = [
   { id: '0024_studio', sql: m0024_studio },
   { id: '0025_studio_more', sql: m0025_studio_more },
   { id: '0026_copy_studio', sql: m0026_copy_studio },
+  { id: '0027_product_radar', sql: m0027_product_radar },
 ];

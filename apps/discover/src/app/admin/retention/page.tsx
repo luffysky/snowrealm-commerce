@@ -12,7 +12,7 @@ export const metadata = { title: '資料保存期限', robots: { index: false, f
 
 const LABEL: Record<string, string> = {
   events_raw: '分析原始事件', audit_general: '一般稽核紀錄', outbox_sent: '已送出的系統事件',
-  inbox_orphaned: '去重紀錄', preview_tokens: '草稿預覽連結', comments_rejected: '已拒絕的留言', notifications_read: '已讀的站內通知', mock_channel_posts: '模擬渠道收到的貼文', copy_ai_usage: 'Copy Studio AI 使用紀錄',
+  inbox_orphaned: '去重紀錄', preview_tokens: '草稿預覽連結', comments_rejected: '已拒絕的留言', notifications_read: '已讀的站內通知', mock_channel_posts: '模擬渠道收到的貼文', copy_ai_usage: 'Copy Studio AI 使用紀錄', pr_search_jobs: 'Product Radar 搜尋任務',
 };
 
 export default async function RetentionDesk({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {

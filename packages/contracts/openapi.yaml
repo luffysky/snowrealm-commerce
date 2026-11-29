@@ -278,6 +278,65 @@ paths:
       responses:
         '200': { description: 'run id and per-policy counts (cutoff, deleted, rolled_up, skipped) — never row contents' }
         '401': { description: missing or wrong secret }
+  /api/v1/product-radar/search-jobs:
+    post:
+      tags: [internal]
+      summary: Product Radar — create and run a search job for the signed-in workspace (radar:search). Only enabled providers with an authorised search capability run; others are reported in providerErrors (UNSUPPORTED / AUTH_REQUIRED / DISABLED). A tenant_id in the body is rejected; same Idempotency-Key with a different body → 409.
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, pattern: '^[A-Za-z0-9_-]{8,80}$' } }
+        - { name: workspace, in: query, required: false, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [market, keywords, providers]
+              properties:
+                market: { type: string, enum: [TW, CN, GLOBAL] }
+                keywords: { type: string, maxLength: 100 }
+                providers: { type: array, items: { type: string }, minItems: 1, maxItems: 12 }
+                currency: { type: string, nullable: true }
+                minCommissionRate: { type: number, minimum: 0, maximum: 1, nullable: true }
+                includeUnknownCommission: { type: boolean }
+                maxResults: { type: integer, minimum: 1, maximum: 50 }
+      responses:
+        '202': { description: 'requestId, jobId, state (succeeded | partial_success | failed), providerErrors, items (unknowns are null), nextCursor' }
+        '400': { description: invalid body or missing Idempotency-Key }
+        '401': { description: not signed in }
+        '403': { description: missing radar:search }
+        '409': { description: Idempotency-Key reused with a different query }
+        '429': { description: rate limited }
+  /api/v1/product-radar/jobs/{id}:
+    get:
+      tags: [internal]
+      summary: Product Radar — status and provider errors of one of your own search jobs (radar:read).
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: workspace, in: query, required: false, schema: { type: string } }
+      responses:
+        '200': { description: job }
+        '401': { description: not signed in }
+        '403': { description: missing radar:read }
+        '404': { description: not found in this workspace }
+  /api/v1/product-radar/offers:
+    get:
+      tags: [internal]
+      summary: Product Radar — cursor-paged discovered offers of your workspace (radar:read). Price, commission and stock are null when unknown; synthetic rows are marked.
+      parameters:
+        - { name: q, in: query, required: false, schema: { type: string } }
+        - { name: market, in: query, required: false, schema: { type: string } }
+        - { name: provider, in: query, required: false, schema: { type: string } }
+        - { name: minCommissionRate, in: query, required: false, schema: { type: number } }
+        - { name: includeUnknownCommission, in: query, required: false, schema: { type: boolean } }
+        - { name: cursor, in: query, required: false, schema: { type: string } }
+        - { name: limit, in: query, required: false, schema: { type: integer, maximum: 100 } }
+        - { name: workspace, in: query, required: false, schema: { type: string } }
+      responses:
+        '200': { description: 'items, next_cursor' }
+        '401': { description: not signed in }
+        '403': { description: missing radar:read }
   /api/copy/drafts/{id}/export:
     get:
       tags: [internal]

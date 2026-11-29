@@ -53,10 +53,13 @@
 | 26 | Studio 第一步（`@sr/social`）：已發布文章 → 各渠道貼文草稿 → 核准（綁內容雜湊）→ 台北時間排程 → 模擬渠道發布；429 依 Retry-After 重試、401 停止並要求重新授權、結果不明先查詢、重試不重複貼文；完成通知 |
 | 27 | Studio 第二步：發布行事曆（週／月、台北時間）、文章改版後到點暫停並要求重新核准（通知工作空間）、失敗渠道單獨重試（同一個冪等鍵、不重複貼文）、模擬帳號憑證存在 Vault（撤銷即銷毀、找不到憑證就停止並要求重新授權） |
 | 28 | Copy Studio 第一階段（`@sr/copy`）：文案草稿與版本（比較、還原）、品牌語氣與私人知識庫、AI 輔助（規則式免費／AI Gateway 扣點，與 SEO 共用點數）、12 平台格式轉換、內容審查（擋下無來源價格、實測與療效宣稱、禁用詞、缺揭露）、方案權益資料化；學院章節頁改版、選單「部落格」、自動隱藏捲軸、修正徽章對比；部落格文章頁改版、深色／淺色模式 |
+| 29 | Product Radar PR-001～PR-004A（`@sr/product-radar`）：平台清單與逐項能力授權（真實平台全部停用、資格未知）、模擬平台、探索搜尋（Idempotency-Key、部分完成附原因、未知不當 0）、手動 CSV 匯入（預覽／回滾／防公式注入）、六筆選品候選、`/api/v1/product-radar/*`；手機漢堡選單與全站 RWD 修正 |
 
 ## 建議接下來的順序（不需要外部授權，可以直接做）
 
-**下一輪（第 29 輪）：Product Radar PR-001～PR-004A（Owner 2026-11-29 提供《Product Radar & Affiliate Hub 增補規格 V1.2.1》；規格書不進 repo）。** 先盤點可重用的部分（Affiliate Hub、Market Radar、Catalog、Copy Studio、Vault），再做：provider registry 與政策閘門（每個平台、每項能力各自授權，未授權回 UNSUPPORTED／AUTH_REQUIRED，預設全部關閉）、Mock adapter（固定合成資料、標 synthetic，不能轉鏈、公開或計佣）、migration（RLS、tenant_id 複合外鍵、跨租戶負向測試）、商品探索搜尋（未知值獨立顯示）與 CSV 匯入（預覽、錯誤列、去重、回滾、防公式注入）、§3.1 六筆選品候選（`product_research_seeds`，`EDITORIAL_CANDIDATE`／`RESEARCH_PENDING`，重跑不重複，候選與正式 offer 分開）。真實平台資格與 API 一律 `[!]`／UNKNOWN。
+**下一輪（第 30 輪）：Product Radar PR-007＋候選清單（PR-UI-04）。** 商機評分照增補規格 §9：需求 25%、成交潛力 20%、佣金收益 20%、內容價值 15%、競爭 10%、可信度 10%，各項 0–100，缺值不當 0，coverage（已知權重總和）低於 60% 不給總分、改列「研究候選」，每個分數附理由；買家推薦排序與創作者商機排名分開，買家端絕不依佣金。候選清單：建立清單、標籤、備註、批次加入，並一鍵交給 Copy Studio 產生商品文案草稿（只帶有來源的欄位，合成資料會被標示、不能核准成公開文案）。AI 查詢規劃先做規則式（把一句話轉成市場／類別／預算／關鍵字），接模型仍等 AI Gateway 金鑰。
+
+- ~~第 29 輪：Product Radar PR-001～PR-004A＋全站 RWD~~ **完成**：`@sr/product-radar`、`/admin/product-radar`（搜尋、平台能力矩陣、選品候選）、`/admin/product-radar/import`（CSV 預覽／匯入／回滾）、`/api/v1/product-radar/*`；手機漢堡選單、平板與手機 RWD 修正。
 
 - ~~第 28 輪：Copy Studio 第一階段~~ **完成**：`@sr/copy`、`/admin/copy`（總覽、編輯器、版本比較、品牌與知識庫、模板與方案）；另修學院章節頁、選單「部落格」、自動隱藏捲軸。
 

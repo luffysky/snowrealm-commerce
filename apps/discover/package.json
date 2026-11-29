@@ -22,6 +22,7 @@
     "@sr/db": "workspace:*",
     "@sr/market-radar": "workspace:*",
     "@sr/privacy": "workspace:*",
+    "@sr/product-radar": "workspace:*",
     "@sr/seo": "workspace:*",
     "@sr/sites": "workspace:*",
     "@sr/social": "workspace:*",

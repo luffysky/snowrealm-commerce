@@ -828,3 +828,51 @@ test('responsive: hamburger menu on phones, collapsible search filters, header f
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   }
 });
+
+test('product radar: mock search with reasons for skipped providers, unknowns shown, CSV preview → import → rollback, API idempotency; pages pass axe', async ({ page }) => {
+  const mark = Date.now().toString(36);
+  await page.goto('/dev/login?as=official&next=/admin/product-radar');
+  await page.goto('/admin/product-radar', { waitUntil: 'networkidle' });
+  await expect(page.getByRole('heading', { name: /Product Radar 商品探索/, level: 1 })).toBeVisible();
+  await page.locator('#rs-k').fill('氮化鎵充電器');
+  await page.locator('input[name=providers][value=shopee_tw]').check();
+  await page.getByRole('button', { name: '搜尋', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('部分完成');
+  await expect(page.getByRole('status')).toContainText('蝦皮分潤（商品搜尋需要平台授權（尚未取得））');
+  const card = page.locator('.radar-offers li', { hasText: '140W' });
+  await expect(card).toContainText('合成測試資料');
+  await expect(card.locator('.unknown')).toHaveCount(3); // price, commission, stock: unknown, not 0
+  await expect(card.getByRole('button', { name: /轉鏈/ })).toBeDisabled();
+  await expect(page.getByText('PR-SEED-003・GaN 氮化鎵充電器')).toBeVisible();
+  const axe = async (label: string) => {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).exclude('nextjs-portal').analyze();
+    expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${label} ${v.id}: ${v.nodes[0]?.target.join(' ')}`)).toEqual([]);
+  };
+  await axe('radar');
+
+  await page.getByRole('link', { name: '手動 CSV 匯入' }).click();
+  await page.locator('textarea[name=csv]').fill(`provider_item_id,title,brand,model,market,price,currency,price_observed_at,stock_status,commission_rate,source_url\ne2e-${mark},E2E 筆電支架 ${mark},UGREEN,,TW,,,,,,\nbad-${mark},@SUM(A1),,,TW,,,,,,`);
+  await page.getByRole('button', { name: '預覽' }).click();
+  await expect(page.getByText('預覽：共 2 列，可匯入 1 列，拒絕 1 列')).toBeVisible();
+  await expect(page.getByText(/第 3 列：.*公式/)).toBeVisible();
+  await axe('import');
+  await page.getByRole('button', { name: '確認匯入 1 筆' }).click();
+  await expect(page.getByRole('status')).toContainText('已匯入 1 筆');
+  await page.goto('/admin/product-radar/import', { waitUntil: 'networkidle' });
+  await page.getByRole('button', { name: /^回滾/ }).first().click();
+  await expect(page.getByRole('status')).toContainText('已回滾，移除 1 筆');
+
+  // API: Idempotency-Key required; same key + other body → 409; no tenant_id accepted in the body
+  const post = (key: string | null, body: object) => page.request.post('/api/v1/product-radar/search-jobs', { headers: key ? { 'idempotency-key': key } : {}, data: body });
+  expect((await post(null, { market: 'TW', keywords: '支架', providers: ['mock_tw'] })).status()).toBe(400);
+  const first = await post(`e2e-key-${mark}`, { market: 'TW', keywords: '支架', providers: ['mock_tw'] });
+  expect(first.status()).toBe(202);
+  const j = await first.json();
+  expect(j).toMatchObject({ state: 'succeeded' });
+  expect((await post(`e2e-key-${mark}`, { market: 'TW', keywords: '鍵盤', providers: ['mock_tw'] })).status()).toBe(409);
+  expect((await post(`e2e-key2-${mark}`, { market: 'TW', keywords: '支架', providers: ['mock_tw'], tenant_id: '00000000-0000-4000-8000-000000000000' })).status()).toBe(400);
+  expect((await page.request.get(`/api/v1/product-radar/jobs/${j.jobId}`)).status()).toBe(200);
+  await page.goto('/dev/logout');
+  expect((await page.request.get('/api/v1/product-radar/offers')).status()).toBe(401);
+});

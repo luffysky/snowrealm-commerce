@@ -50,6 +50,9 @@ importers:
       '@sr/privacy':
         specifier: workspace:*
         version: link:modules/privacy
+      '@sr/product-radar':
+        specifier: workspace:*
+        version: link:modules/product-radar
       '@sr/seo':
         specifier: workspace:*
         version: link:modules/seo
@@ -113,6 +116,9 @@ importers:
       '@sr/privacy':
         specifier: workspace:*
         version: link:../../modules/privacy
+      '@sr/product-radar':
+        specifier: workspace:*
+        version: link:../../modules/product-radar
       '@sr/seo':
         specifier: workspace:*
         version: link:../../modules/seo
@@ -243,6 +249,18 @@ importers:
 
   modules/privacy:
     dependencies:
+      '@sr/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@sr/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+
+  modules/product-radar:
+    dependencies:
+      '@sr/affiliate':
+        specifier: workspace:*
+        version: link:../affiliate
       '@sr/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts

@@ -2,7 +2,7 @@
 
 依 SPEC V1.1 §30 路線圖整理。每輪工作結束更新；`[x]` 已完成並驗證、`[ ]` 未完成、`[~]` 部分完成、`[!]` BLOCKED（需外部授權或 Owner 決定）。
 
-最後更新：2026-11-29（第 28 輪）
+最後更新：2026-11-29（第 29 輪）
 
 交接與下一步建議順序：`docs/HANDOFF.md`；工作規則：`CLAUDE.md`。
 
@@ -145,11 +145,12 @@
 - [x] 方案權益存成資料（`plan_entitlements`、`tenant_plans`），工作空間不能自己升級；未收費，正式付費等 Billing（P6）
 
 ### Product Radar & Affiliate Hub（Owner 2026-11-29《增補規格 V1.2.1》，規格書不進 repo）
-- [ ] PR-001 盤點現有 Affiliate Hub、Market Radar、Copy Studio、Aegis，列出可重用與缺口
-- [ ] PR-002 模組 manifest、provider registry、政策閘門、Mock adapter 與測試資料
-- [ ] PR-003 migration、RLS、複合外鍵、跨租戶負向測試
-- [ ] PR-004 搜尋 API 與畫面、手動 CSV 匯入、來源與權利標籤
-- [ ] PR-004A 匯入六筆選品候選（PR-SEED-001～006）與搜尋入口，依規格驗收
+- [x] PR-001 盤點：沿用 `affiliate_accounts`（Vault 憑證）、報表匯入的去重與 outbox、`parseCsv`、金額 minor units；探索結果另存 `pr_offers`，不進公開比價的 `offers`，模擬或未驗證的商品因此不會變成「最低價」或正式連結（見 HANDOFF 第 29 輪）
+- [x] PR-002 模組 `@sr/product-radar`；平台清單 12 個（蝦皮、酷澎、通路王、聯盟網、momo、淘寶、京東、拼多多、抖音、Amazon、Awin＋模擬），資格一律「未知」、全部停用（模擬除外）；每項能力（搜尋／商品詳情／轉鏈／Feed／成交報表／手動 CSV）各自授權，回 UNSUPPORTED／AUTH_REQUIRED／DISABLED；工作空間不能改平台設定；資料庫擋模擬平台轉鏈或回報成交；模擬平台有固定合成資料
+- [x] PR-003 migration 0027：候選、探索結果、搜尋任務、匯入紀錄都是工作空間私有（FORCE RLS、tenant_id 複合外鍵）；有價格就必須有幣別與觀測時間（未知不是 0）；合成資料不能標成已授權；跨租戶讀、寫、刪除都有負向測試
+- [x] PR-004 搜尋（`/admin/product-radar`、`POST /api/v1/product-radar/search-jobs`，必帶 Idempotency-Key，同 key 不同內容回 409，body 帶 tenant_id 會被拒絕）；部分平台沒授權時顯示「部分完成」與原因；未知的價格／佣金／庫存另外標示；游標分頁；手動 CSV 匯入（預覽 → 伺服器重新解析後寫入 → 回滾；同一檔案不重複；擋 = + - @ 開頭的試算表公式；網址只收 https）；資料權利標籤（合成／本人匯入）
+- [x] PR-004A 六筆選品候選匯入官方工作空間的研究任務池（`EDITORIAL_CANDIDATE`／`RESEARCH_PENDING`，重跑不重複，可用品牌或關鍵字搜尋）；搜尋入口不含追蹤 ID；大陸搜尋詞標明需授權 adapter 或本人在官方後台查詢；候選與探索結果分開，一對多；沒有價格、佣金、商品圖
+- [ ] Product Radar 後續畫面：商品詳情與 offer 比較（PR-UI-03／08）、候選清單（PR-UI-04）、定時任務（PR-UI-05）、平台管理與稽核後台（PR-UI-10／11）
 - [!] PR-005 蝦皮官方轉鏈與報表匯入；酷澎／Awin／Amazon 資格核查（需 Owner 本人帳號與授權）
 - [!] PR-006 淘寶／京東／拼多多資格核查（台灣個人資格未知，未授權保持停用）
 - [ ] PR-007 AI 查詢規劃、商機評分（coverage 低於 60% 不給總分）、交給 Copy Studio 產生草稿
@@ -163,9 +164,9 @@
 - [ ] 自有品牌、企業 SaaS（P9）
 
 ## 品質
-- [x] 單元與整合測試（343 項）
+- [x] 單元與整合測試（352 項）
 - [x] 手機 375px／桌面 1440px 無橫向捲動
-- [x] Playwright E2E + axe 無障礙檢查（QA-11）：14 個公開頁面＋買家中心、Market Radar、隱私後台 × 桌面／手機（124 項通過，含 RWD 漢堡選單、含深色模式、含 Copy Studio、含 Studio 社群排程與行事曆、含拖曳排序、含學院測驗、含站內通知、含預覽切換與排程發布、含創作者學院、站點審核流程、含事件投遞後台、AI 購物顧問、商品頁證據區、創作者品牌站、Page Builder 與站點治理、資料保存後台），WCAG 2.1 AA 無嚴重問題；CI 已加 e2e job
+- [x] Playwright E2E + axe 無障礙檢查（QA-11）：14 個公開頁面＋買家中心、Market Radar、隱私後台 × 桌面／手機（126 項通過，含 Product Radar、含 RWD 漢堡選單、含深色模式、含 Copy Studio、含 Studio 社群排程與行事曆、含拖曳排序、含學院測驗、含站內通知、含預覽切換與排程發布、含創作者學院、站點審核流程、含事件投遞後台、AI 購物顧問、商品頁證據區、創作者品牌站、Page Builder 與站點治理、資料保存後台），WCAG 2.1 AA 無嚴重問題；CI 已加 e2e job
 - [x] 負載與 CWV 量測（`scripts/perf.mjs`、`docs/perf.md`）：所有頁面 LCP／CLS 達標；首頁手機 LCP 9.3 s → 2.3 s、HTML 947 → 237 KB、吞吐量 49 → 61 req/s
 - [x] 手機 TBT：找到主因是版面計算（字型 fallback），不是 JS；內文改通用字型＋首屏以下延後排版，達標頁面 1／8 → 6／8
 - [ ] `/journal`、文章頁手機 TBT 245／332 ms：剩下的是標題襯線字＋粗體的字型成本；上線後先看 field INP 再決定是否改設計

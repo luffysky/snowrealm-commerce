@@ -1256,3 +1256,26 @@ a[aria-disabled="true"] { pointer-events: none; opacity: .6; }
   .filters-toggle:checked + .filters-toggle-btn { background: var(--sage); }
   .filters { position: relative; }
 }
+/* product radar */
+.radar-search { padding: 16px; gap: 10px; margin-top: var(--sp-4); }
+.radar-search h2 { display: flex; align-items: center; gap: 6px; font-size: 17px; }
+.radar-providers { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px 12px; }
+.radar-providers label { display: flex; flex-direction: row; gap: 6px; align-items: center; color: var(--text); flex-wrap: wrap; }
+.radar-providers input { width: auto; flex: none; }
+.radar-offers { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.radar-offers li { display: grid; gap: 10px; padding: 14px; align-content: start; }
+.radar-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px 12px; margin: 0; font-size: 13px; }
+.radar-facts dt { color: var(--muted); font-size: 12px; }
+.radar-facts dd { margin: 0; overflow-wrap: anywhere; }
+.radar-seeds { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+.radar-seeds li { display: grid; gap: 6px; padding: 14px; }
+.radar-entries { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.radar-matrix td, .radar-matrix th { font-size: 13px; vertical-align: top; }
+.radar-matrix th[scope='row'] { min-width: 220px; font-weight: 600; }
+.radar-matrix .cap-enabled { color: var(--ok); font-weight: 700; }
+.radar-matrix .cap-unsupported { color: var(--muted); }
+.radar-search .mod-actions > label { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; color: var(--text); white-space: nowrap; }
+.radar-search .mod-actions > label input[type='number'] { width: 80px; flex: none; }
+.radar-search .mod-actions > label input[type='checkbox'] { width: auto; flex: none; }
+.radar-desk h1 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.code-wrap { overflow-wrap: anywhere; word-break: break-all; }
