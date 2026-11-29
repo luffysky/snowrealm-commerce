@@ -8,6 +8,7 @@ import { withPublic } from '@sr/db';
 import { getPublishedSeo } from '@sr/seo';
 import { ArticleCard, dateOnly } from '@/components/ArticleCard.tsx';
 import { ArticleBlocks, Toc, type OwnLink } from '@/components/article/ArticleBlocks.tsx';
+import { Landscape } from '@/components/art/Landscape.tsx';
 import { ProductArt } from '@/components/art/ProductArt.tsx';
 import { CommentForm } from '@/components/client/CommentForm.tsx';
 import { ReadingProgress, ShareButton } from '@/components/client/ReadingTools.tsx';
@@ -69,7 +70,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ site: 
   const base = `/journal/${site}`;
 
   return (
-    <article className="wrap article article-wide">
+    <article className="article-page">
       <ReadingProgress targetId="article-body" />
       <JsonLd data={{
         '@context': 'https://schema.org', '@type': 'Article', headline: a.title, description: a.excerpt, inLanguage: 'zh-TW',
@@ -79,25 +80,31 @@ export default async function ArticlePage({ params }: { params: Promise<{ site: 
         publisher: { '@type': 'Organization', name: 'SnowRealm Commerce' },
         ...(series ? { isPartOf: { '@type': 'CreativeWorkSeries', name: series.series.title } } : {}),
       }} />
-      <nav className="crumbs" aria-label="麵包屑">
-        <Link href="/" aria-label="首頁"><Home size={14} aria-hidden="true" /></Link> 首頁 <ChevronRight size={14} /><Link href="/journal">部落格</Link>
-        {a.category_slug && <><ChevronRight size={14} /><Link href={`/journal?category=${a.category_slug}`}>{a.category_name}</Link></>}
-      </nav>
-      <header className="article-head">
-        <div>
-          <span className={`tag ${byCreator ? 'tag-sage' : 'tag-gold'}`}><BookOpen size={13} aria-hidden="true" />{byCreator ? '創作者推薦・經官方審核' : '選購指南'}</span>
-          {series && <span className="series-chip"><Layers size={13} aria-hidden="true" />{series.series.title}・第 {series.position}/{series.total} 篇</span>}
-          <h1>{a.title}</h1>
-          <p className="article-excerpt">{a.excerpt}</p>
-          <div className="article-meta">
-            <span className="creator-avatar sm">{author.slice(0, 1)}</span>
-            <span><b>{author}</b><br />發布 {dateOnly(a.published_at)}・<Clock size={12} style={{ display: 'inline', verticalAlign: '-1px' }} aria-hidden="true" /> 約 {stats.minutes} 分鐘・版本 v{a.version}</span>
-            <span className="article-share"><ShareButton title={a.title} /></span>
+      <header className="article-band">
+        <Landscape variant="band" className="search-band-bg" />
+        <div className="wrap article-band-inner">
+          <div className="article-band-text">
+            <nav className="crumbs crumbs-on-dark" aria-label="麵包屑">
+              <Link href="/" aria-label="首頁"><Home size={14} aria-hidden="true" /></Link> 首頁 <ChevronRight size={14} aria-hidden="true" /><Link href="/journal">部落格</Link>
+              {a.category_slug && <><ChevronRight size={14} aria-hidden="true" /><Link href={`/journal?category=${a.category_slug}`}>{a.category_name}</Link></>}
+            </nav>
+            <div className="article-band-tags">
+              <span className="lesson-chip"><BookOpen size={13} aria-hidden="true" />{byCreator ? '創作者推薦・經官方審核' : '選購指南'}</span>
+              {series && <span className="lesson-chip is-soft"><Layers size={13} aria-hidden="true" />{series.series.title}・第 {series.position}/{series.total} 篇</span>}
+            </div>
+            <h1>{a.title}</h1>
+            <p className="lesson-lead">{a.excerpt}</p>
+            <div className="article-band-meta">
+              <span className="creator-avatar sm" aria-hidden="true">{author.slice(0, 1)}</span>
+              <span><b>{author}</b><br /><span className="article-band-sub">發布 {dateOnly(a.published_at)}・<Clock size={12} style={{ display: 'inline', verticalAlign: '-1px' }} aria-hidden="true" /> 約 {stats.minutes} 分鐘・版本 v{a.version}</span></span>
+              <span className="article-share"><ShareButton title={a.title} /></span>
+            </div>
           </div>
+          <div className="article-band-art"><ProductArt kind={a.hero_art} accent={a.hero_accent} priority /></div>
         </div>
-        <div className="article-hero"><ProductArt kind={a.hero_art} accent={a.hero_accent} priority /></div>
       </header>
 
+      <div className="wrap article article-wide">
       {hasProducts && (
         <p className="disclose"><Info size={18} aria-hidden="true" />本文包含聯盟連結。{byCreator ? `購買連結歸屬原作者「${a.tenant_name}」，` : ''}透過連結購買不會增加你的費用；商品排序與推薦不依佣金調整。</p>
       )}
@@ -144,7 +151,14 @@ export default async function ArticlePage({ params }: { params: Promise<{ site: 
           </footer>
         </div>
 
-        <aside className="article-aside">
+        <aside className="article-aside" aria-label="文章資訊">
+          <section className="panel box author-card" aria-label="作者">
+            <span className="creator-avatar sm" aria-hidden="true">{author.slice(0, 1)}</span>
+            <div>
+              <b>{author}</b>
+              <p className="tiny muted" style={{ margin: '2px 0 0' }}>{byCreator ? '創作者文章，經 SnowRealm 官方推薦審核後收錄，保留原作者署名與連結。' : 'SnowRealm 編輯部整理；價格與規格以商品頁的來源與觀測時間為準。'}</p>
+            </div>
+          </section>
           <Toc blocks={a.blocks} variant="side" />
           {series && (
             <section className="series-box panel" aria-label="系列文章">
@@ -162,8 +176,9 @@ export default async function ArticlePage({ params }: { params: Promise<{ site: 
         </aside>
       </div>
 
+      </div>
       {more.length > 0 && (
-        <section className="section">
+        <section className="section wrap">
           <div className="section-head"><h2>延伸閱讀</h2><Link className="more" href="/journal">全部文章 <ChevronRight size={16} /></Link></div>
           <div className="guide-grid">{more.map((m) => <ArticleCard key={m.id} a={m} />)}</div>
         </section>

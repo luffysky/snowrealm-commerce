@@ -58,6 +58,7 @@ Before reporting done, run: typecheck, test, build, scan:secrets. Also run e2e w
 - **Vault in the app:** open it only through `apps/discover/src/lib/vault.ts` (`getVault()`); it wires `vaultAuditRecorder` so every access is in `audit_events`.
 - **OpenAPI:** every `route.ts` must be documented in `packages/contracts/openapi.yaml`. A contract test enforces this.
 - **Client components:** import money helpers from `@sr/contracts/money` (the root entry pulls zod into the browser). Import wishlist helpers from `@sr/tools/wishlist`.
+- **Themes (light / dark):** colours are tokens on `:root`; dark values live under `:root[data-theme='dark']` and `@media (prefers-color-scheme: dark) :root:not([data-theme='light'])` in `globals.css`. `--forest` is a BACKGROUND colour in both themes (header, bands, `btn-ink`); for forest-coloured TEXT use `var(--forest-text)`. A new hard-coded light colour needs a matching rule in the dark-override block at the end of `globals.css` (both selectors). Toggle: `components/client/ThemeToggle.tsx` (`localStorage['sr-theme']`, `THEME_INIT` runs in `<head>`).
 - **Art:** illustrations are static cached SVG files (`/art/landscape-*.svg`, `/art/p/<kind>-<rrggbb>.svg`). Don't inline large SVGs. Banners are in `public/banners` (the `-960` files are for phones).
 - **Shell:** on Windows Git Bash, prefer the Write/Edit tools or small script files over long heredocs with escapes. Use `MSYS_NO_PATHCONV=1` when passing `/paths` as arguments.
 

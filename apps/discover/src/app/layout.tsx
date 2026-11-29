@@ -1,4 +1,5 @@
 import { ScrollbarReveal } from '@/components/client/ScrollbarReveal.tsx';
+import { THEME_INIT } from '@/components/client/ThemeToggle.tsx';
 import type { Metadata, Viewport } from 'next';
 import { Noto_Serif_TC } from 'next/font/google';
 import { listCategories, listMarkets } from '@sr/catalog';
@@ -32,7 +33,8 @@ export const viewport: Viewport = { width: 'device-width', initialScale: 1, view
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const { markets, categories } = await withPublic(await getDb(), async (q) => ({ markets: await listMarkets(q), categories: await listCategories(q) }));
   return (
-    <html lang="zh-Hant-TW" className={serif.variable}>
+    <html lang="zh-Hant-TW" className={serif.variable} suppressHydrationWarning>
+      <head><script dangerouslySetInnerHTML={{ __html: THEME_INIT }} /></head>
       <body>
         <a className="skip" href="#main">跳至主要內容</a>
         <div className="dev-banner" role="note" aria-label={BANNER}>

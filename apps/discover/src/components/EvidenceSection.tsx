@@ -65,7 +65,7 @@ export function EvidenceSection({ evidence }: { evidence: { conditions: Conditio
           ) : (
             <>
               <p className="small" style={{ margin: 0 }}>
-                {reviews.rating_avg_5 !== null && <b style={{ fontSize: 22, color: 'var(--forest)' }}>{reviews.rating_avg_5.toFixed(1)}</b>}
+                {reviews.rating_avg_5 !== null && <b style={{ fontSize: 22, color: 'var(--forest-text)' }}>{reviews.rating_avg_5.toFixed(1)}</b>}
                 {reviews.rating_avg_5 !== null && <span className="muted"> / 5・</span>}
                 <span className="muted">{reviews.sample_count} 則評論</span>
               </p>

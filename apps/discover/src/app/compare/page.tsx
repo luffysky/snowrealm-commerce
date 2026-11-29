@@ -35,7 +35,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
       <p className="muted">同單位對齊、差異以底色標示。來源沒有提供的欄位顯示「未知」，不會用 AI 推測。</p>
 
       <details className="card" style={{ marginTop: 16 }} open={!result}>
-      <summary style={{ cursor: 'pointer', fontWeight: 700, color: 'var(--forest)' }}>{result ? `更改比較商品（已選 ${selected.length} 項）` : '選擇要比較的商品'}</summary>
+      <summary style={{ cursor: 'pointer', fontWeight: 700, color: 'var(--forest-text)' }}>{result ? `更改比較商品（已選 ${selected.length} 項）` : '選擇要比較的商品'}</summary>
       <form action="/compare" style={{ marginTop: 12, display: 'grid', gap: 12 }}>
         <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
           <legend className="small muted" style={{ marginBottom: 8 }}>選擇 2–{FREE_COMPARE_LIMIT} 項商品</legend>

@@ -136,3 +136,21 @@ test('product evidence: refurbished comparison, durability and a review summary 
   expect(api.status()).toBe(200);
   expect((await api.json()).status).toBe('market_disabled');
 });
+
+test('dark mode: the header toggle switches and remembers the theme; key pages pass axe in dark', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'networkidle' });
+  const toggle = page.getByRole('button', { name: /切換為(深色|淺色)模式/ });
+  if ((await toggle.getAttribute('aria-label')) === '切換為淺色模式') await toggle.click(); // start from light
+  await page.getByRole('button', { name: '切換為深色模式' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.getByRole('button', { name: '切換為淺色模式' })).toHaveAttribute('aria-pressed', 'true');
+  for (const url of ['/', '/journal', '/journal/creator-b/editing-laptop-notes', '/academy/creator-starter/creator-affiliate-basics', '/search', '/deals']) {
+    await page.goto(url, { waitUntil: 'networkidle' });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark'); // remembered across pages
+    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(15, 23, 20)');
+    const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).exclude('nextjs-portal').analyze();
+    expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${url} ${v.id}: ${v.nodes[0]?.target.join(' ')}`)).toEqual([]);
+  }
+  await page.getByRole('button', { name: '切換為淺色模式' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+});
