@@ -150,16 +150,20 @@ export async function transition(
       await q.query(`update articles set status = $2, updated_at = now() where id = $1`, [articleId, t.to]);
   }
   await audit(q, ctx, `article.${action}`, articleId);
+  if (action === 'approve' || action === 'reject') {
+    await q.query(`insert into outbox (event_id, tenant_id, aggregate_id, type, version, payload) values ($1,$2,$3,'content.review_decided.v1',$4,$5)`,
+      [randomUUID(), ctx.tenantId, articleId, a.current_version, JSON.stringify({ article_id: articleId, decision: action, revision: a.current_version })]);
+  }
   return { status: t.to };
 }
 
-async function publishNow(q: Queryable, tenantId: string, articleId: string, version: number, now: Date) {
+async function publishNow(q: Queryable, tenantId: string, articleId: string, version: number, now: Date, scheduled = false) {
   await q.query(
     `update articles set status = 'published', published_version = $2, published_at = coalesce(published_at, $3), scheduled_at = null, updated_at = now()
       where id = $1`, [articleId, version, now.toISOString()]);
   await q.query(
     `insert into outbox (event_id, tenant_id, aggregate_id, type, version, payload) values ($1,$2,$3,'content.published.v1',$4,$5)`,
-    [randomUUID(), tenantId, articleId, version, JSON.stringify({ article_id: articleId, revision: version })]);
+    [randomUUID(), tenantId, articleId, version, JSON.stringify({ article_id: articleId, revision: version, scheduled })]);
 }
 
 /**
@@ -177,7 +181,7 @@ export async function runScheduledPublishing(db: Db, now = new Date()): Promise<
     const done: string[] = [];
     for (const d of due) {
       if (d.approved_hash !== d.content_hash) continue; // never publish unapproved content
-      await publishNow(q, d.tenant_id, d.id, d.current_version, now);
+      await publishNow(q, d.tenant_id, d.id, d.current_version, now, true);
       done.push(d.id);
     }
     return done;
@@ -271,12 +275,17 @@ export async function nominateForOfficial(db: Db, articleId: string): Promise<vo
 }
 
 export async function decideOfficialFeature(db: Db, articleId: string, decision: FeatureDecision, reviewerId: string, note?: string): Promise<void> {
-  const { rows } = await db.query<{ status: string }>(`select status from official_features where article_id = $1`, [articleId]);
-  if (!rows[0]) throw new ProblemError('not_found', 'article was not nominated');
-  const order: Record<string, string[]> = { candidate: ['reviewed', 'rejected'], reviewed: ['featured', 'rejected'], featured: ['rejected'], rejected: ['reviewed'] };
-  if (!order[rows[0].status]!.includes(decision)) throw new ProblemError('rule_violation', `cannot move from ${rows[0].status} to ${decision}`);
-  await db.query(`update official_features set status = $2, reviewer_id = $3, note = $4, decided_at = now() where article_id = $1`,
-    [articleId, decision, reviewerId, note ?? null]);
-  await db.query(`insert into audit_events (actor_id, action, resource_ref, result) values ($1,$2,$3,'succeeded')`,
-    [reviewerId, `official_feature.${decision}`, `articles/${articleId}`]);
+  await db.transaction(async (tx) => {
+    const { rows } = await tx.query<{ status: string; source_tenant_id: string }>(`select status, source_tenant_id from official_features where article_id = $1 for update`, [articleId]);
+    if (!rows[0]) throw new ProblemError('not_found', 'article was not nominated');
+    const order: Record<string, string[]> = { candidate: ['reviewed', 'rejected'], reviewed: ['featured', 'rejected'], featured: ['rejected'], rejected: ['reviewed'] };
+    if (!order[rows[0].status]!.includes(decision)) throw new ProblemError('rule_violation', `cannot move from ${rows[0].status} to ${decision}`);
+    await tx.query(`update official_features set status = $2, reviewer_id = $3, note = $4, decided_at = now() where article_id = $1`,
+      [articleId, decision, reviewerId, note ?? null]);
+    await tx.query(`insert into audit_events (actor_id, action, resource_ref, result) values ($1,$2,$3,'succeeded')`,
+      [reviewerId, `official_feature.${decision}`, `articles/${articleId}`]);
+    // the creator whose article it is gets told (IDs only; the reviewer's note stays in the admin)
+    await tx.query(`insert into outbox (event_id, tenant_id, aggregate_id, type, version, payload) values ($1,$2,$3,'content.official_feature_decided.v1',1,$4)`,
+      [randomUUID(), rows[0].source_tenant_id, articleId, JSON.stringify({ article_id: articleId, decision })]);
+  });
 }

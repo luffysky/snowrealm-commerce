@@ -16,6 +16,8 @@ const TABS: Array<{ key: OutboxState; label: string; empty: string }> = [
   { key: 'sent', label: '已送出', empty: '還沒有送出的事件。' },
 ];
 
+const subscribers = (type: string) => OUTBOX_CONSUMERS.filter((c) => c.types.includes(type)).map((c) => c.name).join('、') || '無（不投遞）';
+
 export default async function OutboxDesk({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
   const session = devAuthEnabled() ? await getSession() : null;
@@ -68,7 +70,7 @@ export default async function OutboxDesk({ searchParams }: { searchParams: Promi
           {items.map((e) => (
             <li key={e.event_id} className={`panel box mod-item ${e.state === 'dead' ? 'overdue' : ''}`}>
               <div className="row spread small" style={{ flexWrap: 'wrap', gap: 6 }}>
-                <span><b>{e.type}</b>・版本 {e.version}・<code className="tiny">{e.event_id.slice(0, 8)}</code></span>
+                <span><b>{e.type}</b>・版本 {e.version}・<code className="tiny">{e.event_id.slice(0, 8)}</code>・訂閱者：{subscribers(e.type)}</span>
                 <span className="muted">
                   已嘗試 {e.attempt} 次{e.replay_count > 0 && `・人工重送 ${e.replay_count} 次`}
                   {e.state === 'pending' && `・下次 ${when(e.next_attempt_at)}`}

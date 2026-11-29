@@ -505,3 +505,17 @@ test('notifications: a platform suspension reaches the creator\'s workspace once
   await expect(creator.getByRole('status')).toContainText('已儲存並發布');
   await staffCtx.close(); await creatorCtx.close();
 });
+
+test('outbox desk shows which subscriber each event goes to', async ({ page }) => {
+  await page.goto('/dev/login?as=official&next=/admin/outbox');
+  await page.goto('/admin/outbox?tab=pending', { waitUntil: 'networkidle' });
+  await page.getByRole('button', { name: '立即派送一次' }).click();
+  await expect(page.getByRole('status')).toContainText('已派送');
+  await page.goto('/admin/outbox?tab=sent');
+  const items = page.locator('.mod-item');
+  await expect(items.first()).toBeVisible();
+  // site events from earlier flows go to the notifications subscriber; every row names its subscribers (or 無)
+  await expect(items.filter({ hasText: /site\.[a-z_]+\.v1/ }).first()).toContainText('訂閱者：notifications');
+  const texts = await items.allTextContents();
+  expect(texts.every((t) => t.includes('訂閱者：'))).toBe(true);
+});

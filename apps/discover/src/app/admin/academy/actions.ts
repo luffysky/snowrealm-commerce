@@ -6,6 +6,7 @@ import { addLesson, createCourse, moveLesson, removeLesson, setCourseStatus, set
 import { ProblemError } from '@sr/contracts';
 import { withTenant } from '@sr/db';
 import { getDb } from '@/lib/db.ts';
+import { dispatchNow } from '@/lib/outbox.ts';
 import { requireTenant } from '@/lib/session.ts';
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? '').trim();
@@ -32,6 +33,7 @@ export async function academyAction(form: FormData) {
         else if (op === 'up' || op === 'down') await moveLesson(q, ctx, course, str(form, 'article'), op);
         else throw new ProblemError('bad_request', 'unknown operation');
       });
+      await dispatchNow(db);
       ok = '已更新';
     }
   } catch (e) {

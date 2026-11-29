@@ -1610,6 +1610,15 @@ insert into retention_policies (key, days, min_days, max_days, description) valu
 on conflict (key) do nothing;
 `;
 
+/**
+ * More notifications (content workflow, official recommendation, Academy). One platform event can notify several
+ * workspaces (e.g. a new Academy course for every creator), so uniqueness moves from event_id to (tenant_id, event_id).
+ */
+const m0022_notify_more = `
+alter table notifications drop constraint notifications_event_id_key;
+alter table notifications add constraint notifications_tenant_event unique (tenant_id, event_id);
+`;
+
 export const MIGRATIONS: Migration[] = [
   { id: '0001_core', sql: m0001_core },
   { id: '0002_merchandising', sql: m0002_merchandising },
@@ -1632,4 +1641,5 @@ export const MIGRATIONS: Migration[] = [
   { id: '0019_academy', sql: m0019_academy },
   { id: '0020_site_schedule', sql: m0020_site_schedule },
   { id: '0021_notifications', sql: m0021_notifications },
+  { id: '0022_notify_more', sql: m0022_notify_more },
 ];

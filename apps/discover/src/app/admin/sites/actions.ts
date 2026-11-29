@@ -3,9 +3,8 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { ProblemError } from '@sr/contracts';
-import { dispatchOutbox } from '@sr/core';
 import { liftSuspension, reviewSite, suspendSite } from '@sr/sites';
-import { OUTBOX_CONSUMERS } from '@/lib/outbox.ts';
+import { dispatchNow } from '@/lib/outbox.ts';
 import { getDb, OFFICIAL_TENANT_SLUG } from '@/lib/db.ts';
 import { requireTenant } from '@/lib/session.ts';
 
@@ -31,7 +30,7 @@ export async function sitesDeskAction(form: FormData) {
       ok = `已恢復 ${slug}（回到草稿，由創作者重新發布）`;
     } else throw new ProblemError('bad_request', 'unknown operation');
     // deliver the resulting notices now instead of waiting for the 5-minute cron (best effort; the cron retries)
-    await dispatchOutbox(db, OUTBOX_CONSUMERS).catch((e) => console.error('[outbox] immediate dispatch failed', e));
+    await dispatchNow(db);
   } catch (e) {
     msg = e instanceof ProblemError ? e.message : '操作失敗';
     if (!(e instanceof ProblemError)) console.error(e);

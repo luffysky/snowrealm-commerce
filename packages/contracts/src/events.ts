@@ -6,6 +6,7 @@ export const EVENT_TYPES = [
   'social.publication_completed.v1', 'agent.run_completed.v1', 'subscription.changed.v1',
   'privacy.deletion_requested.v1', 'policy.changed.v1', 'outbound.click.v1',
   'site.review_decided.v1', 'site.suspended.v1', 'site.suspension_lifted.v1', 'site.scheduled_published.v1', 'site.schedule_dropped.v1',
+  'content.review_decided.v1', 'content.official_feature_decided.v1', 'academy.course_published.v1', 'academy.lesson_added.v1',
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 

@@ -10,6 +10,7 @@ import {
 import { ProblemError } from '@sr/contracts';
 import { withTenant } from '@sr/db';
 import { getDb, OFFICIAL_TENANT_SLUG } from '@/lib/db.ts';
+import { dispatchNow } from '@/lib/outbox.ts';
 import { requireTenant } from '@/lib/session.ts';
 
 export type FormState = { status: 'idle' } | { status: 'error'; message: string; errors?: Array<{ path: string; message: string }> };
@@ -53,11 +54,13 @@ export async function transitionAction(form: FormData): Promise<void> {
   try {
     const ctx = await requireTenant('content:edit', ws);
     const local = str(form, 'scheduled_at');
-    await withTenant(await getDb(), ctx, (q) => transition(q, ctx, str(form, 'id'), str(form, 'action') as Action, {
+    const db = await getDb();
+    await withTenant(db, ctx, (q) => transition(q, ctx, str(form, 'id'), str(form, 'action') as Action, {
       version: Number(str(form, 'version')),
       // datetime-local is wall-clock time in Taipei; store as UTC (SPEC §09: 以 UTC 保存、IANA 時區)
       ...(local ? { scheduled_at: new Date(`${local}:00+08:00`).toISOString() } : {}),
     }));
+    await dispatchNow(db);
   } catch (e) {
     msg = e instanceof ProblemError ? e.message : '操作失敗';
   }
@@ -76,6 +79,7 @@ export async function featureAction(form: FormData): Promise<void> {
     const decision = str(form, 'decision');
     if (decision === 'nominate') await nominateForOfficial(db, id);
     else await decideOfficialFeature(db, id, decision as FeatureDecision, ctx.userId, str(form, 'note') || undefined);
+    await dispatchNow(db);
   } catch (e) {
     msg = e instanceof ProblemError ? e.message : '操作失敗';
   }

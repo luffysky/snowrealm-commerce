@@ -3,13 +3,15 @@ import type { Queryable } from '@sr/db';
 import type { OutboxConsumer, OutboxEvent } from './outbox.ts';
 
 /**
- * In-app notifications — the first outbox subscriber. Each handled event becomes at most one notice for the event's
- * workspace (`notifications.event_id` is unique, on top of the dispatcher's inbox de-dup). Text is a fixed template with
+ * In-app notifications — the first outbox subscriber. Each handled event becomes at most one notice per workspace
+ * (`notifications (tenant_id, event_id)` is unique, on top of the dispatcher's inbox de-dup). Text is a fixed template with
  * the site's name only: reasons and notes are NOT copied (the event carries IDs only, and by delivery time the row may
  * hold a newer reason) — the notice links to the page that shows the current one. Vanished subjects are skipped.
  */
 export const NOTIFICATION_EVENT_TYPES = [
   'site.review_decided.v1', 'site.suspended.v1', 'site.suspension_lifted.v1', 'site.scheduled_published.v1', 'site.schedule_dropped.v1',
+  'content.review_decided.v1', 'content.published.v1', 'content.official_feature_decided.v1',
+  'academy.course_published.v1', 'academy.lesson_added.v1',
 ] as const;
 
 interface Notice { kind: string; title: string; body: string; link: string | null }
@@ -42,16 +44,71 @@ async function siteNotice(q: Queryable, e: OutboxEvent): Promise<Notice | null> 
   }
 }
 
+async function articleNotice(q: Queryable, e: OutboxEvent): Promise<Notice | null> {
+  const id = String((e.payload as { article_id?: unknown }).article_id ?? e.aggregate_id);
+  const a = (await q.query<{ slug: string; channel: string; tenant_slug: string; title: string; published: boolean }>(
+    `select a.slug, a.channel, t.slug as tenant_slug, v.title, a.published_version is not null as published
+       from articles a join tenants t on t.id = a.tenant_id
+       join article_versions v on v.article_id = a.id and v.version = coalesce(a.published_version, a.current_version)
+      where a.id = $1`, [id])).rows[0];
+  if (!a) return null;
+  const name = `《${cut(a.title, 30)}》`;
+  const admin = '/admin/content';
+  const pub = a.published && a.channel === 'journal' ? `/journal/${a.tenant_slug}/${a.slug}` : admin;
+  const p = e.payload as { decision?: string; scheduled?: boolean };
+  switch (e.type) {
+    case 'content.review_decided.v1':
+      return p.decision === 'approve'
+        ? { kind: 'content.approved', title: `文章${name}已核准`, body: '核准綁定這個版本的內容；現在可以發布或排程。', link: admin }
+        : { kind: 'content.rejected', title: `文章${name}被退回`, body: '請到內容管理查看並修改後重新送審。', link: admin };
+    case 'content.published.v1':
+      if (!p.scheduled) return null; // a manual publish was done by the people who would be notified
+      return { kind: 'content.scheduled_published', title: `文章${name}已依排程發布`, body: '', link: pub };
+    case 'content.official_feature_decided.v1': {
+      const d = p.decision;
+      if (d === 'featured') return { kind: 'content.featured', title: `文章${name}獲選為官方推薦`, body: '保留你的署名與連結，出現在 SnowRealm 選購指南。', link: pub };
+      if (d === 'rejected') return { kind: 'content.feature_rejected', title: `文章${name}這次沒有選入官方推薦`, body: '文章仍在你的品牌站公開，不受影響。', link: admin };
+      if (d === 'reviewed') return { kind: 'content.feature_reviewing', title: `文章${name}已進入官方推薦審核`, body: '', link: admin };
+      return null;
+    }
+    default:
+      return null;
+  }
+}
+
+/** Academy updates go to every active creator workspace (the Academy is for creators). */
+async function academyNotices(q: Queryable, e: OutboxEvent): Promise<Array<{ tenantId: string; n: Notice }>> {
+  const p = e.payload as { course_id?: string; article_id?: string };
+  const c = (await q.query<{ slug: string; title: string; status: string }>(`select slug, title, status from academy_courses where id = $1`, [p.course_id ?? e.aggregate_id])).rows[0];
+  if (!c || c.status !== 'published') return [];
+  let n: Notice | null = null;
+  if (e.type === 'academy.course_published.v1') {
+    n = { kind: 'academy.course_published', title: `創作者學院新課程：《${cut(c.title, 30)}》`, body: '', link: `/academy/${c.slug}` };
+  } else if (e.type === 'academy.lesson_added.v1' && p.article_id) {
+    const l = (await q.query<{ slug: string; title: string }>(
+      `select a.slug, v.title from articles a join article_versions v on v.article_id = a.id and v.version = a.published_version where a.id = $1`, [p.article_id])).rows[0];
+    if (l) n = { kind: 'academy.lesson_added', title: `《${cut(c.title, 24)}》新增章節`, body: cut(l.title, 120), link: `/academy/${c.slug}/${l.slug}` };
+  }
+  if (!n) return [];
+  const tenants = (await q.query<{ id: string }>(`select id from tenants where kind = 'creator' and status = 'active'`)).rows;
+  return tenants.map((t) => ({ tenantId: t.id, n: n! }));
+}
+
 export const notificationsConsumer: OutboxConsumer = {
   name: 'notifications',
   types: NOTIFICATION_EVENT_TYPES,
   async handle(e, q) {
-    if (!e.tenant_id) return; // platform-wide events have no workspace to notify
-    const n = await siteNotice(q, e);
-    if (!n) return;
-    await q.query(
-      `insert into notifications (tenant_id, event_id, kind, title, body, link) values ($1,$2,$3,$4,$5,$6) on conflict (event_id) do nothing`,
-      [e.tenant_id, e.event_id, n.kind, cut(n.title, 80), cut(n.body, 300), n.link]);
+    let targets: Array<{ tenantId: string; n: Notice }> = [];
+    if (e.type.startsWith('academy.')) targets = await academyNotices(q, e);
+    else if (e.tenant_id) { // workspace events: notify the workspace the event belongs to
+      const n = e.type.startsWith('site.') ? await siteNotice(q, e) : await articleNotice(q, e);
+      if (n) targets = [{ tenantId: e.tenant_id, n }];
+    }
+    for (const { tenantId, n } of targets) {
+      await q.query(
+        `insert into notifications (tenant_id, event_id, kind, title, body, link) values ($1,$2,$3,$4,$5,$6) on conflict (tenant_id, event_id) do nothing`,
+        [tenantId, e.event_id, n.kind, cut(n.title, 80), cut(n.body, 300), n.link]);
+    }
   },
 };
 

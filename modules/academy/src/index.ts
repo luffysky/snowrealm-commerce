@@ -88,6 +88,10 @@ export async function lessonCandidates(q: Queryable): Promise<Array<{ article_id
 }
 
 type Ctx = { tenantId: string; userId: string };
+/** Transactional outbox (SPEC §21): IDs only. */
+const emit = (q: Queryable, ctx: Ctx, type: string, aggregate: string, payload: Record<string, string>) =>
+  q.query(`insert into outbox (event_id, tenant_id, aggregate_id, type, version, payload) values (gen_random_uuid(), $1, $2, $3, 1, $4)`,
+    [ctx.tenantId, aggregate, type, JSON.stringify(payload)]);
 const audit = (q: Queryable, ctx: Ctx, action: string, ref: string) =>
   q.query(`insert into audit_events (tenant_id, actor_id, action, resource_ref, result) values ($1,$2,$3,$4,'succeeded')`, [ctx.tenantId, ctx.userId, action, ref]);
 
@@ -121,8 +125,10 @@ export async function setCourseStatus(q: Queryable, ctx: Ctx, courseId: string, 
       `select count(*)::int as n from academy_lessons l join articles a on a.id = l.article_id where l.course_id = $1 and a.published_version is not null`, [courseId])).rows[0]!.n;
     if (n === 0) throw new ProblemError('rule_violation', '課程至少要有一個已發布的章節才能公開');
   }
+  const was = (await q.query<{ status: string }>(`select status from academy_courses where id = $1`, [courseId])).rows[0]!.status;
   await q.query(`update academy_courses set status = $2, updated_at = now() where id = $1`, [courseId, status]);
   await audit(q, ctx, `academy.course_${status === 'published' ? 'publish' : 'unpublish'}`, `academy_courses/${courseId}`);
+  if (status === 'published' && was !== 'published') await emit(q, ctx, 'academy.course_published.v1', courseId, { course_id: courseId });
 }
 
 /**
@@ -141,6 +147,8 @@ export async function addLesson(q: Queryable, ctx: Ctx, courseId: string, articl
     [courseId, ctx.tenantId, articleId]);
   await q.query(`update articles set channel = 'academy', updated_at = now() where id = $1`, [articleId]);
   await audit(q, ctx, 'academy.lesson_add', `academy_courses/${courseId}#${articleId}`);
+  const live = (await q.query(`select 1 from academy_courses c, articles a where c.id = $1 and c.status = 'published' and a.id = $2 and a.published_version is not null`, [courseId, articleId])).rows.length;
+  if (live) await emit(q, ctx, 'academy.lesson_added.v1', courseId, { course_id: courseId, article_id: articleId });
 }
 
 /** Removes a lesson; the article goes back to the journal channel (unchanged otherwise). */
