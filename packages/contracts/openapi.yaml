@@ -54,6 +54,15 @@ paths:
         '200': { description: 'status (available, market_disabled, no_evidence, unlicensed, insufficient_sample), sample_count, rating_avg_5, aspects (≥10 mentions), sources with period' }
         '404': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+  /v1/sites/{slug}:
+    get:
+      tags: [public]
+      summary: Published creator site — snapshot (title, tagline, about, theme), picks with the creator's own affiliate links only, published articles. Drafts and suspended sites are 404.
+      parameters:
+        - { in: path, name: slug, required: true, schema: { type: string, pattern: '^[a-z0-9][a-z0-9-]{1,62}$' } }
+      responses:
+        '200': { description: 'slug, version, published_at, snapshot, picks[], articles[]' }
+        '404': { $ref: '#/components/responses/Problem' }
   /v1/tools/compare:
     post:
       tags: [public]

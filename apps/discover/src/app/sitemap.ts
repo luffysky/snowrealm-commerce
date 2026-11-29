@@ -18,6 +18,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
          from articles a join tenants t on t.id = a.tenant_id join article_versions v on v.article_id = a.id and v.version = a.published_version
          left join official_features f on f.article_id = a.id
         where a.published_version is not null and a.status <> 'archived' and (t.slug = $1 or f.status = 'featured')`, [OFFICIAL_TENANT_SLUG])).rows;
+    const sites = (await q.query<{ slug: string; published_at: string }>(`select slug, published_at from sites where status = 'published'`)).rows;
     const lang = (url: string) => ({ languages: { 'zh-TW': url } });
     const out: MetadataRoute.Sitemap = [];
     if (!noindex.has('home:home')) out.push({ url: `${SITE_URL}/`, changeFrequency: 'daily', priority: 1, alternates: lang(`${SITE_URL}/`) });
@@ -25,6 +26,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     for (const c of cats) if (!noindex.has(`category:${c.slug}`)) out.push({ url: `${SITE_URL}/search?category=${c.slug}`, changeFrequency: 'daily', priority: 0.7 });
     for (const p of products) if (!noindex.has(`product:${p.id}`)) out.push({ url: `${SITE_URL}/products/${p.id}`, lastModified: p.updated_at, changeFrequency: 'daily', priority: 0.6, alternates: lang(`${SITE_URL}/products/${p.id}`) });
     for (const a of arts) if (!noindex.has(`article:${a.id}`)) out.push({ url: `${SITE_URL}/journal/${a.tenant_slug}/${a.slug}`, lastModified: a.updated_at, changeFrequency: 'weekly', priority: 0.6 });
+    for (const s of sites) out.push({ url: `${SITE_URL}/c/${s.slug}`, lastModified: s.published_at, changeFrequency: 'weekly', priority: 0.5 });
     return out;
   });
 }

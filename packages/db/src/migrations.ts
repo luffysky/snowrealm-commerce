@@ -1302,6 +1302,72 @@ create table review_evidence (
 grant select on refurbished_offers, durability_evidence, review_evidence to app_runtime;
 `;
 
+/**
+ * Creator Sites (SPEC §07 Creator Sites, §19 sites, §20 GET /sites/{slug}) — first slice: one brand page per site.
+ * - The creator edits draft fields; publishing copies them into `published` (a snapshot with its own version).
+ *   Anonymous readers only ever see the snapshot, so a half-edited draft never leaks.
+ * - Text only: no HTML, scripts, iframes or links in creator text (UGC isolation). Theme is a fixed preset.
+ * - Picks are read through a narrow SECURITY DEFINER function that returns only the creator's own active links,
+ *   so the buy button always uses the creator's affiliate link (never swapped for ours).
+ * - The platform can suspend a site; a suspended or non-active tenant shows nothing.
+ * Custom domains (site_domains, DNS ownership) come later.
+ */
+const m0015_sites = `
+create table sites (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  slug text not null unique check (slug ~ '^[a-z0-9][a-z0-9-]{1,62}$'),
+  status text not null default 'draft' check (status in ('draft','published','suspended','archived')),
+  title text not null check (length(title) between 1 and 60),
+  tagline text not null default '' check (length(tagline) <= 140),
+  about text not null default '' check (length(about) <= 1200),
+  theme text not null default 'forest' check (theme in ('forest','gold','slate')),
+  seo_description text not null default '' check (length(seo_description) <= 160),
+  published jsonb,
+  published_version int not null default 0 check (published_version >= 0),
+  published_at timestamptz,
+  suspended_reason text check (suspended_reason is null or length(suspended_reason) <= 300),
+  updated_at timestamptz not null default now(),
+  check (coalesce(status <> 'published' or (published is not null and published_version > 0), false)),
+  check (coalesce(status <> 'suspended' or suspended_reason is not null, false))
+);
+create unique index sites_tenant on sites(tenant_id);
+alter table sites enable row level security;
+alter table sites force row level security;
+create policy sites_tenant on sites using (tenant_id = app_tenant_id()) with check (tenant_id = app_tenant_id());
+create policy sites_public on sites for select using (
+  status = 'published' and exists (select 1 from tenants t where t.id = sites.tenant_id and t.status = 'active'));
+grant select, insert on sites to app_runtime;
+grant update (title, tagline, about, theme, seo_description, status, published, published_version, published_at, updated_at) on sites to app_runtime;
+
+-- the runtime role may publish or take down its own site, but only the platform (owner connection) suspends or lifts a suspension
+create or replace function sites_guard() returns trigger language plpgsql as $$
+begin
+  if current_user = 'app_runtime' then
+    if old.status = 'suspended' and new.status <> 'suspended' then raise exception 'site is suspended by the platform' using errcode = '42501'; end if;
+    if new.status = 'suspended' and old.status <> 'suspended' then raise exception 'only the platform can suspend a site' using errcode = '42501'; end if;
+  end if;
+  return new;
+end $$;
+create trigger sites_guard before update on sites for each row execute function sites_guard();
+
+-- public picks of a published site: the creator's reviewed/featured recommendations and the creator's own active link
+create or replace function public_site_picks(p_slug text)
+returns table(variant_id uuid, link_id uuid, offer_id uuid, editorial_note text, featured boolean, updated_at timestamptz)
+language sql stable security definer set search_path = public as $$
+  select r.variant_id, l.id, l.offer_id, r.editorial_note, r.status = 'featured', r.updated_at
+    from sites s join tenants t on t.id = s.tenant_id
+    join tenant_recommendations r on r.tenant_id = s.tenant_id
+    left join affiliate_links l on l.id = r.link_id and l.tenant_id = s.tenant_id and l.status = 'active'
+   where s.slug = p_slug and s.status = 'published' and t.status = 'active'
+     and r.status in ('reviewed','featured')
+   order by r.status = 'featured' desc, r.updated_at desc, r.variant_id
+   limit 48
+$$;
+revoke all on function public_site_picks(text) from public;
+grant execute on function public_site_picks(text) to app_runtime;
+`;
+
 export const MIGRATIONS: Migration[] = [
   { id: '0001_core', sql: m0001_core },
   { id: '0002_merchandising', sql: m0002_merchandising },
@@ -1317,4 +1383,5 @@ export const MIGRATIONS: Migration[] = [
   { id: '0012_outbox_dispatch', sql: m0012_outbox_dispatch },
   { id: '0013_vault_refs', sql: m0013_vault_refs },
   { id: '0014_evidence', sql: m0014_evidence },
+  { id: '0015_sites', sql: m0015_sites },
 ];

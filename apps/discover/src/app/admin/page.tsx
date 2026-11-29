@@ -63,6 +63,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
             <Link key={x.tenant_slug} href={`/admin?workspace=${x.tenant_slug}`} className="chip" aria-current={x.tenant_slug === m.tenant_slug}>{x.tenant_name}</Link>
           ))}
           <Link className="btn btn-ink btn-sm" href={`/admin/content?workspace=${m.tenant_slug}`}>內容管理</Link>
+          {isOwner && <Link className="btn btn-ink btn-sm" href={`/admin/site?workspace=${m.tenant_slug}`}>品牌站</Link>}
           {m.tenant_slug === 'snowrealm-official' && <Link className="btn btn-ink btn-sm" href="/admin/seo">SEO・GEO・AEO</Link>}
           {m.tenant_slug === 'snowrealm-official' && <Link className="btn btn-ink btn-sm" href="/admin/radar">Market Radar</Link>}
           {m.tenant_slug === 'snowrealm-official' && <Link className="btn btn-ink btn-sm" href="/admin/privacy">隱私請求</Link>}

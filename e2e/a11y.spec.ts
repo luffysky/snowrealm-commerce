@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test';
 const PAGES = [
   '/', '/search', '/search?category=laptops', '/compare', '/wishlist', '/deals',
   '/tools/budget', '/tools/gifts', '/tools/pc-builder', '/tools/advisor',
-  '/journal', '/journal?q=露營', '/journal/snowrealm-official/laptop-buying-guide-2026', '/calendar', '/me', '/research/shopping-habits-2026', '/research/withdraw',
+  '/journal', '/journal?q=露營', '/journal/snowrealm-official/laptop-buying-guide-2026', '/calendar', '/me', '/research/shopping-habits-2026', '/research/withdraw', '/c/creator-b',
 ];
 
 for (const path of PAGES) {

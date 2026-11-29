@@ -945,3 +945,10 @@ main > .section, .wrap > .section, .comments, .article-foot { content-visibility
 .evidence-table { min-width: 560px; }
 .evidence-list li span:first-child { white-space: nowrap; }
 .evidence-list li > span:last-child { text-align: right; }
+/* creator sites (/c/<slug>) */
+.site-disclosure { margin-top: var(--sp-3); }
+.site-about { white-space: pre-line; overflow-wrap: anywhere; margin: 0; line-height: 1.8; }
+a.creator { text-decoration: none; }
+a.creator:hover { border-color: var(--gold-2); }
+.theme-pick label.chip { flex-direction: row; }
+.box .theme-pick input[type="radio"] { padding: 0; border: 0; width: auto; margin: 0; accent-color: var(--forest); }

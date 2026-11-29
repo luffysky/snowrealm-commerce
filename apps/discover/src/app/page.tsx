@@ -93,7 +93,10 @@ export default async function Home() {
     ranking: await clickRanking(q, DEFAULT_MARKET, 30, 5),
     articles: await listJournal(q, { officialSlug: OFFICIAL_TENANT_SLUG, limit: 4 }),
     seo: await getPublishedSeo(q, OFFICIAL_TENANT_SLUG, 'home', 'home'),
-    creators: (await q.query<{ name: string; slug: string }>(`select name, slug from tenants where kind = 'creator' and status = 'active' order by name`)).rows,
+    creators: (await q.query<{ name: string; slug: string; site_slug: string | null; tagline: string | null }>(
+      `select t.name, t.slug, s.slug as site_slug, s.published->>'tagline' as tagline
+         from tenants t left join sites s on s.tenant_id = t.id and s.status = 'published'
+        where t.kind = 'creator' and t.status = 'active' order by t.name`)).rows,
   }));
   const multi = [...data.all].sort((a, b) => b.offer_count - a.offer_count).slice(0, 10);
   const fresh = [...data.all].sort((a, b) => (b.released_at ?? '').localeCompare(a.released_at ?? '')).slice(0, 6);
@@ -259,17 +262,23 @@ export default async function Home() {
                 <div><h2><Users size={22} aria-hidden="true" />推薦創作者・跟著達人發現好物</h2><p className="sub">創作者使用自己的聯盟帳號；本站不抽佣、不代收</p></div>
               </div>
               <div className="creator-row">
-                {data.creators.map((c) => (
-                  <div key={c.slug} className="creator">
-                    <span className="creator-avatar">{c.name.slice(0, 1)}</span>
+                {data.creators.map((c) => c.site_slug ? (
+                  <Link key={c.slug} href={`/c/${c.site_slug}`} className="creator">
+                    <span className="creator-avatar" aria-hidden="true">{c.name.slice(0, 1)}</span>
                     <b>{c.name}</b>
-                    <small>/{c.slug}・品牌站將於 Sites 模組上線</small>
+                    <small>{c.tagline || '看創作者的選物'}</small>
+                  </Link>
+                ) : (
+                  <div key={c.slug} className="creator">
+                    <span className="creator-avatar" aria-hidden="true">{c.name.slice(0, 1)}</span>
+                    <b>{c.name}</b>
+                    <small>品牌站尚未公開</small>
                   </div>
                 ))}
                 <div className="creator cta">
                   <span className="creator-avatar">＋</span>
                   <b>成為創作者</b>
-                  <small>建立品牌站、使用自己的聯盟連結（P3 開放）</small>
+                  <small>建立品牌站、使用自己的聯盟連結</small>
                 </div>
               </div>
             </div>

@@ -21,6 +21,7 @@
     "@sr/market-radar": "workspace:*",
     "@sr/privacy": "workspace:*",
     "@sr/seo": "workspace:*",
+    "@sr/sites": "workspace:*",
     "@sr/tools": "workspace:*",
     "@sr/vault": "workspace:*",
     "lucide-react": "1.83.0",

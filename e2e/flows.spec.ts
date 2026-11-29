@@ -238,3 +238,39 @@ test('art and banners load as cached images (no broken images, no inline landsca
   expect(art.headers()['content-type']).toContain('image/svg+xml');
   expect(art.headers()['cache-control']).toContain('immutable');
 });
+
+test('creator site: disclosure, creator\'s own link, honest no-link state; draft edits stay private until published', async ({ page }) => {
+  await page.goto('/c/creator-b', { waitUntil: 'networkidle' });
+  await expect(page.locator('h1')).toBeVisible();
+  await expect(page.getByRole('note', { name: '合作揭露' })).toContainText('創作者自己的聯盟連結');
+  const buy = page.getByRole('link', { name: /前往購買/ }).first();
+  await expect(buy).toHaveAttribute('href', /^\/go\/e0000001-0000-4000-8000-000000000021\?p=creator_site/);
+  await expect(page.getByText('創作者沒有提供這項商品的購買連結。')).toBeVisible();
+
+  const stamp = `E2E 草稿 ${Date.now()}`;
+  await page.goto('/dev/login?as=creatorB&next=/admin/site');
+  await page.goto('/admin/site?workspace=creator-b', { waitUntil: 'networkidle' });
+  await expect(page.getByRole('heading', { name: '品牌站', level: 1 })).toBeVisible();
+  await page.getByLabel('一句話介紹').fill(stamp);
+  await page.getByRole('button', { name: '儲存草稿' }).click();
+  await expect(page.getByRole('status')).toContainText('草稿已儲存');
+  await page.goto('/c/creator-b');
+  await expect(page.getByText(stamp)).toHaveCount(0);
+  await page.goto('/admin/site?workspace=creator-b');
+  await page.getByRole('button', { name: '儲存並發布' }).click();
+  await expect(page.getByRole('status')).toContainText('已儲存並發布');
+  await page.goto('/c/creator-b');
+  await expect(page.getByText(stamp)).toBeVisible();
+  // creator text cannot carry links or markup
+  await page.goto('/admin/site?workspace=creator-b');
+  await page.getByLabel('一句話介紹').fill('<b>好物</b> https://evil.example/x');
+  await page.getByRole('button', { name: '儲存並發布' }).click();
+  await page.goto('/c/creator-b');
+  await expect(page.locator('.band-sub')).toHaveText('好物');
+});
+
+test('unknown or unpublished creator site is a 404', async ({ page }) => {
+  const r = await page.goto('/c/no-such-creator');
+  expect(r?.status()).toBe(404);
+  expect((await page.request.get('/v1/sites/no-such-creator')).status()).toBe(404);
+});
