@@ -40,7 +40,7 @@ Before reporting done, run: typecheck, test, build, scan:secrets. Also run e2e w
   - Delete `<temp>/snowrealm-commerce-dev/pglite` to reset it.
   - If the dev page reloads in a loop with "HMR hash mismatch" (e.g. after an interrupted dev or e2e run), stop the dev server and delete `apps/discover/.next/dev` (stale Turbopack cache).
 - **Migrations**
-  - They live in `packages/db/src/migrations.ts` and are append-only (`0001`…`0016`).
+  - They live in `packages/db/src/migrations.ts` and are append-only (`0001`…`0017`).
   - Every tenant table gets RLS with FORCE.
   - Anonymous writes go only through narrow `SECURITY DEFINER` functions.
   - Make CHECK constraints NULL-safe with `coalesce(..., false)`.
@@ -50,6 +50,8 @@ Before reporting done, run: typecheck, test, build, scan:secrets. Also run e2e w
 - **Secrets (Vault):** a credential is stored with `@sr/vault` (`packages/vault`) and the DB keeps only its `vault://t/<tenant>/<kind>/<id>` reference (a CHECK ties the reference to the row's tenant). Resolved values are `SecretValue`, which prints as `[redacted]`; call `.reveal()` only at the provider call. Dev uses a local AES-256-GCM file in the OS temp dir; production has no adapter yet and fails closed.
 - **Refurbished / evidence:** refurbished, used and open-box offers live in `refurbished_offers`, not `offers`, so they never become a "lowest price" in search, tools or SEO. Review summaries use aggregates only (no review text) and show only for `product_sources.review_license = 'licensed'`, verified rows, ≥30 reviews and `markets.flags.reviews_summary = true` (off for TW).
 - **Creator sites:** `@sr/sites` (`modules/sites`). Creators edit draft fields; `publishSite` snapshots them into `sites.published` and `/c/<slug>` reads only that snapshot. Picks come from `public_site_picks()` (reviewed/featured recommendations + the creator's own active link). Creator text is plain text (`cleanText` strips HTML, URLs, control/bidi chars). Only the platform can suspend or lift a suspension (DB trigger; desk `/admin/sites`, permission `site:moderate`). The home page is a list of blocks (`picks`, `articles`, `about`, `product`) validated by zod in `modules/sites/src/blocks.ts` and rendered by fixed components in `SiteView.tsx`; every publish is kept in `site_versions` and can be restored into the draft.
+- **Retention:** `modules/core/src/retention.ts` + `retention_policies` (bounded days per data class), daily cron `/api/cron/retention`, desk `/admin/retention`. Raw events are rolled up into `event_daily_counts` before deletion and `affiliateSummary` adds those rollups back, so click totals don't drop. Never purged: deletion ledger, consent records, privacy requests, pending/dead outbox, and `privacy.*` / `site.suspend` / `site.lift_suspension` / `retention.*` audit rows. A new table that grows forever needs a policy here.
+- **Vault in the app:** open it only through `apps/discover/src/lib/vault.ts` (`getVault()`); it wires `vaultAuditRecorder` so every access is in `audit_events`.
 - **OpenAPI:** every `route.ts` must be documented in `packages/contracts/openapi.yaml`. A contract test enforces this.
 - **Client components:** import money helpers from `@sr/contracts/money` (the root entry pulls zod into the browser). Import wishlist helpers from `@sr/tools/wishlist`.
 - **Art:** illustrations are static cached SVG files (`/art/landscape-*.svg`, `/art/p/<kind>-<rrggbb>.svg`). Don't inline large SVGs. Banners are in `public/banners` (the `-960` files are for phones).

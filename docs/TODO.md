@@ -2,7 +2,7 @@
 
 依 SPEC V1.1 §30 路線圖整理。每輪工作結束更新；`[x]` 已完成並驗證、`[ ]` 未完成、`[~]` 部分完成、`[!]` BLOCKED（需外部授權或 Owner 決定）。
 
-最後更新：2026-11-29（第 17 輪）
+最後更新：2026-11-29（第 18 輪）
 
 交接與下一步建議順序：`docs/HANDOFF.md`；工作規則：`CLAUDE.md`。
 
@@ -21,7 +21,8 @@
 - [~] SR-002 盤點：Insight／AI島 部落格已完成（`docs/blog-reference-insight-ai-island.md`）；Identity、Games 未盤點
 - [x] Vault 介面（`@sr/vault`）：`vault://t/<租戶>/<類型>/<id>` 參照解析、本機 AES-256-GCM（每次新 nonce、AAD 綁參照與金鑰版本、金鑰輪替＋重新加密、撤銷）、讀取需用途並比對租戶、`SecretValue` 一律顯示 `[redacted]`；聯盟帳號憑證改走 Vault（DB CHECK 要求參照屬於同一租戶）；正式環境沒設定 adapter 一律拒絕
 - [!] 正式 Vault adapter（KMS／託管 Vault，需選定供應商與帳號）
-- [ ] Vault 存取紀錄寫入稽核表、金鑰輪替排程（接上第一個實際使用憑證的功能時一起做）
+- [x] Vault 存取紀錄寫入稽核表（`vaultAuditRecorder`；只記參照、用途與結果，不記內容；app 端統一由 `lib/vault.ts` 開啟）
+- [ ] Vault 金鑰輪替排程（目前可手動 `rekey`）（接上第一個實際使用憑證的功能時一起做）
 - [x] Secret scanning / SCA 加入 CI（`pnpm scan:secrets` 掃目前檔案、gitleaks 掃完整歷史、`pnpm audit` 高風險以上即失敗）
 - [x] CI 的 gitleaks 歷史掃描實際通過（ee30cfa：check、e2e、secrets-history 全綠）
 - [x] Outbox dispatcher（SPEC §21）：至少一次投遞、指數退避重試（30 秒起加倍、上限 6 小時、含抖動）、8 次失敗移入失敗佇列（DLQ）、人工重送（驗證版本、舊版本需另外確認、寫入稽核）、每個訂閱者 inbox 去重、同一對象依版本順序；Cron `/api/cron/dispatch-outbox`（每 5 分鐘，需 `CRON_SECRET`）、後台 `/admin/outbox`

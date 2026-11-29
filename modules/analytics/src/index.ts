@@ -25,8 +25,11 @@ export interface AffiliateSummary {
 
 export async function affiliateSummary(q: Queryable, period?: { from: string; to: string }): Promise<AffiliateSummary> {
   const p = period ?? { from: '1970-01-01T00:00:00Z', to: '9999-12-31T00:00:00Z' };
+  // raw events (recent) + daily rollups of raw events that the retention job already purged (SPEC §19)
   const clicks = Number((await q.query<{ n: number }>(
-    `select count(*)::int as n from events where type = 'outbound.click.v1' and occurred_at between $1 and $2`, [p.from, p.to])).rows[0]?.n ?? 0);
+    `select (select count(*) from events where type = 'outbound.click.v1' and occurred_at between $1 and $2)
+          + coalesce((select sum(n) from event_daily_counts where type = 'outbound.click.v1' and day between $1::timestamptz::date and $2::timestamptz::date), 0) as n`,
+    [p.from, p.to])).rows[0]?.n ?? 0);
 
   const money = (await q.query<{
     currency: string; matched: number; unknown: number; confirmed: string; adj: string; pending: string; matched_net: string; unknown_net: string;
@@ -47,7 +50,9 @@ export async function affiliateSummary(q: Queryable, period?: { from: string; to
 
   const by_link = (await q.query<AffiliateSummary['by_link'][number]>(
     `select l.id as link_id, pr.name as product, v.label as variant, o.merchant_name as merchant,
-            (select count(*)::int from events e where e.link_id = l.id and e.type = 'outbound.click.v1' and e.occurred_at between $1 and $2) as clicks,
+            ((select count(*) from events e where e.link_id = l.id and e.type = 'outbound.click.v1' and e.occurred_at between $1 and $2)
+              + coalesce((select sum(n) from event_daily_counts d where d.link_id = l.id and d.type = 'outbound.click.v1'
+                           and d.day between $1::timestamptz::date and $2::timestamptz::date), 0))::int as clicks,
             (select count(*)::int from affiliate_transactions t where t.link_id = l.id and t.status <> 'rejected' and t.occurred_at between $1 and $2) as matched_conversions
        from affiliate_links l join offers o on o.id = l.offer_id join product_variants v on v.id = o.variant_id join products pr on pr.id = v.product_id
       order by clicks desc, pr.name`, [p.from, p.to])).rows;

@@ -47,6 +47,9 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     summary: await affiliateSummary(q), accounts: await listAccounts(q), imports: await listImports(q),
   }));
   const isOwner = m.role_key === 'owner';
+  // DLQ alert (SPEC §21): dead-lettered events need a person; shown to the official workspace only
+  const deadEvents = m.kind === 'official'
+    ? Number((await (await getDb()).query<{ n: number }>(`select count(*)::int as n from outbox where state = 'dead'`)).rows[0]?.n ?? 0) : 0;
   const samples = m.kind === 'official'
     ? [{ label: '合成報表 #1', csv: SAMPLE_REPORT_OFFICIAL_1 }, { label: '合成報表 #2（狀態更新）', csv: SAMPLE_REPORT_OFFICIAL_2 }]
     : [];
@@ -69,10 +72,16 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           {m.tenant_slug === 'snowrealm-official' && <Link className="btn btn-ink btn-sm" href="/admin/privacy">隱私請求</Link>}
           {m.tenant_slug === 'snowrealm-official' && <Link className="btn btn-ink btn-sm" href="/admin/outbox">事件投遞</Link>}
           {m.tenant_slug === 'snowrealm-official' && <Link className="btn btn-ink btn-sm" href="/admin/sites">品牌站治理</Link>}
+          {m.tenant_slug === 'snowrealm-official' && <Link className="btn btn-ink btn-sm" href="/admin/retention">資料保存</Link>}
           <span className="muted">{session.user.display_name}</span>
           <a className="btn btn-outline btn-sm" href="/dev/logout">登出</a>
         </div>
       </div>
+      {deadEvents > 0 && (
+        <p className="notice err" role="alert" style={{ marginTop: 12 }}>
+          失敗佇列有 {deadEvents} 筆事件，已停止自動重試，需要人工處理。<Link href="/admin/outbox?tab=dead"><u>前往事件投遞</u></Link>
+        </p>
+      )}
 
       <section className="section" style={{ paddingTop: 24 }}>
         <div className="section-head"><h2>聯盟成效</h2><span className="tiny muted">點擊來自本站事件；轉換與佣金來自外部報表；兩者不相加。金額不跨幣別換算。</span></div>
@@ -92,7 +101,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
               ))}
             </div>
             {summary.by_currency.map((c) => (
-              <div key={c.currency} className="table-wrap" style={{ marginTop: 16 }}>
+              <div key={c.currency} className="table-wrap" style={{ marginTop: 16 }} tabIndex={0} role="region" aria-label={`${c.currency} 佣金明細`}>
                 <table className="data">
                   <thead><tr><th>{c.currency}</th><th className="num">轉換數</th><th className="num">確認佣金淨額</th></tr></thead>
                   <tbody>
@@ -111,7 +120,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
 
       <section className="section">
         <div className="section-head"><h2>連結成效</h2><span className="tiny muted">只顯示本工作空間自己的連結</span></div>
-        <div className="table-wrap">
+        <div className="table-wrap" tabIndex={0} role="region" aria-label="連結成效">
           <table className="data">
             <thead><tr><th>商品</th><th>商城</th><th className="num">點擊</th><th className="num">轉換</th><th>連結 ID</th></tr></thead>
             <tbody>
@@ -133,7 +142,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
 
       <section className="section">
         <div className="section-head"><h2>匯入紀錄</h2></div>
-        <div className="table-wrap">
+        <div className="table-wrap" tabIndex={0} role="region" aria-label="匯入紀錄">
           <table className="data">
             <thead><tr><th>時間</th><th>期間</th><th className="num">列數</th><th className="num">新增</th><th className="num">更新</th><th className="num">重複</th><th className="num">調整</th><th className="num">未知</th></tr></thead>
             <tbody>
@@ -148,7 +157,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
 
       <section className="section">
         <div className="section-head"><h2>模組狀態</h2><span className="tiny muted">planned 模組不掛載任何路由（fail closed）</span></div>
-        <div className="table-wrap">
+        <div className="table-wrap" tabIndex={0} role="region" aria-label="模組狀態">
           <table className="data">
             <thead><tr><th>模組</th><th>版本</th><th>階段</th><th>狀態</th><th>負責線</th></tr></thead>
             <tbody>

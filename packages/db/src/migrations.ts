@@ -1403,6 +1403,65 @@ insert into role_permissions (role_key, permission_key)
   select 'owner', 'site:moderate' where exists (select 1 from roles where role_key = 'owner') on conflict do nothing;
 `;
 
+/**
+ * Data retention (SPEC §19 資料保存: raw analytics ~90 days, security logs 90–180 days, long-term aggregates
+ * de-identified; deletion ledger is never purged).
+ * - retention_policies: one row per data class with hard min/max bounds the desk cannot cross.
+ * - event_daily_counts: before raw events are purged they are rolled up per tenant/day/type/link/market — no
+ *   session pseudonym or placement — so affiliate reports keep their click totals.
+ * - retention_runs: what each run deleted (counts only).
+ * Platform tables: the runtime role gets no access; only event_daily_counts is tenant-readable (RLS).
+ */
+const m0017_retention = `
+create table retention_policies (
+  key text primary key check (key ~ '^[a-z_]{3,40}$'),
+  days int not null,
+  min_days int not null,
+  max_days int not null,
+  enabled boolean not null default true,
+  description text not null,
+  updated_by uuid,
+  updated_at timestamptz not null default now(),
+  check (coalesce(min_days >= 1 and min_days <= days and days <= max_days, false))
+);
+insert into retention_policies (key, days, min_days, max_days, description) values
+  ('events_raw', 90, 30, 400, '分析原始事件（刪除前先彙總為每日計數）'),
+  ('audit_general', 180, 90, 730, '一般稽核紀錄（隱私、站點治理與清理紀錄不在此範圍）'),
+  ('outbox_sent', 30, 7, 365, '已送出的系統事件（等待中與失敗佇列不清）'),
+  ('inbox_orphaned', 30, 7, 365, '對應事件已清除的去重紀錄'),
+  ('preview_tokens', 7, 1, 90, '過期或撤銷的草稿預覽連結'),
+  ('comments_rejected', 90, 30, 365, '已拒絕的讀者留言')
+on conflict (key) do nothing;
+
+create table event_daily_counts (
+  tenant_id uuid references tenants(id),
+  day date not null,
+  type text not null,
+  link_id uuid,
+  market text,
+  n int not null check (n > 0)
+);
+create unique index event_daily_counts_key on event_daily_counts
+  (coalesce(tenant_id, '00000000-0000-0000-0000-000000000000'::uuid), day, type, coalesce(link_id, '00000000-0000-0000-0000-000000000000'::uuid), coalesce(market, ''));
+alter table event_daily_counts enable row level security;
+alter table event_daily_counts force row level security;
+create policy event_daily_counts_tenant on event_daily_counts using (tenant_id = app_tenant_id()) with check (tenant_id = app_tenant_id());
+grant select on event_daily_counts to app_runtime;
+
+create table retention_runs (
+  id uuid primary key default gen_random_uuid(),
+  trigger text not null check (trigger in ('cron','manual')),
+  actor_id uuid,
+  results jsonb not null,
+  ran_at timestamptz not null default now()
+);
+
+insert into permissions (permission_key, description)
+  select 'retention:manage', '資料保存期限與清理' where exists (select 1 from roles where role_key = 'owner') on conflict do nothing;
+insert into role_permissions (role_key, permission_key)
+  select 'owner', 'retention:manage' where exists (select 1 from roles where role_key = 'owner') on conflict do nothing;
+`;
+
 export const MIGRATIONS: Migration[] = [
   { id: '0001_core', sql: m0001_core },
   { id: '0002_merchandising', sql: m0002_merchandising },
@@ -1420,4 +1479,5 @@ export const MIGRATIONS: Migration[] = [
   { id: '0014_evidence', sql: m0014_evidence },
   { id: '0015_sites', sql: m0015_sites },
   { id: '0016_site_blocks', sql: m0016_site_blocks },
+  { id: '0017_retention', sql: m0017_retention },
 ];

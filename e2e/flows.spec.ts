@@ -344,3 +344,26 @@ test('page builder: reorder and add blocks, preview the draft, publish; platform
   expect((await creator.request.get('/v1/sites/creator-b')).status()).toBe(200);
   await creatorCtx.close(); await staffCtx.close();
 });
+
+test('retention desk: bounded policy edits, manual run with confirmation; cron fails closed', async ({ page }) => {
+  await page.goto('/dev/login?as=official&next=/admin/retention');
+  await page.goto('/admin/retention', { waitUntil: 'networkidle' });
+  await expect(page.getByRole('heading', { name: '資料保存期限', level: 1 })).toBeVisible();
+  const days = page.getByLabel('一般稽核紀錄保存天數');
+  // out of bounds is refused by the module even if the browser check is bypassed
+  await days.evaluate((el: HTMLInputElement) => { el.removeAttribute('min'); el.value = '10'; });
+  await days.locator('xpath=ancestor::form').getByRole('button', { name: '儲存' }).click();
+  await expect(page.locator('.notice.err')).toContainText('保存天數必須介於 90 到 730 天');
+  await page.getByLabel('一般稽核紀錄保存天數').fill('200');
+  await page.getByLabel('一般稽核紀錄保存天數').locator('xpath=ancestor::form').getByRole('button', { name: '儲存' }).click();
+  await expect(page.getByRole('status')).toContainText('保存政策已更新');
+  await expect(page.getByText('保存 200 天')).toBeVisible();
+  await page.getByLabel('一般稽核紀錄保存天數').fill('180');
+  await page.getByLabel('一般稽核紀錄保存天數').locator('xpath=ancestor::form').getByRole('button', { name: '儲存' }).click();
+  await expect(page.getByRole('status')).toContainText('保存政策已更新');
+  await page.getByLabel('輸入 RUN 確認立即清理').fill('RUN');
+  await page.getByRole('button', { name: '立即清理' }).click();
+  await expect(page.getByRole('status')).toContainText('清理完成');
+  await expect(page.locator('.cost-list li').first()).toContainText('手動');
+  expect((await page.request.get('/api/cron/retention')).status()).toBe(401);
+});

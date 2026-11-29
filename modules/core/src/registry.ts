@@ -11,7 +11,7 @@ const none = { emits: [], consumes: [] };
  */
 export const MODULES: ModuleManifest[] = [
   { ...base, id: 'core', version: '0.1.0', status: 'enabled', phase: 'P0', owner: 'A', dependencies: [],
-    routes: ['GET /api/cron/dispatch-outbox'], permissions: ['outbox:manage'], events: none, health: '/v1/health', migration: '0012_outbox_dispatch',
+    routes: ['GET /api/cron/dispatch-outbox', 'GET /api/cron/retention'], permissions: ['outbox:manage', 'retention:manage'], events: none, health: '/v1/health', migration: '0017_retention',
     rollback: 'redeploy previous build; to pause event delivery remove the dispatch-outbox cron (events keep queueing in outbox)' },
   { ...base, id: 'identity', version: '0.1.0', status: 'enabled', phase: 'P0', owner: 'A', dependencies: [{ id: 'core', range: '^0.1' }],
     routes: [], permissions: [], events: none, migration: '0001_core',

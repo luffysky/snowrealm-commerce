@@ -265,6 +265,13 @@ paths:
       responses:
         '200': { description: ids published in this run }
         '401': { description: missing or wrong secret }
+  /api/cron/retention:
+    get:
+      tags: [internal]
+      summary: Daily data-retention purge (Vercel Cron). Raw events are rolled up before deletion; protected records are never purged. Requires Authorization Bearer CRON_SECRET; fails closed when unset.
+      responses:
+        '200': { description: 'run id and per-policy counts (cutoff, deleted, rolled_up, skipped) — never row contents' }
+        '401': { description: missing or wrong secret }
   /api/cron/dispatch-outbox:
     get:
       tags: [internal]
