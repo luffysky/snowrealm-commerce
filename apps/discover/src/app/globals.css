@@ -990,3 +990,10 @@ a[aria-disabled="true"] { pointer-events: none; opacity: .6; }
 .quiz-q legend { font-weight: 600; margin-bottom: 4px; padding: 0; }
 .quiz-q label { display: flex; gap: 8px; align-items: center; }
 .site-certs { margin: var(--sp-3) 0 0; color: var(--forest); }
+/* drag-to-reorder (Page Builder) */
+.drag-handle { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper-2); color: var(--muted); cursor: grab; touch-action: none; }
+.drag-handle:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
+.block-item.is-dragging { border-color: var(--gold-2); background: var(--sage); }
+.block-item.is-dragging .drag-handle { cursor: grabbing; }
+.sortable-actions { border: 0; margin: 0 0 0 auto; padding: 0; min-width: 0; }
+.sortable .block-item > span { flex: 1 1 200px; }

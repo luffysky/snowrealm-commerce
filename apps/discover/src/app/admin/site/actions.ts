@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { ProblemError } from '@sr/contracts';
 import { withTenant } from '@sr/db';
-import { cancelSiteSchedule, getOwnSite, publishSite, restoreSiteVersion, saveSiteBlocks, saveSiteDraft, scheduleSitePublish, submitSiteForReview, unpublishSite, type SiteBlock, type SiteTheme } from '@sr/sites';
+import { cancelSiteSchedule, getOwnSite, publishSite, reorderSiteBlocks, restoreSiteVersion, saveSiteBlocks, saveSiteDraft, scheduleSitePublish, submitSiteForReview, unpublishSite, type SiteBlock, type SiteTheme } from '@sr/sites';
 import { getDb } from '@/lib/db.ts';
 import { requireTenant } from '@/lib/session.ts';
 
@@ -29,6 +29,11 @@ export async function siteAction(form: FormData) {
     } else if (op === 'submit') {
       await withTenant(db, ctx, (q) => submitSiteForReview(q, ctx));
       ok = '已送審，平台審核通過後即可發布';
+    } else if (op === 'block_order') {
+      let order: unknown = null;
+      try { order = (JSON.parse(str(form, 'order')) as string[]).map(Number); } catch { order = null; }
+      await withTenant(db, ctx, (q) => reorderSiteBlocks(q, ctx, order, str(form, 'hash')));
+      ok = '版面順序已更新（草稿）';
     } else if (op.startsWith('block_')) {
       await withTenant(db, ctx, async (q) => {
         const site = await getOwnSite(q);

@@ -559,3 +559,81 @@ test('academy quiz: no answers on the public page; a creator answers, passes, co
   await page.goto('/c/creator-b');
   await expect(page.getByText('已完成創作者學院：')).toBeVisible();
 });
+
+test('page builder drag-and-drop: keyboard and pointer reorder, cancel, save; works without JavaScript via buttons', async ({ page, browser, isMobile }) => {
+  await page.goto('/dev/login?as=creatorB&next=/admin/site');
+  await page.goto('/admin/site?workspace=creator-b', { waitUntil: 'networkidle' });
+  const list = page.getByRole('list', { name: '首頁區塊順序' });
+  const names = async () => (await list.locator(':scope > li > span:not(.sr-only)').allTextContents()).map((t) => t.split('・')[0]!.trim());
+  const before = await names();
+  expect(before.length).toBeGreaterThanOrEqual(2);
+
+  // keyboard: move the first block down one place, then cancel
+  await list.getByRole('button', { name: new RegExp(`^移動：${before[0]}`) }).focus();
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(names).toEqual([before[1], before[0], ...before.slice(2)]);
+  await expect(page.getByText(/移到第 2 個/)).toBeAttached();
+  await expect(list.getByRole('button', { name: /^上移第 1 個區塊/ })).toBeDisabled(); // other actions paused while unsaved
+  await page.getByRole('button', { name: '取消' }).click();
+  await expect.poll(names).toEqual(before);
+
+  // keyboard again, then save
+  await list.getByRole('button', { name: new RegExp(`^移動：${before[0]}`) }).focus();
+  await page.keyboard.press('End');
+  await page.getByRole('button', { name: '儲存順序' }).click();
+  await expect(page.getByRole('status')).toContainText('版面順序已更新');
+  const saved = await names();
+  expect(saved).toEqual([...before.slice(1), before[0]]);
+
+  // pointer drag (desktop): drag the last block back to the top
+  if (!isMobile) {
+    const handle = list.getByRole('button', { name: new RegExp(`^移動：${saved[saved.length - 1]}`) });
+    await list.scrollIntoViewIfNeeded(); // mouse coordinates are viewport coordinates
+    const box = (await handle.boundingBox())!;
+    const top = (await list.locator(':scope > li').first().boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, top.y + 2, { steps: 8 });
+    await page.mouse.up();
+    await expect.poll(names).toEqual(before);
+    await page.getByRole('button', { name: '儲存順序' }).click();
+    await expect(page.getByRole('status')).toContainText('版面順序已更新');
+  } else {
+    await list.getByRole('button', { name: new RegExp(`^移動：${saved[saved.length - 1]}`) }).focus();
+    await page.keyboard.press('Home');
+    await page.getByRole('button', { name: '儲存順序' }).click();
+    await expect(page.getByRole('status')).toContainText('版面順序已更新');
+  }
+  expect(await names()).toEqual(before);
+
+  // without JavaScript: no drag handles, the up/down buttons still work
+  const ctx = await browser.newContext({ javaScriptEnabled: false });
+  const noJs = await ctx.newPage();
+  await noJs.goto('/dev/login?as=creatorB&next=/admin/site');
+  await noJs.goto('/admin/site?workspace=creator-b');
+  await expect(noJs.getByRole('button', { name: /^移動：/ })).toHaveCount(0);
+  await noJs.getByRole('button', { name: /^下移第 1 個區塊/ }).click();
+  await expect(noJs.getByRole('status')).toContainText('版面已更新');
+  await noJs.getByRole('button', { name: /^上移第 2 個區塊/ }).click(); // put it back
+  await expect(noJs.getByRole('status')).toContainText('版面已更新');
+  await ctx.close();
+});
+
+test('academy lessons can be reordered by keyboard and the public course follows', async ({ page }) => {
+  await page.goto('/dev/login?as=official&next=/admin/academy');
+  await page.goto('/admin/academy', { waitUntil: 'networkidle' });
+  const list = page.getByRole('list', { name: '「創作者入門（合成）」章節順序' });
+  const first = (await list.locator(':scope > li > span:not(.sr-only)').first().textContent())!.split('・')[0]!.trim();
+  await list.getByRole('button', { name: new RegExp(`^移動：${first}`) }).focus();
+  await page.keyboard.press('ArrowDown');
+  await page.getByRole('button', { name: '儲存順序' }).click();
+  await expect(page.getByRole('status')).toContainText('已更新');
+  await page.goto('/academy/creator-starter');
+  await expect(page.locator('.lesson-item').nth(1)).toContainText(first);
+  // restore
+  await page.goto('/admin/academy');
+  await page.getByRole('list', { name: '「創作者入門（合成）」章節順序' }).getByRole('button', { name: new RegExp(`^移動：${first}`) }).focus();
+  await page.keyboard.press('Home');
+  await page.getByRole('button', { name: '儲存順序' }).click();
+  await expect(page.getByRole('status')).toContainText('已更新');
+});

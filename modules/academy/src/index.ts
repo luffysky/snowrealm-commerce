@@ -160,6 +160,17 @@ export async function removeLesson(q: Queryable, ctx: Ctx, courseId: string, art
   await audit(q, ctx, 'academy.lesson_remove', `academy_courses/${courseId}#${articleId}`);
 }
 
+/** Drag-and-drop reorder: the full new order of the course's lesson article IDs (must be the same set). */
+export async function reorderLessons(q: Queryable, ctx: Ctx, courseId: string, articleIds: unknown): Promise<void> {
+  await assertOfficial(q);
+  const cur = (await q.query<{ article_id: string }>(`select article_id from academy_lessons where course_id = $1 and tenant_id = app_tenant_id() for update`, [courseId])).rows.map((r) => r.article_id);
+  if (cur.length === 0) throw new ProblemError('not_found', 'course not found');
+  const ok = Array.isArray(articleIds) && articleIds.length === cur.length && new Set(articleIds).size === cur.length && articleIds.every((x) => typeof x === 'string' && cur.includes(x));
+  if (!ok) throw new ProblemError('bad_request', '排序資料不正確，請重新整理後再試');
+  for (const [k, id] of (articleIds as string[]).entries()) await q.query(`update academy_lessons set sort = $3 where course_id = $1 and article_id = $2`, [courseId, id, k + 1]);
+  await audit(q, ctx, 'academy.lesson_reorder', `academy_courses/${courseId}`);
+}
+
 export async function moveLesson(q: Queryable, ctx: Ctx, courseId: string, articleId: string, dir: 'up' | 'down'): Promise<void> {
   const rows = (await q.query<{ article_id: string; sort: number }>(
     `select article_id, sort from academy_lessons where course_id = $1 and tenant_id = app_tenant_id() order by sort, article_id for update`, [courseId])).rows;

@@ -282,6 +282,20 @@ export async function saveSiteBlocks(q: Queryable, ctx: { tenantId: string; user
   return (await getOwnSite(q))!;
 }
 
+/**
+ * Drag-and-drop reorder: `order` lists the current block indices in their new order. Refused unless it is a
+ * permutation of the current layout and the draft is still the one the editor saw (`expectHash`).
+ */
+export async function reorderSiteBlocks(q: Queryable, ctx: { tenantId: string; userId: string }, order: unknown, expectHash: string): Promise<SiteRow> {
+  const s = await getOwnSite(q);
+  if (!s) throw new ProblemError('not_found', '請先建立品牌站');
+  if (s.draft_hash !== expectHash) throw new ProblemError('conflict', '版面已在別處被修改，請重新整理後再排序');
+  const n = s.blocks.length;
+  const ok = Array.isArray(order) && order.length === n && order.every((i) => Number.isInteger(i) && i >= 0 && i < n) && new Set(order).size === n;
+  if (!ok) throw new ProblemError('bad_request', '排序資料不正確');
+  return saveSiteBlocks(q, ctx, (order as number[]).map((i) => s.blocks[i]!));
+}
+
 export interface SiteVersion { version: number; published_at: string; title: string; block_count: number; live: boolean }
 
 export async function listSiteVersions(q: Queryable): Promise<SiteVersion[]> {

@@ -5,6 +5,7 @@ import { withTenant, withUser } from '@sr/db';
 import { getDb } from '@/lib/db.ts';
 import { when } from '@/lib/format.ts';
 import { devAuthEnabled, getSession } from '@/lib/session.ts';
+import { SortableList } from '@/components/client/SortableList.tsx';
 import { academyAction } from './actions.ts';
 
 export const dynamic = 'force-dynamic';
@@ -110,21 +111,21 @@ export default async function AcademyAdmin({ searchParams }: { searchParams: Pro
                     <button className="btn btn-outline btn-sm" type="submit">{c.status === 'published' ? '取消公開' : '公開課程'}</button></form>
                 </span>
               </div>
-              <ol className="block-list" style={{ marginTop: 8 }}>
-                {c.lessons.map((l, i) => (
-                  <li key={l.article_id} className="block-item">
-                    <span>{l.title} <span className="tiny muted">・{l.published ? '已發布' : `文章狀態：${l.status}（讀者看不到）`}</span></span>
-                    <span className="mod-actions">
-                      {(['up', 'down', 'remove'] as const).map((op) => (
-                        <form key={op} action={academyAction}>{hidden({ op, course: c.id, article: l.article_id })}
-                          <button className="btn btn-outline btn-sm" type="submit" disabled={(op === 'up' && i === 0) || (op === 'down' && i === c.lessons.length - 1)}
-                            aria-label={`${op === 'up' ? '上移' : op === 'down' ? '下移' : '移出課程'}：${l.title}`}>{op === 'up' ? '上移' : op === 'down' ? '下移' : '移出'}</button>
-                        </form>
-                      ))}
-                    </span>
-                  </li>
-                ))}
-              </ol>
+              <div style={{ marginTop: 8 }}>
+                <SortableList listLabel={`「${c.title}」章節順序`} saveAction={academyAction}
+                  hidden={{ workspace: m.tenant_slug, op: 'order', course: c.id }}
+                  items={c.lessons.map((l, i) => ({
+                    key: l.article_id,
+                    name: l.title,
+                    label: <>{l.title} <span className="tiny muted">・{l.published ? '已發布' : `文章狀態：${l.status}（讀者看不到）`}</span></>,
+                    actions: (['up', 'down', 'remove'] as const).map((op) => (
+                      <form key={op} action={academyAction}>{hidden({ op, course: c.id, article: l.article_id })}
+                        <button className="btn btn-outline btn-sm" type="submit" disabled={(op === 'up' && i === 0) || (op === 'down' && i === c.lessons.length - 1)}
+                          aria-label={`${op === 'up' ? '上移' : op === 'down' ? '下移' : '移出課程'}：${l.title}`}>{op === 'up' ? '上移' : op === 'down' ? '下移' : '移出'}</button>
+                      </form>
+                    )),
+                  }))} />
+              </div>
               {candidates.length > 0 && (
                 <form action={academyAction} className="mod-actions" style={{ marginTop: 8 }}>{hidden({ op: 'add', course: c.id })}
                   <select name="article" aria-label={`加入「${c.title}」的文章`}>

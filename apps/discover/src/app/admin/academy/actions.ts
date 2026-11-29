@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { addLesson, createCourse, moveLesson, removeLesson, setCertificateOnSite, setCourseStatus, setLessonDone, submitQuiz } from '@sr/academy';
+import { addLesson, createCourse, moveLesson, removeLesson, reorderLessons, setCertificateOnSite, setCourseStatus, setLessonDone, submitQuiz } from '@sr/academy';
 import { ProblemError } from '@sr/contracts';
 import { withTenant } from '@sr/db';
 import { getDb } from '@/lib/db.ts';
@@ -42,6 +42,11 @@ export async function academyAction(form: FormData) {
         else if (op === 'add') await addLesson(q, ctx, course, str(form, 'article'));
         else if (op === 'remove') await removeLesson(q, ctx, course, str(form, 'article'));
         else if (op === 'up' || op === 'down') await moveLesson(q, ctx, course, str(form, 'article'), op);
+        else if (op === 'order') {
+          let ids: unknown = null;
+          try { ids = JSON.parse(str(form, 'order')); } catch { ids = null; }
+          await reorderLessons(q, ctx, course, ids);
+        }
         else throw new ProblemError('bad_request', 'unknown operation');
       });
       await dispatchNow(db);

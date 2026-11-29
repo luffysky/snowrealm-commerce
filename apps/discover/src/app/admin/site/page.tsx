@@ -4,6 +4,7 @@ import { BLOCK_TYPES, getOwnSite, listSiteVersions, MAX_BLOCKS, SITE_LIMITS, SIT
 import { getDb } from '@/lib/db.ts';
 import { when } from '@/lib/format.ts';
 import { devAuthEnabled, getSession } from '@/lib/session.ts';
+import { SortableList } from '@/components/client/SortableList.tsx';
 import { siteAction } from './actions.ts';
 
 export const dynamic = 'force-dynamic';
@@ -90,30 +91,29 @@ export default async function SiteAdmin({ searchParams }: { searchParams: Promis
         <section className="panel box stack" style={{ marginTop: 16, maxWidth: 720 }} aria-labelledby="layout-h">
           <h2 id="layout-h" style={{ margin: 0 }}>首頁版面</h2>
           <p className="tiny muted" style={{ margin: 0 }}>區塊由上到下排列，最多 {MAX_BLOCKS} 個；只能用下列區塊，不接受 HTML 或程式碼。調整後是草稿，要按「發布」才會公開。</p>
-          <ol className="block-list">
-            {site.blocks.map((b, i) => (
-              <li key={i} className="block-item">
-                <span><b>{BLOCK_TYPES[b.type].label}</b>
+          <SortableList listLabel="首頁區塊順序" saveAction={siteAction}
+            hidden={{ workspace: m.tenant_slug, op: 'block_order', hash: site.draft_hash }}
+            items={site.blocks.map((b, i) => ({
+              key: String(i),
+              name: `${BLOCK_TYPES[b.type].label}${b.type === 'product' ? `：${productName.get(b.product_id) ?? ''}` : ''}`,
+              label: (
+                <><b>{BLOCK_TYPES[b.type].label}</b>
                   <span className="tiny muted">
                     {b.type === 'product' ? `・${productName.get(b.product_id) ?? '商品已下架'}${b.note ? `・「${b.note}」` : ''}`
                       : `${'title' in b && b.title ? `・標題「${b.title}」` : ''}${'limit' in b && b.limit ? `・最多 ${b.limit} 項` : ''}`}
-                  </span>
-                </span>
-                <span className="mod-actions">
-                  {(['block_up', 'block_down', 'block_remove'] as const).map((op) => (
-                    <form key={op} action={siteAction}>
-                      <input type="hidden" name="workspace" value={m.tenant_slug} /><input type="hidden" name="i" value={i} />
-                      <button className="btn btn-outline btn-sm" type="submit" name="op" value={op}
-                        disabled={(op === 'block_up' && i === 0) || (op === 'block_down' && i === site.blocks.length - 1) || (op === 'block_remove' && site.blocks.length === 1)}
-                        aria-label={`${op === 'block_up' ? '上移' : op === 'block_down' ? '下移' : '移除'}第 ${i + 1} 個區塊（${BLOCK_TYPES[b.type].label}）`}>
-                        {op === 'block_up' ? '上移' : op === 'block_down' ? '下移' : '移除'}
-                      </button>
-                    </form>
-                  ))}
-                </span>
-              </li>
-            ))}
-          </ol>
+                  </span></>
+              ),
+              actions: (['block_up', 'block_down', 'block_remove'] as const).map((op) => (
+                <form key={op} action={siteAction}>
+                  <input type="hidden" name="workspace" value={m.tenant_slug} /><input type="hidden" name="i" value={i} />
+                  <button className="btn btn-outline btn-sm" type="submit" name="op" value={op}
+                    disabled={(op === 'block_up' && i === 0) || (op === 'block_down' && i === site.blocks.length - 1) || (op === 'block_remove' && site.blocks.length === 1)}
+                    aria-label={`${op === 'block_up' ? '上移' : op === 'block_down' ? '下移' : '移除'}第 ${i + 1} 個區塊（${BLOCK_TYPES[b.type].label}）`}>
+                    {op === 'block_up' ? '上移' : op === 'block_down' ? '下移' : '移除'}
+                  </button>
+                </form>
+              )),
+            }))} />
           <form action={siteAction} className="mod-actions">
             <input type="hidden" name="workspace" value={m.tenant_slug} />
             <select name="type" aria-label="區塊類型" defaultValue="product">

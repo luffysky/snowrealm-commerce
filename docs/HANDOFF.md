@@ -1,6 +1,6 @@
 # SnowRealm Commerce 交接說明
 
-更新：2026-11-29（第 24 輪）
+更新：2026-11-29（第 25 輪）
 
 - **GitHub：** https://github.com/luffysky/snowrealm-commerce（`main`）
 - **本機路徑：** `D:\SnowRealmRebirth\snowrealm-commerce`
@@ -15,7 +15,7 @@
   - P0 基礎、P1（Discover、Catalog、Affiliate、Content、SEO、Market Radar 基礎與研究流程）大致完成。
   - P2 已完成：八大工具中的 T01、T02、T03、T05、T06、T07、T08（分享／匯出），以及買家中心與隱私請求。
 - **測試與 CI：**
-  - 312 個單元／整合測試；108 個 Playwright E2E＋axe 無障礙檢查（桌面＋手機）。
+  - 317 個單元／整合測試；112 個 Playwright E2E＋axe 無障礙檢查（桌面＋手機）。
   - GitHub Actions 三個工作都綠燈：check、e2e、secrets-history。
 - **效能：**
   - 所有頁面 LCP、CLS 都達標；手機 TBT 8 頁中 6 頁達標。
@@ -49,10 +49,11 @@
 | 22 | 站內通知（outbox 第一個訂閱者）：品牌站審核／暫停／排程事件 → 工作空間通知、未讀數、標為已讀；已讀通知納入保存期限 |
 | 23 | 內容流程、官方推薦、學院更新的事件與通知；outbox 後台顯示訂閱者；後台操作後立即派送 |
 | 24 | 學院小測驗（答案隨內容審核、伺服器批改、公開頁不含答案）與完成證明（本人可見、可選擇在品牌站顯示） |
+| 25 | Page Builder 拖曳排序（滑鼠／觸控／鍵盤，伺服器只接受重新排列，沒有 JS 仍可用按鈕）：品牌站區塊與學院章節 |
 
 ## 建議接下來的順序（不需要外部授權，可以直接做）
 
-**下一輪（第 25 輪）：Page Builder 拖曳排序。** 品牌站首頁區塊與學院章節順序改成可以直接拖曳（滑鼠／觸控），同時保留鍵盤操作（方向鍵移動、按鈕仍可用），送出後在伺服器端驗證完整順序（只接受原本那些區塊的重新排列）；沒有 JavaScript 時仍可用現有的上移／下移按鈕。不改設計。
+**下一輪（第 26 輪）：Studio 第一步（P4 社群排程，模擬渠道）。** 照 SPEC 的發布狀態 draft → approved → scheduled → queued → publishing → published / retry_wait / failed / cancelled：從已發布的文章建立社群貼文草稿（各渠道獨立文字與字數檢查）、核准綁定內容雜湊、以 UTC 排程並顯示台北時間；發布交給「模擬渠道」adapter（不連任何真實平台），處理 429（依 Retry-After 重試）、401（停止並要求重新授權）、結果不明先查詢不盲目重發，同一任務重試不重複貼文（QA-05、AC-06）；真實平台授權仍是 `[!]`。
 
 1. ~~Outbox dispatcher（P0）~~ **第 12 輪完成。**
    - 程式在 `modules/core/src/outbox.ts`；訂閱者清單在 `apps/discover/src/lib/outbox.ts`（目前是空的）。
