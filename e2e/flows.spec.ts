@@ -519,3 +519,43 @@ test('outbox desk shows which subscriber each event goes to', async ({ page }) =
   const texts = await items.allTextContents();
   expect(texts.every((t) => t.includes('訂閱者：'))).toBe(true);
 });
+
+test('academy quiz: no answers on the public page; a creator answers, passes, completes the course and may show it on the brand site', async ({ page }) => {
+  const lesson = await page.request.get('/academy/creator-starter/creator-affiliate-basics');
+  const html = await lesson.text();
+  expect(html).toContain('小測驗');
+  expect(html).not.toContain('本站不換連結也不抽佣'); // explanation (and answer) stay on the server
+
+  await page.goto('/dev/login?as=creatorB&next=/admin/academy');
+  await page.goto('/admin/academy?workspace=creator-b', { waitUntil: 'networkidle' });
+  if (await page.getByRole('heading', { name: '完成證明' }).locator('xpath=following::li[1]').count() === 0 || await page.getByText('還沒有完成的課程。').count()) {
+    for (const t of ['第 1 課：用你自己的聯盟帳號', '第 2 課：合作揭露怎麼寫', '第 3 課：品牌站第一次公開']) {
+      const mark = page.getByRole('button', { name: `標記讀完：${t}` });
+      if (await mark.count()) { await mark.click(); await expect(page.getByRole('status')).toBeVisible(); }
+    }
+    const q1 = page.locator('form.quiz-form').filter({ has: page.getByRole('button', { name: '送出測驗：第 1 課：用你自己的聯盟帳號' }) });
+    if (await q1.count()) {
+      await q1.getByLabel('SnowRealm 的').check(); // wrong first
+      await q1.getByRole('button', { name: /送出測驗/ }).click();
+      await expect(page.getByRole('status')).toContainText('可以再試一次');
+      await page.locator('form.quiz-form').filter({ has: page.getByRole('button', { name: '送出測驗：第 1 課：用你自己的聯盟帳號' }) }).getByLabel('你自己申請的').check();
+      await page.getByRole('button', { name: '送出測驗：第 1 課：用你自己的聯盟帳號' }).click();
+      await expect(page.getByRole('status')).toContainText('全部答對');
+    }
+    const q2 = page.locator('form.quiz-form').filter({ has: page.getByRole('button', { name: '送出測驗：第 2 課：合作揭露怎麼寫' }) });
+    if (await q2.count()) {
+      await q2.getByLabel('讀者第一次看到連結之前').check();
+      await q2.getByLabel('需要', { exact: true }).check();
+      await q2.getByRole('button', { name: /送出測驗/ }).click();
+      await expect(page.getByRole('status')).toContainText('全部答對');
+    }
+  }
+  const cert = page.locator('#cert-h ~ ul li').filter({ hasText: '創作者入門（合成）' });
+  await expect(cert).toBeVisible();
+  if (await cert.getByRole('button', { name: '顯示在品牌站' }).count()) {
+    await cert.getByRole('button', { name: '顯示在品牌站' }).click();
+    await expect(page.getByRole('status')).toContainText('已顯示在品牌站');
+  }
+  await page.goto('/c/creator-b');
+  await expect(page.getByText('已完成創作者學院：')).toBeVisible();
+});

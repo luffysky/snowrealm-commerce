@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { ProblemError } from '@sr/contracts';
 import type { Db, Queryable, TenantContext } from '@sr/db';
-import { Blocks, contentHash, SourceRef, type Block } from './blocks.ts';
+import { Blocks, contentHash, publicBlocks, SourceRef, type Block, type PublicBlock } from './blocks.ts';
 
 export * from './blocks.ts';
 export * from './blog.ts';
@@ -258,7 +258,7 @@ export async function getPublicArticle(q: Queryable, tenantSlug: string, slug: s
     `${PUBLIC_SELECT.replace('a.published_version as version', 'a.published_version as version, v.blocks, v.source_refs')}
       where t.slug = $1 and a.slug = $2 and a.published_version is not null and a.status <> 'archived' and a.channel = 'journal'`, [tenantSlug, slug])).rows[0];
   if (!a) throw new ProblemError('not_found', 'article not found');
-  return a;
+  return { ...a, blocks: publicBlocks(a.blocks) as PublicBlock[] }; // readers never get quiz answers
 }
 
 // ── official recommendation (platform governance; owner connection) ──────

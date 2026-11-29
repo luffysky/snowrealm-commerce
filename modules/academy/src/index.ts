@@ -1,4 +1,5 @@
 import { ProblemError } from '@sr/contracts';
+import { publicBlocks, type Block } from '@sr/content';
 import type { Queryable } from '@sr/db';
 
 /**
@@ -57,7 +58,7 @@ export async function getLesson(q: Queryable, courseSlug: string, lessonSlug: st
        from articles a join article_versions v on v.article_id = a.id and v.version = a.published_version where a.id = $1`, [ref.article_id])).rows[0]!;
   const near = (j: number) => (course.lessons[j] ? { slug: course.lessons[j]!.slug, title: course.lessons[j]!.title } : null);
   return {
-    article_id: ref.article_id, slug: ref.slug, title: ref.title, excerpt: ref.excerpt, blocks: a.blocks, source_refs: a.source_refs,
+    article_id: ref.article_id, slug: ref.slug, title: ref.title, excerpt: ref.excerpt, blocks: publicBlocks(a.blocks as Block[]), source_refs: a.source_refs,
     version: a.version, published_at: new Date(a.published_at).toISOString(),
     course: { slug: course.slug, title: course.title }, index: i + 1, total: course.lessons.length, prev: near(i - 1), next: near(i + 1),
   };
@@ -171,15 +172,28 @@ export async function moveLesson(q: Queryable, ctx: Ctx, courseId: string, artic
 }
 
 // ── progress (withTenant; RLS: own rows in own workspace only) ──
-export interface CourseProgress { slug: string; title: string; done: number; total: number; lessons: Array<{ article_id: string; slug: string; title: string; done: boolean }> }
+export interface CourseProgress { slug: string; title: string; done: number; total: number; certified: boolean;
+  lessons: Array<{ article_id: string; slug: string; title: string; done: boolean;
+    quiz: { total: number; passed: boolean; correct: number | null; questions: QuizQuestion[] } | null }> }
 
 export async function myProgress(q: Queryable): Promise<CourseProgress[]> {
   const done = new Set((await q.query<{ article_id: string }>(`select article_id from academy_progress`)).rows.map((r) => r.article_id));
+  const attempts = new Map((await q.query<{ article_id: string; passed: boolean; correct: number; version: number }>(
+    `select article_id, passed, correct, version from academy_quiz_attempts`)).rows.map((r) => [r.article_id, r]));
+  const certified = new Set((await q.query<{ slug: string }>(`select c.slug from academy_certificates ac join academy_courses c on c.id = ac.course_id`)).rows.map((r) => r.slug));
   const out: CourseProgress[] = [];
   for (const c of await listCourses(q)) {
     const d = await getCourse(q, c.slug);
-    const lessons = d.lessons.map((l) => ({ article_id: l.article_id, slug: l.slug, title: l.title, done: done.has(l.article_id) }));
-    out.push({ slug: c.slug, title: c.title, done: lessons.filter((l) => l.done).length, total: lessons.length, lessons });
+    const lessons = [];
+    for (const l of d.lessons) {
+      const { version, quizzes } = await publishedLesson(q, l.article_id);
+      const att = attempts.get(l.article_id);
+      const current = att && att.version === version ? att : null; // an attempt on an older version no longer counts
+      lessons.push({ article_id: l.article_id, slug: l.slug, title: l.title, done: done.has(l.article_id),
+        quiz: quizzes.length ? { total: quizzes.length, passed: !!current?.passed, correct: current?.correct ?? null,
+          questions: quizzes.map((x, i) => ({ index: i, question: x.question, options: x.options })) } : null });
+    }
+    out.push({ slug: c.slug, title: c.title, done: lessons.filter((l) => l.done).length, total: lessons.length, certified: certified.has(c.slug), lessons });
   }
   return out;
 }
@@ -192,6 +206,7 @@ export async function setLessonDone(q: Queryable, ctx: Ctx, articleId: string, d
         where l.article_id = $1 and c.status = 'published' and a.published_version is not null`, [articleId]);
     if (!ok.rows.length) throw new ProblemError('not_found', 'lesson not found');
     await q.query(`insert into academy_progress (tenant_id, user_id, article_id) values ($1,$2,$3) on conflict do nothing`, [ctx.tenantId, ctx.userId, articleId]);
+    await issueCertificates(q, ctx);
   } else {
     await q.query(`delete from academy_progress where article_id = $1`, [articleId]);
   }
@@ -205,4 +220,93 @@ export async function academySitemap(q: Queryable): Promise<Array<{ path: string
     for (const l of (await getCourse(q, c.slug)).lessons) out.push({ path: `/academy/${c.slug}/${l.slug}`, lastModified: new Date().toISOString() });
   }
   return out;
+}
+
+// ── quizzes and completion (withTenant; RLS: own rows in own workspace) ──
+export interface QuizQuestion { index: number; question: string; options: string[] }
+export interface QuizResult { passed: boolean; correct: number; total: number; items: Array<{ index: number; correct: boolean; explain: string | null }> }
+
+async function publishedLesson(q: Queryable, articleId: string) {
+  const r = (await q.query<{ blocks: Block[]; version: number }>(
+    `select v.blocks, a.published_version as version
+       from academy_lessons l join academy_courses c on c.id = l.course_id
+       join articles a on a.id = l.article_id join article_versions v on v.article_id = a.id and v.version = a.published_version
+      where l.article_id = $1 and c.status = 'published' and a.published_version is not null`, [articleId])).rows[0];
+  if (!r) throw new ProblemError('not_found', 'lesson not found');
+  return { version: r.version, quizzes: r.blocks.filter((b): b is Extract<Block, { type: 'quiz' }> => b.type === 'quiz') };
+}
+
+/** The questions of a published lesson, without answers. */
+export async function lessonQuiz(q: Queryable, articleId: string): Promise<QuizQuestion[]> {
+  return (await publishedLesson(q, articleId)).quizzes.map((x, i) => ({ index: i, question: x.question, options: x.options }));
+}
+
+/**
+ * Grades answers against the published version on the server (answers never reach the browser). Keeps only the
+ * latest attempt; passing needs every question right. Retrying is allowed.
+ */
+export async function submitQuiz(q: Queryable, ctx: Ctx, articleId: string, answers: number[]): Promise<QuizResult> {
+  const { version, quizzes } = await publishedLesson(q, articleId);
+  if (quizzes.length === 0) throw new ProblemError('rule_violation', '這一課沒有測驗');
+  if (answers.length !== quizzes.length || answers.some((a) => !Number.isInteger(a) || a < 0)) throw new ProblemError('bad_request', '請回答每一題');
+  const items = quizzes.map((x, i) => ({ index: i, correct: answers[i] === x.answer, explain: x.explain ?? null }));
+  const correct = items.filter((i) => i.correct).length;
+  const passed = correct === quizzes.length;
+  await q.query(
+    `insert into academy_quiz_attempts (tenant_id, user_id, article_id, version, correct, total, passed) values ($1,$2,$3,$4,$5,$6,$7)
+     on conflict (tenant_id, user_id, article_id) do update set version = excluded.version, correct = excluded.correct, total = excluded.total,
+       passed = excluded.passed, attempted_at = now()`,
+    [ctx.tenantId, ctx.userId, articleId, version, correct, quizzes.length, passed]);
+  await issueCertificates(q, ctx);
+  // explanations only for questions answered correctly, so a wrong attempt does not hand out the answer
+  return { passed, correct, total: quizzes.length, items: items.map((i) => ({ ...i, explain: i.correct ? i.explain : null })) };
+}
+
+/**
+ * A course is complete for the user when every published lesson is ticked off and every lesson quiz was passed
+ * on the current published version. Completing issues a certificate once (it is not withdrawn later).
+ */
+export async function issueCertificates(q: Queryable, ctx: Ctx): Promise<string[]> {
+  const issued: string[] = [];
+  for (const c of await listCourses(q)) {
+    const d = await getCourse(q, c.slug);
+    if (d.lessons.length === 0) continue;
+    const ids = d.lessons.map((l) => l.article_id);
+    const done = (await q.query<{ n: number }>(`select count(*)::int as n from academy_progress where article_id = any($1::uuid[])`, [ids])).rows[0]!.n;
+    if (done < ids.length) continue;
+    let ok = true;
+    for (const id of ids) {
+      const { version, quizzes } = await publishedLesson(q, id);
+      if (!quizzes.length) continue;
+      const att = (await q.query<{ passed: boolean; version: number }>(`select passed, version from academy_quiz_attempts where article_id = $1`, [id])).rows[0];
+      if (!att?.passed || att.version !== version) { ok = false; break; }
+    }
+    if (!ok) continue;
+    const course = (await q.query<{ id: string }>(`select id from academy_courses where slug = $1`, [c.slug])).rows[0]!;
+    const r = await q.query(`insert into academy_certificates (tenant_id, user_id, course_id) values ($1,$2,$3) on conflict do nothing returning 1`, [ctx.tenantId, ctx.userId, course.id]);
+    if (r.rows.length) { issued.push(c.slug); await audit(q, ctx, 'academy.certificate_issue', `academy_courses/${course.id}`); }
+  }
+  return issued;
+}
+
+export interface Certificate { course_slug: string; course_title: string; issued_at: string; show_on_site: boolean }
+
+export async function myCertificates(q: Queryable): Promise<Certificate[]> {
+  return (await q.query<Certificate>(
+    `select c.slug as course_slug, c.title as course_title, ac.issued_at, ac.show_on_site
+       from academy_certificates ac join academy_courses c on c.id = ac.course_id order by ac.issued_at`)).rows
+    .map((r) => ({ ...r, issued_at: new Date(r.issued_at).toISOString() }));
+}
+
+/** Opt in / out of showing a completed course on the workspace's brand site (course title only). */
+export async function setCertificateOnSite(q: Queryable, ctx: Ctx, courseSlug: string, show: boolean): Promise<void> {
+  const r = await q.query(
+    `update academy_certificates set show_on_site = $2 where course_id = (select id from academy_courses where slug = $1) returning 1`, [courseSlug, show]);
+  if (!r.rows.length) throw new ProblemError('not_found', '還沒有這門課的完成證明');
+  await audit(q, ctx, `academy.certificate_${show ? 'show' : 'hide'}`, `academy_courses/${courseSlug}`);
+}
+
+/** Completed courses a published brand site chose to show (public). */
+export async function siteCertificates(q: Queryable, siteSlug: string): Promise<Array<{ course_slug: string; course_title: string }>> {
+  return (await q.query<{ course_slug: string; course_title: string }>(`select course_slug, course_title from public_site_certificates($1)`, [siteSlug])).rows;
 }

@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { ProblemError } from '@sr/contracts';
 import { withPublic } from '@sr/db';
+import { siteCertificates } from '@sr/academy';
 import { getPublicSite } from '@sr/sites';
 import { SiteView } from '@/components/SiteView.tsx';
 import { getDb } from '@/lib/db.ts';
@@ -10,7 +11,7 @@ export const dynamic = 'force-dynamic';
 
 async function load(slug: string) {
   try {
-    return await withPublic(await getDb(), (q) => getPublicSite(q, slug));
+    return await withPublic(await getDb(), async (q) => ({ ...(await getPublicSite(q, slug)), certificates: await siteCertificates(q, slug) }));
   } catch (e) {
     if (e instanceof ProblemError && e.code === 'not_found') return null;
     throw e;
@@ -27,5 +28,5 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 export default async function CreatorSite({ params }: { params: Promise<{ slug: string }> }) {
   const s = await load((await params).slug);
   if (!s) notFound();
-  return <SiteView s={s} />;
+  return <SiteView s={s} certificates={s.certificates} />;
 }

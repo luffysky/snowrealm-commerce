@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { AlertTriangle, CheckCircle2, Info, Lightbulb, ListTree } from 'lucide-react';
 import type { SearchItem } from '@sr/catalog';
-import { headingId, tableOfContents, type Block } from '@sr/content';
+import { headingId, tableOfContents, type PublicBlock as Block } from '@sr/content';
 import { ProductArt } from '@/components/art/ProductArt.tsx';
 import { ProductCard } from '@/components/ProductCard.tsx';
 import { DEFAULT_MARKET } from '@/lib/db.ts';
@@ -51,6 +51,13 @@ export function ArticleBlocks({ blocks, products, ownLinks, author }: {
             const c = CALLOUT[b.variant];
             return <aside key={i} className={`callout callout-${b.variant}`} role="note"><c.Icon size={18} aria-hidden="true" /><span><b>{c.label}</b>{b.text}</span></aside>;
           }
+          case 'quiz': return (
+            <aside key={i} className="article-quiz" aria-label="小測驗">
+              <b>小測驗：{b.question}</b>
+              <ol type="A">{b.options.map((o, k) => <li key={k}>{o}</li>)}</ol>
+              <small className="muted">創作者可在後台「創作者學院」作答並記錄結果；答案不會顯示在公開頁面。</small>
+            </aside>
+          );
           case 'product': {
             const p = products.get(b.product_id);
             if (!p) return <p key={i} className="unknown small">（此商品目前無法顯示）</p>;

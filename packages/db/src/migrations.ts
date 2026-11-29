@@ -1619,6 +1619,59 @@ alter table notifications drop constraint notifications_event_id_key;
 alter table notifications add constraint notifications_tenant_event unique (tenant_id, event_id);
 `;
 
+/**
+ * Academy quizzes and completion (Academy follow-up). Quiz questions/answers live in the approved lesson content;
+ * attempts and certificates are the signed-in user's own rows in their own workspace (RLS). A certificate is shown
+ * on a brand site only when its owner opts in, through a narrow SECURITY DEFINER function (course titles only).
+ */
+const m0023_academy_quiz = `
+create table academy_quiz_attempts (
+  tenant_id uuid not null references tenants(id),
+  user_id uuid not null references users(id),
+  article_id uuid not null,
+  version int not null check (version >= 1),
+  correct int not null check (correct >= 0),
+  total int not null check (total between 1 and 3),
+  passed boolean not null,
+  attempted_at timestamptz not null default now(),
+  check (coalesce(correct <= total, false)),
+  primary key (tenant_id, user_id, article_id)
+);
+alter table academy_quiz_attempts enable row level security;
+alter table academy_quiz_attempts force row level security;
+create policy academy_quiz_attempts_self on academy_quiz_attempts
+  using (tenant_id = app_tenant_id() and user_id = app_user_id()) with check (tenant_id = app_tenant_id() and user_id = app_user_id());
+grant select, insert, update, delete on academy_quiz_attempts to app_runtime;
+
+create table academy_certificates (
+  tenant_id uuid not null references tenants(id),
+  user_id uuid not null references users(id),
+  course_id uuid not null references academy_courses(id),
+  issued_at timestamptz not null default now(),
+  show_on_site boolean not null default false,
+  primary key (tenant_id, user_id, course_id)
+);
+alter table academy_certificates enable row level security;
+alter table academy_certificates force row level security;
+create policy academy_certificates_self on academy_certificates
+  using (tenant_id = app_tenant_id() and user_id = app_user_id()) with check (tenant_id = app_tenant_id() and user_id = app_user_id());
+grant select, insert on academy_certificates to app_runtime;
+grant update (show_on_site) on academy_certificates to app_runtime;
+
+-- courses a published brand site chose to show (titles only; no names, dates of individuals or scores)
+create or replace function public_site_certificates(p_slug text)
+returns table(course_slug text, course_title text) language sql stable security definer set search_path = public as $$
+  select distinct c.slug, c.title
+    from sites s join tenants t on t.id = s.tenant_id and t.status = 'active'
+    join academy_certificates ac on ac.tenant_id = s.tenant_id and ac.show_on_site
+    join academy_courses c on c.id = ac.course_id and c.status = 'published'
+   where s.slug = p_slug and s.status = 'published'
+   order by c.title
+$$;
+revoke all on function public_site_certificates(text) from public;
+grant execute on function public_site_certificates(text) to app_runtime;
+`;
+
 export const MIGRATIONS: Migration[] = [
   { id: '0001_core', sql: m0001_core },
   { id: '0002_merchandising', sql: m0002_merchandising },
@@ -1642,4 +1695,5 @@ export const MIGRATIONS: Migration[] = [
   { id: '0020_site_schedule', sql: m0020_site_schedule },
   { id: '0021_notifications', sql: m0021_notifications },
   { id: '0022_notify_more', sql: m0022_notify_more },
+  { id: '0023_academy_quiz', sql: m0023_academy_quiz },
 ];

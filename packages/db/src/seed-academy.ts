@@ -9,7 +9,8 @@ import { IDS, seedContentHash } from './seed.ts';
 const id = (n: number) => `f0000019-0000-4000-8000-${String(n).padStart(12, '0')}`;
 export const ACADEMY_IDS = { course: id(1), lesson: (n: number) => id(100 + n) } as const;
 
-type B = { type: 'p' | 'h2' | 'tip'; text: string } | { type: 'list'; items: string[] } | { type: 'callout'; variant: 'info' | 'warn' | 'success'; text: string };
+type B = { type: 'p' | 'h2' | 'tip'; text: string } | { type: 'list'; items: string[] } | { type: 'callout'; variant: 'info' | 'warn' | 'success'; text: string }
+  | { type: 'quiz'; question: string; options: string[]; answer: number; explain?: string };
 const REFS = [{ label: 'SnowRealm Commerce 創作者規範（合成示範）' }];
 const LESSONS: Array<{ n: number; slug: string; title: string; excerpt: string; status: 'published' | 'draft'; blocks: B[] }> = [
   { n: 1, slug: 'creator-affiliate-basics', status: 'published', title: '第 1 課：用你自己的聯盟帳號',
@@ -19,6 +20,8 @@ const LESSONS: Array<{ n: number; slug: string; title: string; excerpt: string; 
       { type: 'h2', text: '你需要準備的' },
       { type: 'list', items: ['商城聯盟計畫的帳號（自己申請）', '每個商品的推薦連結', '報表：之後可以匯入，用來看成效'] },
       { type: 'callout', variant: 'info', text: '憑證（例如報表 API 金鑰）只會存在加密的 Vault，資料庫裡只有參照。' },
+      { type: 'quiz', question: '在 SnowRealm 推薦商品時，購買連結用的是誰的聯盟帳號？', options: ['SnowRealm 的', '你自己申請的', '商城隨機分配'], answer: 1,
+        explain: '用你自己的聯盟帳號，本站不換連結也不抽佣。' },
     ] },
   { n: 2, slug: 'disclosure-rules', status: 'published', title: '第 2 課：合作揭露怎麼寫',
     excerpt: '讀者有權知道你可能從連結獲得佣金。品牌站會自動顯示揭露，文章裡也要寫清楚。',
@@ -26,6 +29,8 @@ const LESSONS: Array<{ n: number; slug: string; title: string; excerpt: string; 
       { type: 'p', text: '只要連結可能帶來佣金，就要清楚揭露。品牌站頁面上方已經固定顯示揭露文字；在文章裡，請在第一次出現連結前就說明。' },
       { type: 'list', items: ['寫在讀者看得到的地方，不要藏在頁尾', '說明「你付的價格不變」', '收到公關品也要說'] },
       { type: 'tip', text: '不確定要不要揭露時，就揭露。' },
+      { type: 'quiz', question: '合作揭露應該放在哪裡？', options: ['頁尾小字', '讀者第一次看到連結之前', '不需要揭露'], answer: 1 },
+      { type: 'quiz', question: '收到廠商公關品寫推薦，需要揭露嗎？', options: ['需要', '不需要'], answer: 0 },
     ] },
   { n: 3, slug: 'brand-site-first-publish', status: 'published', title: '第 3 課：品牌站第一次公開',
     excerpt: '建立品牌站、排好首頁區塊、送審，通過後就能公開；之後的更新可以直接發布。',

@@ -441,6 +441,7 @@ components:
         - { type: object, required: [type, text], properties: { type: { const: tip }, text: { type: string, maxLength: 600 } } }
         - { type: object, required: [type, variant, text], properties: { type: { const: callout }, variant: { enum: [info, warn, success] }, text: { type: string, maxLength: 600 } } }
         - { type: object, required: [type, product_id], properties: { type: { const: product }, product_id: { type: string, format: uuid }, note: { type: string } } }
+        - { type: object, required: [type, question, options, answer], description: 'single-choice quiz (max 3 per article); answer and explain are never returned to readers', properties: { type: { const: quiz }, question: { type: string, maxLength: 200 }, options: { type: array, minItems: 2, maxItems: 4, items: { type: string, maxLength: 120 } }, answer: { type: integer, minimum: 0, maximum: 3 }, explain: { type: string, maxLength: 300 } } }
     CompareRequest:
       type: object
       required: [variant_ids, market]

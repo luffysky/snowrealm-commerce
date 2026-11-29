@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { ProblemError } from '@sr/contracts';
 import type { Queryable, TenantContext } from '@sr/db';
-import type { Block, SourceRef } from './blocks.ts';
+import { publicBlocks, type PublicBlock, type SourceRef } from './blocks.ts';
 
 type Ctx = Pick<TenantContext, 'tenantId' | 'userId' | 'permissions'>;
 const need = (ctx: Ctx, p: string) => { if (!ctx.permissions.has(p)) throw new ProblemError('forbidden', `missing permission ${p}`); };
@@ -130,9 +130,10 @@ export async function activePreviewLinks(q: Queryable, articleId: string): Promi
 }
 
 export interface PreviewArticle { article_id: string; tenant_slug: string; tenant_name: string; tenant_kind: string; slug: string; status: string; version: number;
-  title: string; excerpt: string; blocks: Block[]; source_refs: SourceRef[]; hero_art: string; hero_accent: string; expires_at: string }
+  title: string; excerpt: string; blocks: PublicBlock[]; source_refs: SourceRef[]; hero_art: string; hero_accent: string; expires_at: string }
 
 export async function getPreview(q: Queryable, token: string): Promise<PreviewArticle | null> {
   if (!/^[A-Za-z0-9_-]{40,60}$/.test(token)) return null;
-  return (await q.query<PreviewArticle>(`select * from preview_article($1)`, [hashToken(token)])).rows[0] ?? null;
+  const a = (await q.query<PreviewArticle>(`select * from preview_article($1)`, [hashToken(token)])).rows[0];
+  return a ? { ...a, blocks: publicBlocks(a.blocks as never) } : null; // a preview link is shareable: no quiz answers
 }

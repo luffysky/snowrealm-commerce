@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { addLesson, createCourse, moveLesson, removeLesson, setCourseStatus, setLessonDone } from '@sr/academy';
+import { addLesson, createCourse, moveLesson, removeLesson, setCertificateOnSite, setCourseStatus, setLessonDone, submitQuiz } from '@sr/academy';
 import { ProblemError } from '@sr/contracts';
 import { withTenant } from '@sr/db';
 import { getDb } from '@/lib/db.ts';
@@ -22,6 +22,17 @@ export async function academyAction(form: FormData) {
       const ctx = await requireTenant('content:edit', ws || undefined);
       await withTenant(db, ctx, (q) => setLessonDone(q, ctx, str(form, 'article'), op === 'done'));
       ok = op === 'done' ? '已標記為讀完' : '已取消標記';
+    } else if (op === 'quiz') {
+      const ctx = await requireTenant('content:edit', ws || undefined);
+      const n = Number(str(form, 'count'));
+      const answers = Array.from({ length: Number.isInteger(n) && n > 0 && n <= 3 ? n : 0 }, (_, i) => Number(form.get(`q${i}`) ?? -1));
+      const r = await withTenant(db, ctx, (q) => submitQuiz(q, ctx, str(form, 'article'), answers));
+      const explains = r.items.map((i) => i.explain).filter(Boolean).join(' ');
+      ok = r.passed ? `全部答對（${r.correct}/${r.total}）！${explains}` : `答對 ${r.correct}/${r.total}，可以再試一次。`;
+    } else if (op === 'cert_show' || op === 'cert_hide') {
+      const ctx = await requireTenant('content:edit', ws || undefined);
+      await withTenant(db, ctx, (q) => setCertificateOnSite(q, ctx, str(form, 'course'), op === 'cert_show'));
+      ok = op === 'cert_show' ? '已顯示在品牌站' : '已從品牌站隱藏';
     } else {
       const ctx = await requireTenant('academy:manage', ws || undefined);
       await withTenant(db, ctx, async (q) => {

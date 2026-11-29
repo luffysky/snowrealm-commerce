@@ -150,6 +150,9 @@ importers:
 
   modules/academy:
     dependencies:
+      '@sr/content':
+        specifier: workspace:*
+        version: link:../content
       '@sr/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
