@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { ProblemError } from '@sr/contracts';
 import type { Queryable } from '@sr/db';
+import { formatVaultRef, SecretValue, type Vault } from '@sr/vault';
 import { PARSER_VERSION, parseReport } from './csv.ts';
 
 export { parseCsv, parseReport, PARSER_VERSION } from './csv.ts';
@@ -123,4 +124,48 @@ export async function listImports(q: Queryable) {
     updated_count: number; duplicate_count: number; adjusted_count: number; unknown_count: number; created_at: string }>(
     `select id, period_start::text, period_end::text, state, row_count, inserted_count, updated_count, duplicate_count, adjusted_count, unknown_count, created_at
        from affiliate_imports order by created_at desc limit 20`)).rows;
+}
+
+// ── account credentials (SPEC §17: the database only ever holds a vault:// reference) ──
+const credentialAccessor = (tenantId: string, purpose: string, actorId: string | null) => ({ tenantId, purpose, actorId });
+
+/**
+ * Stores a report/API credential for one of the tenant's own affiliate accounts. The secret goes to the Vault;
+ * the account row gets only `vault://t/<tenant>/affiliate/<account>`. Re-attaching replaces the secret.
+ * Run inside `withTenant`: the account is looked up under RLS, so another tenant's account is "not found".
+ */
+export async function attachAccountCredential(
+  q: Queryable, vault: Vault, ctx: { tenantId: string; userId: string }, accountId: string, secret: SecretValue,
+): Promise<string> {
+  if (!(secret instanceof SecretValue)) throw new ProblemError('bad_request', 'credential must be a SecretValue');
+  const acct = (await q.query<{ id: string; state: string }>('select id, state from affiliate_accounts where id = $1 for update', [accountId])).rows[0];
+  if (!acct) throw new ProblemError('not_found', 'affiliate account not found');
+  if (acct.state === 'revoked') throw new ProblemError('rule_violation', 'account is revoked');
+  const ref = formatVaultRef({ tenantId: ctx.tenantId }, 'affiliate', accountId);
+  await vault.put(ref, secret, credentialAccessor(ctx.tenantId, 'affiliate.credential_attach', ctx.userId));
+  await q.query(`update affiliate_accounts set credential_ref = $2, updated_at = now() where id = $1`, [accountId, ref]);
+  await q.query(`insert into audit_events (tenant_id, actor_id, action, resource_ref, result) values ($1,$2,'affiliate.credential_attach',$3,'succeeded')`,
+    [ctx.tenantId, ctx.userId, `affiliate_accounts/${accountId}`]);
+  return ref;
+}
+
+/** Resolves the credential for a provider call. Never log, return or put the result in an AI prompt. */
+export async function resolveAccountCredential(
+  q: Queryable, vault: Vault, ctx: { tenantId: string; userId: string | null }, accountId: string, purpose: string,
+): Promise<SecretValue> {
+  const acct = (await q.query<{ state: string; credential_ref: string | null }>('select state, credential_ref from affiliate_accounts where id = $1', [accountId])).rows[0];
+  if (!acct) throw new ProblemError('not_found', 'affiliate account not found');
+  if (acct.state !== 'active') throw new ProblemError('rule_violation', `account is ${acct.state}`);
+  if (!acct.credential_ref) throw new ProblemError('rule_violation', '這個帳號尚未設定憑證');
+  return vault.resolve(acct.credential_ref, credentialAccessor(ctx.tenantId, purpose, ctx.userId));
+}
+
+/** Revokes the account and destroys its stored credential. The reference is cleared from the row. */
+export async function revokeAccount(q: Queryable, vault: Vault, ctx: { tenantId: string; userId: string }, accountId: string): Promise<void> {
+  const acct = (await q.query<{ credential_ref: string | null }>('select credential_ref from affiliate_accounts where id = $1 for update', [accountId])).rows[0];
+  if (!acct) throw new ProblemError('not_found', 'affiliate account not found');
+  if (acct.credential_ref) await vault.revoke(acct.credential_ref, credentialAccessor(ctx.tenantId, 'affiliate.account_revoke', ctx.userId));
+  await q.query(`update affiliate_accounts set state = 'revoked', credential_ref = null, updated_at = now() where id = $1`, [accountId]);
+  await q.query(`insert into audit_events (tenant_id, actor_id, action, resource_ref, result) values ($1,$2,'affiliate.account_revoke',$3,'succeeded')`,
+    [ctx.tenantId, ctx.userId, `affiliate_accounts/${accountId}`]);
 }

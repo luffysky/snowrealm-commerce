@@ -1226,6 +1226,17 @@ insert into role_permissions (role_key, permission_key)
   select 'owner', 'outbox:manage' where exists (select 1 from roles where role_key = 'owner') on conflict do nothing;
 `;
 
+/**
+ * Vault references (SPEC §17/§22): a tenant credential reference must name the row's own tenant, so a
+ * reference cannot be pointed at another tenant's secret even by a buggy write. The local Vault also binds
+ * the ciphertext to the reference (AES-GCM AAD); this is the database half of that rule.
+ */
+const m0013_vault_refs = `
+alter table affiliate_accounts drop constraint if exists affiliate_accounts_credential_ref_check;
+alter table affiliate_accounts add constraint affiliate_accounts_credential_ref_tenant check (
+  credential_ref is null or coalesce(credential_ref ~ ('^vault://t/' || tenant_id::text || '/[a-z0-9][a-z0-9_-]{0,62}/[a-z0-9][a-z0-9_-]{0,62}$'), false));
+`;
+
 export const MIGRATIONS: Migration[] = [
   { id: '0001_core', sql: m0001_core },
   { id: '0002_merchandising', sql: m0002_merchandising },
@@ -1239,4 +1250,5 @@ export const MIGRATIONS: Migration[] = [
   { id: '0010_research', sql: m0010_research },
   { id: '0011_surveys', sql: m0011_surveys },
   { id: '0012_outbox_dispatch', sql: m0012_outbox_dispatch },
+  { id: '0013_vault_refs', sql: m0013_vault_refs },
 ];

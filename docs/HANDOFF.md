@@ -1,6 +1,6 @@
 # SnowRealm Commerce 交接說明
 
-更新：2026-11-29（第 12 輪）
+更新：2026-11-29（第 13 輪）
 
 - **GitHub：** https://github.com/luffysky/snowrealm-commerce（`main`）
 - **本機路徑：** `D:\SnowRealmRebirth\snowrealm-commerce`
@@ -15,7 +15,7 @@
   - P0 基礎、P1（Discover、Catalog、Affiliate、Content、SEO、Market Radar 基礎與研究流程）大致完成。
   - P2 已完成：八大工具中的 T01、T02、T03、T05、T06、T07、T08（分享／匯出），以及買家中心與隱私請求。
 - **測試與 CI：**
-  - 198 個單元／整合測試；72 個 Playwright E2E＋axe 無障礙檢查（桌面＋手機）。
+  - 214 個單元／整合測試；72 個 Playwright E2E＋axe 無障礙檢查（桌面＋手機）。
   - GitHub Actions 三個工作都綠燈：check、e2e、secrets-history。
 - **效能：**
   - 所有頁面 LCP、CLS 都達標；手機 TBT 8 頁中 6 頁達標。
@@ -37,15 +37,19 @@
 | 10 | 匿名問卷與訪談（k 匿名報表、撤回代碼）、效能量測與第一輪優化 |
 | 11 | 手機 TBT：找到主因是字型造成的排版成本；改用系統字型並延後排版首屏以下內容 |
 | 12 | Outbox dispatcher：重試＋指數退避、失敗佇列（DLQ）、人工重送、inbox 去重；Cron 端點與後台 `/admin/outbox` |
+| 13 | Vault 介面：`@sr/vault`（`vault://` 參照、本機 AES-256-GCM、金鑰輪替、撤銷、`SecretValue` 防外洩）；聯盟帳號憑證改走 Vault |
 
 ## 建議接下來的順序（不需要外部授權，可以直接做）
+
+**下一輪（第 14 輪）：基礎 AI 購物顧問（T04）。** 先做規則式顧問：依預算、用途、必要規格從合成商品挑候選，每個推薦附理由與資料來源；缺規格標「無法確認」、未知費用不當 0、不依佣金排序；每月額度與成本上限的計數先做好（模型接上前成本為 0），AI Gateway 金鑰到位再接模型。
 
 1. ~~Outbox dispatcher（P0）~~ **第 12 輪完成。**
    - 程式在 `modules/core/src/outbox.ts`；訂閱者清單在 `apps/discover/src/lib/outbox.ts`（目前是空的）。
    - 還沒有任何模組訂閱事件，所以事件派送後會直接標為已送出。之後 Studio 等模組要訂閱時，把 consumer 加進清單，舊事件可以從 `/admin/outbox` 重送。
-2. **Vault 介面（P0）**
-   - 定義 `vault://` 參照的解析介面。開發環境用本機加密檔，正式環境再接 KMS／Vault。
-3. **基礎 AI 購物顧問（T04）**
+2. ~~Vault 介面（P0）~~ **第 13 輪完成。**
+   - 程式在 `packages/vault`；聯盟帳號用 `attachAccountCredential`／`resolveAccountCredential`／`revokeAccount`（`@sr/affiliate`）。
+   - 還沒有畫面會寫入憑證（真實聯盟平台授權是 `[!]`），所以 app 端還沒開啟 Vault；第一個用到的功能接上時，順便把存取紀錄寫進稽核表。
+3. **基礎 AI 購物顧問（T04）← 第 14 輪要做**
    - 比照 SEO AI 的做法：先做規則式顧問（依預算、用途、規格篩選，附理由與來源）。
    - AI Gateway 金鑰到位後再接模型；要有每月額度與成本上限。
 4. **翻新品／耐用性比較、評論摘要框架（P2）**

@@ -50,6 +50,9 @@ importers:
       '@sr/tools':
         specifier: workspace:*
         version: link:modules/tools
+      '@sr/vault':
+        specifier: workspace:*
+        version: link:packages/vault
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.4
@@ -98,6 +101,9 @@ importers:
       '@sr/tools':
         specifier: workspace:*
         version: link:../../modules/tools
+      '@sr/vault':
+        specifier: workspace:*
+        version: link:../../packages/vault
       lucide-react:
         specifier: 1.83.0
         version: 1.83.0(@types/react@19.3.3)(react@19.3.1)
@@ -138,6 +144,9 @@ importers:
       '@sr/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@sr/vault':
+        specifier: workspace:*
+        version: link:../../packages/vault
 
   modules/analytics:
     dependencies:
@@ -225,6 +234,8 @@ importers:
       '@electric-sql/pglite':
         specifier: ^0.6.1
         version: 0.6.1
+
+  packages/vault: {}
 
 packages:
 

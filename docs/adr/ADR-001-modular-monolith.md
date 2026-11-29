@@ -31,4 +31,4 @@
 | Definer 函式擁有者 | BLOCKED | 在 Neon 上表擁有者不是 superuser，FORCE RLS 會擋住 definer 函式；需建立具 BYPASSRLS 的專用 `app_definer` 角色擁有這三個函式 |
 | Identity OIDC | BLOCKED (SR-002) | 目前 `/admin` 為開發用合成身分（`DEV_AUTH=1` 且非 production 才啟用） |
 | Outbox dispatcher | 完成（第 12 輪） | 指數退避、DLQ、人工 replay、inbox 去重；目前尚無訂閱者（Studio 等模組未建） |
-| Vault | TODO | `credential_ref` 只接受 `vault://` 參照；Vault 本體未實作 |
+| Vault | 介面完成（第 13 輪）；正式 adapter BLOCKED | `@sr/vault`：`vault://` 參照、本機 AES-256-GCM（AAD 綁參照與金鑰版本、金鑰版本輪替、撤銷）；DB CHECK 要求參照屬於同一租戶；正式環境需接 KMS／託管 Vault，未設定時一律拒絕 |

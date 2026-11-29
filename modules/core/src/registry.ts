@@ -42,7 +42,7 @@ export const MODULES: ModuleManifest[] = [
   { ...base, id: 'aegis', version: '0.1.0', status: 'enabled', phase: 'P0', owner: 'B', dependencies: [{ id: 'core', range: '^0.1' }],
     routes: ['GET /me', 'GET /v1/me/privacy-requests', 'POST /v1/me/privacy-requests', 'GET /me/privacy/export/{id}'],
     permissions: ['privacy:manage'], events: { emits: ['privacy.deletion_requested.v1'], consumes: [] }, migration: '0009_privacy',
-    rollback: 'never disable audit or the deletion ledger (0001_core, 0009_privacy); hide /me privacy UI if needed. Vault adapter BLOCKED' },
+    rollback: 'never disable audit or the deletion ledger (0001_core, 0009_privacy); hide /me privacy UI if needed. Vault: local AES-GCM adapter for dev/test (@sr/vault); production KMS adapter BLOCKED, production fails closed' },
   { ...base, id: 'content', version: '0.1.0', status: 'enabled', phase: 'P1', owner: 'D',
     dependencies: [{ id: 'tenancy', range: '^0.1' }, { id: 'catalog', range: '^0.1' }],
     routes: ['GET /v1/articles', 'GET /v1/articles/{ref}', 'POST /v1/articles', 'POST /v1/articles/{ref}/{action}'],
