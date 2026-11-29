@@ -5,7 +5,10 @@ import type { Db } from '@sr/db';
  * (SPEC §21); only the mock exists. An adapter must be idempotent on `idempotencyKey` and should support `lookup`, so a
  * result that came back unknown can be checked instead of blindly re-posted.
  */
-export interface ChannelAccount { id: string; provider: string; settings: Record<string, unknown> }
+import type { SecretValue } from '@sr/vault';
+
+/** `credential` is resolved from the Vault just before the call (null = none stored, e.g. seeded demo accounts). Reveal it only inside the provider call. */
+export interface ChannelAccount { id: string; provider: string; settings: Record<string, unknown>; credential: SecretValue | null }
 
 export type AdapterFailure =
   | { kind: 'rate_limited'; retryAfterSec: number }
@@ -48,6 +51,7 @@ export function mockAdapter(db: Db): SocialAdapter {
     async publish({ account, text, idempotencyKey, attempt }) {
       const mode = String(account.settings.mock_mode ?? 'ok') as MockMode;
       if (mode === 'unauthorized') throw new SocialAdapterError({ kind: 'unauthorized' });
+      if (account.credential && !account.credential.reveal().startsWith('mock-cred-')) throw new SocialAdapterError({ kind: 'unauthorized' });
       if (mode === 'rate_limit_once' && attempt <= 1) throw new SocialAdapterError({ kind: 'rate_limited', retryAfterSec: 60 });
       const before = await existing(idempotencyKey);
       if (before) return { externalId: before }; // same key → same post, never a second one

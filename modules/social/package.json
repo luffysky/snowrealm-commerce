@@ -4,6 +4,12 @@
   "private": true,
   "type": "module",
   "main": "src/index.ts",
-  "exports": { ".": "./src/index.ts" },
-  "dependencies": { "@sr/contracts": "workspace:*", "@sr/db": "workspace:*" }
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@sr/contracts": "workspace:*",
+    "@sr/db": "workspace:*",
+    "@sr/vault": "workspace:*"
+  }
 }

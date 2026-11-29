@@ -3,10 +3,22 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { dispatchOutbox, listNotifications, notificationsConsumer } from '@sr/core';
 import { IDS, withTenant, type Db } from '@sr/db';
 import {
-  approveSocialPost, cancelSocialPost, connectMockAccount, createSocialPost, listSocialPosts, mockAdapter, postHash, runSocialPublishing,
-  scheduleSocialPost, setSocialAccountState, SocialAdapterError, updateSocialTarget, type MockMode, type SocialAdapter,
+  approveSocialPost, cancelSocialPost, connectMockAccount, createSocialPost, HOLD_ARTICLE_UPDATED, listSocialAccounts, listSocialPosts, mockAdapter, postHash,
+  refreshSocialPost, retrySocialTarget, runSocialPublishing, scheduleSocialPost, setSocialAccountState, socialCalendar, SocialAdapterError, updateSocialTarget,
+  type MockMode, type SocialAdapter,
 } from '@sr/social';
+import { randomBytes } from 'node:crypto';
+import { LocalVault, SecretValue } from '@sr/vault';
 import { freshDb } from './helpers.ts';
+
+/** Publishes a new version of an article (owner connection), as the content workflow would. */
+async function republish(db: Db, articleId: string): Promise<void> {
+  await db.query(`insert into article_versions (tenant_id, article_id, version, title, excerpt, blocks, source_refs, content_hash, created_by)
+    select tenant_id, article_id, version + 1, title || '（更新）', excerpt, blocks, source_refs, content_hash || 'x', created_by
+      from article_versions where article_id = $1 and version = (select published_version from articles where id = $1)`, [articleId]);
+  await db.query(`update articles set current_version = published_version + 1, published_version = published_version + 1 where id = $1`, [articleId]);
+}
+const vaultFor = () => new LocalVault({ keyring: new Map([[1, randomBytes(32)]]) });
 
 const B = { tenantId: IDS.tenants.creatorB, userId: IDS.users.creatorB };
 const OFF = { tenantId: IDS.tenants.official, userId: IDS.users.official };
@@ -148,5 +160,104 @@ describe('studio', () => {
     await expect(withTenant(db, OFF, (q) => cancelSocialPost(q, OFF, postId))).rejects.toMatchObject({ code: 'not_found' });
     await expect(asB(db, (q) => q.query(`update social_targets set external_id = 'x'`))).rejects.toThrow(/permission denied/);
     expect(postHash('a', 1, [{ account_id: 'b', text: 'x' }, { account_id: 'a', text: 'y' }])).toBe(postHash('a', 1, [{ account_id: 'a', text: 'y' }, { account_id: 'b', text: 'x' }]));
+  });
+
+  it('a post whose article got a new version cannot be approved or scheduled until it is refreshed', async () => {
+    const a = await asB(db, (q) => connectMockAccount(q, B, '渠道', 'ok'));
+    const id = await asB(db, (q) => createSocialPost(q, B, { articleId: ARTICLE, targets: [{ accountId: a, text: '分享' }] }));
+    await republish(db, ARTICLE);
+    expect((await posts(db))[0]).toMatchObject({ stale: true, article_version: 1, current_article_version: 2 });
+    await expect(asB(db, (q) => approveSocialPost(q, B, id, 1))).rejects.toMatchObject({ code: 'rule_violation' });
+    await asB(db, (q) => refreshSocialPost(q, B, id));
+    expect((await posts(db))[0]).toMatchObject({ stale: false, article_version: 2, version: 2, status: 'draft' });
+    await asB(db, (q) => approveSocialPost(q, B, id, 2));
+    await asB(db, (q) => scheduleSocialPost(q, B, id, later(10), 'Asia/Taipei', NOW));
+  });
+
+  it('an article updated after scheduling holds the post at its time: nothing is sent, it needs re-approval, the workspace is told', async () => {
+    const { postId } = await scheduled(db, ['ok']);
+    await republish(db, ARTICLE);
+    const r = await runSocialPublishing(db, adapters, later(11));
+    expect(r).toMatchObject({ held: 1, published: 0 });
+    expect(await mockCount(db)).toBe(0);
+    const p = (await posts(db))[0]!;
+    expect(p).toMatchObject({ status: 'draft', approved: false, hold_reason: HOLD_ARTICLE_UPDATED, stale: true });
+    expect(p.targets[0]!.state).toBe('draft');
+    await dispatchOutbox(db, [notificationsConsumer]);
+    expect((await asB(db, (q) => listNotifications(q))).map((n) => n.kind)).toContain('social.publication_held');
+    await asB(db, (q) => refreshSocialPost(q, B, postId));
+    expect((await posts(db))[0]!.hold_reason).toBeNull();
+    // a post that has already started is not held: what went out stays out
+    expect((await runSocialPublishing(db, adapters, later(20))).held).toBe(0);
+  });
+
+  it('a failed channel can be retried on its own with the same key; no duplicate post; the post completes again', async () => {
+    const { postId, accounts } = await scheduled(db, ['ok', 'unauthorized']);
+    await runSocialPublishing(db, adapters, later(11));
+    let p = (await posts(db))[0]!;
+    expect(p.status).toBe('done');
+    const bad = p.targets.find((t) => t.account_id === accounts[1])!;
+    expect(bad.state).toBe('failed');
+    await expect(asB(db, (q) => retrySocialTarget(q, B, postId, accounts[1]!))).rejects.toMatchObject({ code: 'rule_violation' }); // re-authorise first
+    await expect(asB(db, (q) => retrySocialTarget(q, B, postId, accounts[0]!))).rejects.toMatchObject({ code: 'conflict' }); // already published
+    await db.query(`update social_accounts set settings = '{"mock_mode":"ok"}' where id = $1`, [accounts[1]]); // the platform accepts it again
+    await asB(db, (q) => setSocialAccountState(q, B, accounts[1]!, 'active'));
+    const key = (await db.query<{ k: string }>(`select idempotency_key as k from social_targets where account_id = $1`, [accounts[1]])).rows[0]!.k;
+    await asB(db, (q) => retrySocialTarget(q, B, postId, accounts[1]!));
+    expect((await posts(db))[0]!.status).toBe('scheduled');
+    await runSocialPublishing(db, adapters, later(12));
+    p = (await posts(db))[0]!;
+    expect(p.status).toBe('done');
+    expect(p.targets.every((t) => t.state === 'published')).toBe(true);
+    expect((await db.query<{ k: string }>(`select idempotency_key as k from social_targets where account_id = $1`, [accounts[1]])).rows[0]!.k).toBe(key);
+    expect(await mockCount(db)).toBe(2);
+    expect((await db.query(`select 1 from outbox where aggregate_id = $1 and type = 'social.publication_completed.v1'`, [postId])).rows).toHaveLength(2);
+  });
+
+  it('mock credentials live in the Vault: the row holds only the reference; revoking destroys it; a missing credential stops and asks for re-authorisation', async () => {
+    const vault = vaultFor();
+    const a = await asB(db, (q) => connectMockAccount(q, B, '有憑證的渠道', 'ok', vault));
+    const ref = (await db.query<{ r: string }>(`select credential_ref as r from social_accounts where id = $1`, [a])).rows[0]!.r;
+    expect(ref).toBe(`vault://t/${B.tenantId}/social/${a}`);
+    expect((await asB(db, (q) => listSocialAccounts(q))).find((x) => x.id === a)?.has_credential).toBe(true);
+    const id = await asB(db, (q) => createSocialPost(q, B, { articleId: ARTICLE, targets: [{ accountId: a, text: '有憑證' }] }));
+    await asB(db, (q) => approveSocialPost(q, B, id, 1));
+    await asB(db, (q) => scheduleSocialPost(q, B, id, later(10), 'Asia/Taipei', NOW));
+    expect((await runSocialPublishing(db, adapters, later(11), vault)).published).toBe(1);
+    // the credential disappears from the vault (e.g. rotated away) → stop, never send without it
+    const id2 = await asB(db, (q) => createSocialPost(q, B, { articleId: ARTICLE, targets: [{ accountId: a, text: '第二則' }] }));
+    await asB(db, (q) => approveSocialPost(q, B, id2, 1));
+    await asB(db, (q) => scheduleSocialPost(q, B, id2, later(30), 'Asia/Taipei', NOW));
+    await vault.revoke(ref, { tenantId: B.tenantId, purpose: 'test', actorId: null });
+    expect((await runSocialPublishing(db, adapters, later(31), vault)).failed).toBe(1);
+    expect((await asB(db, (q) => listSocialAccounts(q))).find((x) => x.id === a)?.state).toBe('reauth_required');
+    expect((await posts(db)).find((p) => p.id === id2)!.targets[0]!.last_error).toContain('找不到帳號憑證');
+    // re-authorising issues a new credential; revoking destroys it and clears the reference
+    await asB(db, (q) => setSocialAccountState(q, B, a, 'active', vault));
+    await expect(vault.resolve(ref, { tenantId: B.tenantId, purpose: 'test', actorId: null })).resolves.toBeDefined();
+    await asB(db, (q) => setSocialAccountState(q, B, a, 'revoked', vault));
+    await expect(vault.resolve(ref, { tenantId: B.tenantId, purpose: 'test', actorId: null })).rejects.toMatchObject({ code: 'revoked' });
+    expect((await db.query<{ r: string | null }>(`select credential_ref as r from social_accounts where id = $1`, [a])).rows[0]!.r).toBeNull();
+    // a wrong credential is refused by the channel like a real 401
+    const b = await asB(db, (q) => connectMockAccount(q, B, '假憑證', 'ok', vault));
+    await vault.put(`vault://t/${B.tenantId}/social/${b}`, new SecretValue('not-a-mock-credential'), { tenantId: B.tenantId, purpose: 'test', actorId: null });
+    const id3 = await asB(db, (q) => createSocialPost(q, B, { articleId: ARTICLE, targets: [{ accountId: b, text: '第三則' }] }));
+    await asB(db, (q) => approveSocialPost(q, B, id3, 1));
+    await asB(db, (q) => scheduleSocialPost(q, B, id3, later(40), 'Asia/Taipei', NOW));
+    await runSocialPublishing(db, adapters, later(41), vault);
+    expect((await posts(db)).find((p) => p.id === id3)!.targets[0]!.last_error).toContain('401');
+    expect(JSON.stringify(await db.query(`select * from audit_events where action like 'vault.%'`))).not.toContain('mock-cred-');
+  });
+
+  it('the calendar lists scheduled and finished posts in the window only, tenant-scoped', async () => {
+    const { postId } = await scheduled(db, ['ok']);
+    const draft = await asB(db, async (q) => createSocialPost(q, B, { articleId: ARTICLE, targets: [{ accountId: (await listSocialAccounts(q))[0]!.id, text: '草稿' }] }));
+    const items = await asB(db, (q) => socialCalendar(q, NOW, later(60)));
+    expect(items.map((i) => i.post_id)).toEqual([postId]);
+    expect(items[0]).toMatchObject({ status: 'scheduled', at: later(10).toISOString() });
+    expect(items[0]!.targets[0]!.state).toBe('scheduled');
+    expect(items.some((i) => i.post_id === draft)).toBe(false);
+    expect(await asB(db, (q) => socialCalendar(q, later(60), later(120)))).toEqual([]);
+    expect(await withTenant(db, OFF, (q) => socialCalendar(q, NOW, later(60)))).toEqual([]);
   });
 });

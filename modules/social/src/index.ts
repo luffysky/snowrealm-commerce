@@ -1,6 +1,7 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { ProblemError } from '@sr/contracts';
 import type { Db, Queryable } from '@sr/db';
+import { formatVaultRef, SecretValue, type Vault } from '@sr/vault';
 import { MOCK_MODES, SocialAdapterError, type MockMode, type SocialAdapter } from './adapter.ts';
 
 export * from './adapter.ts';
@@ -27,6 +28,17 @@ const clean = (s: string, max: number) => {
 const audit = (q: Queryable, ctx: Ctx, action: string, ref: string) =>
   q.query(`insert into audit_events (tenant_id, actor_id, action, resource_ref, result) values ($1,$2,$3,$4,'succeeded')`, [ctx.tenantId, ctx.userId, action, ref]);
 const MAX_LEN: Record<string, number> = { mock: 280 };
+/** Fixed template (never free text) shown on a post the runner held back. */
+export const HOLD_ARTICLE_UPDATED = '文章已發布新版本，貼文暫停發布；請更新到最新版本並重新核准';
+export const HOLD_ARTICLE_GONE = '文章已下架，貼文暫停發布';
+const accessor = (tenantId: string, purpose: string, actorId: string | null) => ({ tenantId, purpose, actorId });
+
+/** Issues a fresh synthetic credential for a mock account and stores it in the Vault; the row keeps only the reference. */
+async function issueMockCredential(q: Queryable, vault: Vault, ctx: Ctx, accountId: string): Promise<void> {
+  const ref = formatVaultRef({ tenantId: ctx.tenantId }, 'social', accountId);
+  await vault.put(ref, new SecretValue(`mock-cred-${randomBytes(16).toString('hex')}`), accessor(ctx.tenantId, 'social.credential_issue', ctx.userId));
+  await q.query(`update social_accounts set credential_ref = $2 where id = $1`, [accountId, ref]);
+}
 
 export function postHash(articleId: string, articleVersion: number, targets: Array<{ account_id: string; text: string }>): string {
   const t = [...targets].sort((a, b) => a.account_id.localeCompare(b.account_id)).map((x) => [x.account_id, x.text]);
@@ -34,28 +46,40 @@ export function postHash(articleId: string, articleVersion: number, targets: Arr
 }
 
 // ── accounts ──
-export interface SocialAccountRow { id: string; provider: string; display_name: string; state: string; mock_mode: MockMode | null }
+export interface SocialAccountRow { id: string; provider: string; display_name: string; state: string; mock_mode: MockMode | null; has_credential: boolean }
 
 export async function listSocialAccounts(q: Queryable): Promise<SocialAccountRow[]> {
-  return (await q.query<{ id: string; provider: string; display_name: string; state: string; settings: Record<string, unknown> }>(
-    `select id, provider, display_name, state, settings from social_accounts order by created_at`)).rows
-    .map((r) => ({ id: r.id, provider: r.provider, display_name: r.display_name, state: r.state, mock_mode: r.provider === 'mock' ? (r.settings.mock_mode as MockMode) ?? 'ok' : null }));
+  return (await q.query<{ id: string; provider: string; display_name: string; state: string; settings: Record<string, unknown>; has_credential: boolean }>(
+    `select id, provider, display_name, state, settings, credential_ref is not null as has_credential from social_accounts order by created_at`)).rows
+    .map((r) => ({ id: r.id, provider: r.provider, display_name: r.display_name, state: r.state, has_credential: r.has_credential,
+      mock_mode: r.provider === 'mock' ? (r.settings.mock_mode as MockMode) ?? 'ok' : null }));
 }
 
-/** Connects a MOCK channel account (no real platform, no credential). Real OAuth is blocked on platform approval. */
-export async function connectMockAccount(q: Queryable, ctx: Ctx, name: string, mode: MockMode): Promise<string> {
+/** Connects a MOCK channel account (no real platform). With a Vault, a synthetic credential is stored there. Real OAuth is blocked on platform approval. */
+export async function connectMockAccount(q: Queryable, ctx: Ctx, name: string, mode: MockMode, vault?: Vault): Promise<string> {
   if (!(mode in MOCK_MODES)) throw new ProblemError('bad_request', 'unknown mock mode');
   const display = clean(name, 60).replace(/\n/g, ' ');
   const id = (await q.query<{ id: string }>(`insert into social_accounts (tenant_id, provider, display_name, settings) values ($1,'mock',$2,$3) returning id`,
     [ctx.tenantId, display, JSON.stringify({ mock_mode: mode })])).rows[0]!.id;
+  if (vault) await issueMockCredential(q, vault, ctx, id);
   await audit(q, ctx, 'social.account_connect', `social_accounts/${id}`);
   return id;
 }
 
-/** Revoking stops every pending delivery on this account at its next run (AC-06). */
-export async function setSocialAccountState(q: Queryable, ctx: Ctx, accountId: string, state: 'active' | 'revoked'): Promise<void> {
-  const r = await q.query(`update social_accounts set state = $2 where id = $1 returning 1`, [accountId, state]);
-  if (!r.rows.length) throw new ProblemError('not_found', 'account not found');
+/**
+ * Revoking stops every pending delivery on this account at its next run (AC-06) and destroys its stored credential.
+ * Re-authorising a mock account issues a new synthetic credential (a real platform would run its OAuth flow here).
+ */
+export async function setSocialAccountState(q: Queryable, ctx: Ctx, accountId: string, state: 'active' | 'revoked', vault?: Vault): Promise<void> {
+  const acc = (await q.query<{ credential_ref: string | null; provider: string }>(`select credential_ref, provider from social_accounts where id = $1 for update`, [accountId])).rows[0];
+  if (!acc) throw new ProblemError('not_found', 'account not found');
+  await q.query(`update social_accounts set state = $2 where id = $1`, [accountId, state]);
+  if (state === 'revoked' && acc.credential_ref) {
+    if (!vault) throw new ProblemError('unavailable', '需要 Vault 才能撤銷憑證');
+    await vault.revoke(acc.credential_ref, accessor(ctx.tenantId, 'social.account_revoke', ctx.userId));
+    await q.query(`update social_accounts set credential_ref = null where id = $1`, [accountId]);
+  }
+  if (state === 'active' && vault && acc.provider === 'mock') await issueMockCredential(q, vault, ctx, accountId);
   await audit(q, ctx, state === 'revoked' ? 'social.account_revoke' : 'social.account_reauthorize', `social_accounts/${accountId}`);
 }
 
@@ -63,15 +87,18 @@ export async function setSocialAccountState(q: Queryable, ctx: Ctx, accountId: s
 export interface SocialPostRow {
   id: string; article_id: string; article_title: string; article_version: number; status: string; version: number;
   approved: boolean; scheduled_at: string | null; timezone: string; updated_at: string;
+  /** The article's current published version (null = no longer published); differs from article_version when the post is out of date. */
+  current_article_version: number | null; stale: boolean; hold_reason: string | null;
   targets: Array<{ id: string; account_id: string; account_name: string; account_state: string; text: string; state: keyof typeof TARGET_STATE_LABEL;
     external_id: string | null; attempt: number; next_attempt_at: string | null; last_error: string | null; published_at: string | null }>;
 }
 
 export async function listSocialPosts(q: Queryable, limit = 50): Promise<SocialPostRow[]> {
-  const posts = (await q.query<Omit<SocialPostRow, 'targets' | 'approved'> & { approved_hash: string | null; content_hash: string }>(
+  const posts = (await q.query<Omit<SocialPostRow, 'targets' | 'approved' | 'stale'> & { approved_hash: string | null; content_hash: string }>(
     `select p.id, p.article_id, v.title as article_title, p.article_version, p.status, p.version, p.approved_hash, p.content_hash,
-            p.scheduled_at, p.timezone, p.updated_at
+            p.scheduled_at, p.timezone, p.updated_at, p.hold_reason, a.published_version as current_article_version
        from social_posts p join article_versions v on v.article_id = p.article_id and v.version = p.article_version
+       join articles a on a.id = p.article_id
       order by p.updated_at desc limit $1`, [limit])).rows;
   const targets = (await q.query<SocialPostRow['targets'][number] & { post_id: string }>(
     `select t.post_id, t.id, t.account_id, a.display_name as account_name, a.state as account_state, t.text, t.state, t.external_id, t.attempt,
@@ -80,7 +107,7 @@ export async function listSocialPosts(q: Queryable, limit = 50): Promise<SocialP
     [posts.map((p) => p.id)])).rows;
   const iso = (v: string | null) => (v ? new Date(v).toISOString() : null);
   return posts.map(({ approved_hash, content_hash, ...p }) => ({
-    ...p, approved: approved_hash === content_hash, scheduled_at: iso(p.scheduled_at), updated_at: new Date(p.updated_at).toISOString(),
+    ...p, approved: approved_hash === content_hash, stale: p.current_article_version !== p.article_version, scheduled_at: iso(p.scheduled_at), updated_at: new Date(p.updated_at).toISOString(),
     targets: targets.filter((t) => t.post_id === p.id).map(({ post_id: _p, ...t }) => ({ ...t, next_attempt_at: iso(t.next_attempt_at), published_at: iso(t.published_at) })),
   }));
 }
@@ -118,8 +145,10 @@ export async function createSocialPost(q: Queryable, ctx: Ctx, input: { articleI
 }
 
 async function loadPost(q: Queryable, postId: string) {
-  const p = (await q.query<{ id: string; article_id: string; article_version: number; status: string; version: number; content_hash: string; approved_hash: string | null }>(
-    `select id, article_id, article_version, status, version, content_hash, approved_hash from social_posts where id = $1 for update`, [postId])).rows[0];
+  const p = (await q.query<{ id: string; article_id: string; article_version: number; status: string; version: number; content_hash: string; approved_hash: string | null;
+    current_version: number | null }>(
+    `select p.id, p.article_id, p.article_version, p.status, p.version, p.content_hash, p.approved_hash, a.published_version as current_version
+       from social_posts p join articles a on a.id = p.article_id where p.id = $1 for update of p`, [postId])).rows[0];
   if (!p) throw new ProblemError('not_found', 'post not found');
   return p;
 }
@@ -138,10 +167,45 @@ export async function updateSocialTarget(q: Queryable, ctx: Ctx, postId: string,
   await audit(q, ctx, 'social.post_edit', `social_posts/${postId}`);
 }
 
+const STALE_MSG = '文章已發布新版本，請先把貼文更新到最新版本';
+
+/** Moves a draft/approved post onto the article's current published version. Back to draft; needs approval again. */
+export async function refreshSocialPost(q: Queryable, ctx: Ctx, postId: string): Promise<void> {
+  const p = await loadPost(q, postId);
+  if (p.status !== 'draft' && p.status !== 'approved') throw new ProblemError('conflict', '已排程的貼文要先取消才能更新');
+  if (p.current_version === null) throw new ProblemError('rule_violation', '文章已下架，不能分享');
+  if (p.current_version === p.article_version) throw new ProblemError('conflict', '貼文已經是最新版本');
+  const all = (await q.query<{ account_id: string; text: string }>(`select account_id, text from social_targets where post_id = $1`, [postId])).rows;
+  await q.query(`update social_posts set status = 'draft', article_version = $2, version = version + 1, content_hash = $3, approved_hash = null, approved_by = null,
+      hold_reason = null, updated_at = now() where id = $1`, [postId, p.current_version, postHash(p.article_id, p.current_version, all)]);
+  await audit(q, ctx, `social.post_refresh@a${p.current_version}`, `social_posts/${postId}`);
+}
+
+/**
+ * Retries ONE failed channel of a scheduled/done post with the same idempotency key, so a post the platform did
+ * receive is never posted twice. The approved content is unchanged; the account must be usable again.
+ */
+export async function retrySocialTarget(q: Queryable, ctx: Ctx, postId: string, accountId: string): Promise<void> {
+  const p = await loadPost(q, postId);
+  if (p.status !== 'scheduled' && p.status !== 'done') throw new ProblemError('conflict', '只有已排程或已完成的貼文可以重試');
+  if (p.approved_hash !== p.content_hash) throw new ProblemError('rule_violation', '內容和核准的版本不一致');
+  const t = (await q.query<{ state: string; account_state: string }>(
+    `select t.state, a.state as account_state from social_targets t join social_accounts a on a.id = t.account_id where t.post_id = $1 and t.account_id = $2 for update of t`,
+    [postId, accountId])).rows[0];
+  if (!t) throw new ProblemError('not_found', 'target not found');
+  if (t.state !== 'failed') throw new ProblemError('conflict', '只有失敗的渠道可以重試');
+  if (t.account_state !== 'active') throw new ProblemError('rule_violation', '請先重新授權這個帳號');
+  await q.query(`update social_targets set state = 'queued', attempt = 0, last_error = null, next_attempt_at = null, updated_at = now() where post_id = $1 and account_id = $2`,
+    [postId, accountId]);
+  if (p.status === 'done') await q.query(`update social_posts set status = 'scheduled', updated_at = now() where id = $1`, [postId]);
+  await audit(q, ctx, 'social.target_retry', `social_posts/${postId}/${accountId}`);
+}
+
 export async function approveSocialPost(q: Queryable, ctx: Ctx, postId: string, expectVersion: number): Promise<void> {
   const p = await loadPost(q, postId);
   if (p.status !== 'draft') throw new ProblemError('conflict', '只有草稿可以核准');
   if (p.version !== expectVersion) throw new ProblemError('conflict', '貼文已被修改，請重新整理後再核准');
+  if (p.current_version !== p.article_version) throw new ProblemError('rule_violation', STALE_MSG);
   await q.query(`update social_posts set status = 'approved', approved_hash = content_hash, approved_by = $2, updated_at = now() where id = $1`, [postId, ctx.userId]);
   await audit(q, ctx, `social.post_approve@v${p.version}`, `social_posts/${postId}#${p.content_hash.slice(0, 12)}`);
 }
@@ -151,6 +215,7 @@ export async function scheduleSocialPost(q: Queryable, ctx: Ctx, postId: string,
   try { new Intl.DateTimeFormat('en', { timeZone: timezone }); } catch { throw new ProblemError('bad_request', '不認得的時區'); }
   const p = await loadPost(q, postId);
   if (p.status !== 'approved' || p.approved_hash !== p.content_hash) throw new ProblemError('rule_violation', '要先核准目前的內容才能排程');
+  if (p.current_version !== p.article_version) throw new ProblemError('rule_violation', STALE_MSG);
   if (!(at.getTime() > now.getTime() + 60_000)) throw new ProblemError('bad_request', '排程時間要在 1 分鐘之後');
   await q.query(`update social_posts set status = 'scheduled', scheduled_at = $2, timezone = $3, updated_at = now() where id = $1`, [postId, at.toISOString(), timezone]);
   await q.query(`update social_targets set state = 'scheduled', updated_at = now() where post_id = $1 and state = 'draft'`, [postId]);
@@ -169,23 +234,41 @@ export async function cancelSocialPost(q: Queryable, ctx: Ctx, postId: string): 
 }
 
 // ── runner (owner connection) ──
-export interface SocialRunResult { published: number; retrying: number; failed: number; checked: number }
+class NoCredential extends Error {}
+export interface SocialRunResult { published: number; retrying: number; failed: number; checked: number; held: number }
 
 /**
  * Publishes due targets. Three short transactions around each platform call: claim (publishing, attempt+1),
  * call the adapter outside any transaction, record the result. Unknown results are looked up before any retry.
  */
-export async function runSocialPublishing(db: Db, adapters: Record<string, SocialAdapter>, now = new Date()): Promise<SocialRunResult> {
+export async function runSocialPublishing(db: Db, adapters: Record<string, SocialAdapter>, now = new Date(), vault?: Vault): Promise<SocialRunResult> {
   const at = now.toISOString();
-  const res: SocialRunResult = { published: 0, retrying: 0, failed: 0, checked: 0 };
+  const res: SocialRunResult = { published: 0, retrying: 0, failed: 0, checked: 0, held: 0 };
+  // a due post whose article changed (or was taken down) before anything went out is held for re-approval
+  const stale = (await db.query<{ id: string; tenant_id: string; version: number; gone: boolean }>(
+    `select p.id, p.tenant_id, p.version, a.published_version is null as gone
+       from social_posts p join articles a on a.id = p.article_id
+      where p.status = 'scheduled' and p.scheduled_at <= $1 and a.published_version is distinct from p.article_version
+        and not exists (select 1 from social_targets t where t.post_id = p.id and t.state <> 'scheduled')`, [at])).rows;
+  for (const s of stale) {
+    await db.transaction(async (tx) => {
+      await tx.query(`update social_targets set state = 'draft', updated_at = now() where post_id = $1 and state = 'scheduled'`, [s.id]);
+      await tx.query(`update social_posts set status = 'draft', version = version + 1, approved_hash = null, approved_by = null, hold_reason = $2, updated_at = now() where id = $1`,
+        [s.id, s.gone ? HOLD_ARTICLE_GONE : HOLD_ARTICLE_UPDATED]);
+      await tx.query(`insert into outbox (event_id, tenant_id, aggregate_id, type, version, payload) values ($1,$2,$3,'social.publication_held.v1',$4,$5)`,
+        [randomUUID(), s.tenant_id, s.id, s.version + 1, JSON.stringify({ post_id: s.id })]);
+    });
+    res.held++;
+  }
   await db.query(
     `update social_targets t set state = 'queued', updated_at = now() from social_posts p
       where p.id = t.post_id and t.state = 'scheduled' and p.status = 'scheduled' and p.scheduled_at <= $1`, [at]);
 
   const claimed = await db.transaction(async (tx) => {
     const rows = (await tx.query<{ id: string; tenant_id: string; post_id: string; text: string; idempotency_key: string; attempt: number; outcome_unknown: boolean;
-      account_id: string; provider: string; settings: Record<string, unknown>; account_state: string }>(
-      `select t.id, t.tenant_id, t.post_id, t.text, t.idempotency_key, t.attempt, t.outcome_unknown, a.id as account_id, a.provider, a.settings, a.state as account_state
+      account_id: string; provider: string; settings: Record<string, unknown>; account_state: string; credential_ref: string | null }>(
+      `select t.id, t.tenant_id, t.post_id, t.text, t.idempotency_key, t.attempt, t.outcome_unknown, a.id as account_id, a.provider, a.settings, a.state as account_state,
+              a.credential_ref
          from social_targets t join social_accounts a on a.id = t.account_id join tenants tn on tn.id = t.tenant_id
         where (t.state = 'queued' or (t.state in ('retry_wait','publishing') and t.next_attempt_at <= $1 and (t.state = 'retry_wait' or t.outcome_unknown)))
           and tn.status = 'active'
@@ -205,10 +288,16 @@ export async function runSocialPublishing(db: Db, adapters: Record<string, Socia
 
   for (const t of claimed) {
     const adapter = adapters[t.provider];
-    const account = { id: t.account_id, provider: t.provider, settings: t.settings };
-    let outcome: { ok: string } | { fail: SocialAdapterError['failure'] };
+    let outcome: { ok: string } | { fail: SocialAdapterError['failure'] | { kind: 'no_credential' } };
     try {
       if (!adapter) throw new SocialAdapterError({ kind: 'rejected', detail: `沒有 ${t.provider} 的 adapter` });
+      let credential: SecretValue | null = null;
+      if (t.credential_ref) {
+        if (!vault) throw new SocialAdapterError({ kind: 'unknown', detail: 'Vault 暫時無法使用' });
+        credential = await vault.resolve(t.credential_ref, accessor(t.tenant_id, 'social.publish', null))
+          .catch(() => { throw new NoCredential(); });
+      }
+      const account = { id: t.account_id, provider: t.provider, settings: t.settings, credential };
       if (t.outcome_unknown) { // check first; never blindly re-post (SPEC §09)
         res.checked++;
         const found = await adapter.lookup({ account, idempotencyKey: t.idempotency_key });
@@ -217,7 +306,7 @@ export async function runSocialPublishing(db: Db, adapters: Record<string, Socia
         outcome = { ok: (await adapter.publish({ account, text: t.text, idempotencyKey: t.idempotency_key, attempt: t.attempt })).externalId };
       }
     } catch (e) {
-      outcome = { fail: e instanceof SocialAdapterError ? e.failure : { kind: 'unknown', detail: '未預期的錯誤' } };
+      outcome = { fail: e instanceof NoCredential ? { kind: 'no_credential' } : e instanceof SocialAdapterError ? e.failure : { kind: 'unknown', detail: '未預期的錯誤' } };
     }
     await db.transaction(async (tx) => {
       if ('ok' in outcome) {
@@ -228,9 +317,10 @@ export async function runSocialPublishing(db: Db, adapters: Record<string, Socia
       }
       const f = outcome.fail;
       const giveUp = t.attempt >= MAX_ATTEMPTS;
-      if (f.kind === 'unauthorized') {
+      if (f.kind === 'unauthorized' || f.kind === 'no_credential') {
         await tx.query(`update social_accounts set state = 'reauth_required' where id = $1`, [t.account_id]);
-        await tx.query(`update social_targets set state = 'failed', outcome_unknown = false, last_error = '平台回覆授權失效（401），請重新連結帳號後再排程', updated_at = now() where id = $1`, [t.id]);
+        await tx.query(`update social_targets set state = 'failed', outcome_unknown = false, last_error = $2, updated_at = now() where id = $1`,
+          [t.id, f.kind === 'unauthorized' ? '平台回覆授權失效（401），請重新授權帳號後重試這個渠道' : '找不到帳號憑證（Vault），請重新授權帳號後重試這個渠道']);
         res.failed++;
       } else if (f.kind === 'rejected' || giveUp) {
         await tx.query(`update social_targets set state = 'failed', last_error = $2, updated_at = now() where id = $1`,
@@ -264,4 +354,23 @@ export async function runSocialPublishing(db: Db, adapters: Record<string, Socia
     });
   }
   return res;
+}
+
+// ── calendar ──
+export interface SocialCalendarItem {
+  post_id: string; article_title: string; status: string; at: string;
+  targets: Array<{ account_name: string; state: keyof typeof TARGET_STATE_LABEL }>;
+}
+
+/** Scheduled (and finished) posts whose scheduled time falls in [from, to). Times are UTC; the page shows Asia/Taipei. */
+export async function socialCalendar(q: Queryable, from: Date, to: Date): Promise<SocialCalendarItem[]> {
+  const posts = (await q.query<{ post_id: string; article_title: string; status: string; at: string }>(
+    `select p.id as post_id, v.title as article_title, p.status, p.scheduled_at as at
+       from social_posts p join article_versions v on v.article_id = p.article_id and v.version = p.article_version
+      where p.scheduled_at >= $1 and p.scheduled_at < $2 and p.status in ('scheduled','done','cancelled')
+      order by p.scheduled_at limit 500`, [from.toISOString(), to.toISOString()])).rows;
+  const targets = (await q.query<{ post_id: string; account_name: string; state: keyof typeof TARGET_STATE_LABEL }>(
+    `select t.post_id, a.display_name as account_name, t.state from social_targets t join social_accounts a on a.id = t.account_id
+      where t.post_id = any($1::uuid[]) order by a.display_name`, [posts.map((p) => p.post_id)])).rows;
+  return posts.map((p) => ({ ...p, at: new Date(p.at).toISOString(), targets: targets.filter((t) => t.post_id === p.post_id).map(({ post_id: _p, ...t }) => t) }));
 }

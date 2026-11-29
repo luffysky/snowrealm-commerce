@@ -1765,6 +1765,15 @@ insert into role_permissions (role_key, permission_key)
    where exists (select 1 from roles where role_key = 'owner') on conflict do nothing;
 `;
 
+const m0025_studio_more = `
+-- Studio, second step: a post whose article got a new version is held for re-approval (fixed template text only),
+-- a failed channel can be retried on its own (same idempotency key), mock credentials live in the Vault.
+alter table social_posts add column hold_reason text check (hold_reason is null or char_length(hold_reason) <= 200);
+grant update (credential_ref) on social_accounts to app_runtime;
+grant update (hold_reason, article_version) on social_posts to app_runtime;
+grant update (attempt, last_error, next_attempt_at) on social_targets to app_runtime;
+`;
+
 export const MIGRATIONS: Migration[] = [
   { id: '0001_core', sql: m0001_core },
   { id: '0002_merchandising', sql: m0002_merchandising },
@@ -1790,4 +1799,5 @@ export const MIGRATIONS: Migration[] = [
   { id: '0022_notify_more', sql: m0022_notify_more },
   { id: '0023_academy_quiz', sql: m0023_academy_quiz },
   { id: '0024_studio', sql: m0024_studio },
+  { id: '0025_studio_more', sql: m0025_studio_more },
 ];

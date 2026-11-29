@@ -11,7 +11,7 @@ import type { OutboxConsumer, OutboxEvent } from './outbox.ts';
 export const NOTIFICATION_EVENT_TYPES = [
   'site.review_decided.v1', 'site.suspended.v1', 'site.suspension_lifted.v1', 'site.scheduled_published.v1', 'site.schedule_dropped.v1',
   'content.review_decided.v1', 'content.published.v1', 'content.official_feature_decided.v1',
-  'academy.course_published.v1', 'academy.lesson_added.v1', 'social.publication_completed.v1',
+  'academy.course_published.v1', 'academy.lesson_added.v1', 'social.publication_completed.v1', 'social.publication_held.v1',
 ] as const;
 
 interface Notice { kind: string; title: string; body: string; link: string | null }
@@ -77,6 +77,9 @@ async function articleNotice(q: Queryable, e: OutboxEvent): Promise<Notice | nul
 }
 
 function socialNotice(e: OutboxEvent): Notice | null {
+  if (e.type === 'social.publication_held.v1') {
+    return { kind: 'social.publication_held', title: '社群貼文暫停發布：文章有變動，需要重新核准', body: '到 Studio 更新貼文到最新版本後再核准、排程。', link: '/admin/studio' };
+  }
   const p = e.payload as { published?: number; failed?: number };
   const ok = Number(p.published) || 0, bad = Number(p.failed) || 0;
   return bad > 0

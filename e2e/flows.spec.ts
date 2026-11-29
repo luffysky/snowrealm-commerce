@@ -638,6 +638,14 @@ test('academy lessons can be reordered by keyboard and the public course follows
   await expect(page.getByRole('status')).toContainText('已更新');
 });
 
+/** Tick exactly the channels whose name matches (other tests may add accounts to the shared dev DB). */
+async function pickChannels(form: import('@playwright/test').Locator, name: RegExp) {
+  for (const box of await form.getByRole('checkbox').all()) {
+    const label = (await box.evaluate((el) => el.parentElement?.textContent ?? '')).trim();
+    await box.setChecked(name.test(label));
+  }
+}
+
 test('studio: draft → approve → schedule; one channel publishes, the rate-limited one retries without a duplicate; cron fails closed', async ({ page }) => {
   const mark = `e2e-${Date.now().toString(36)}`;
   await page.goto('/dev/login?as=creatorB&next=/admin/studio');
@@ -645,6 +653,7 @@ test('studio: draft → approve → schedule; one channel publishes, the rate-li
   await expect(page.getByRole('heading', { name: 'Studio 社群排程', level: 1 })).toBeVisible();
   await expect(page.getByText('不會連到任何真實社群平台')).toBeVisible();
   const create = page.locator('form', { has: page.getByRole('button', { name: '建立草稿' }) });
+  await pickChannels(create, /^模擬渠道 [AB]/);
   await create.locator('textarea[name=text]').fill(`合成貼文 ${mark}`);
   await create.getByRole('button', { name: '建立草稿' }).click();
   await expect(page.getByRole('status')).toContainText('已更新');
@@ -667,4 +676,59 @@ test('studio: draft → approve → schedule; one channel publishes, the rate-li
   await expect(items.filter({ hasText: '已發布' })).toHaveCount(2);
   await expect(items.filter({ hasText: '模擬渠道 B' })).toContainText('第 2 次'); // 429 once, then published on the retry
   expect((await page.request.get('/api/cron/social-publish')).status()).toBe(401);
+});
+
+test('studio: a 401 channel fails and asks for re-authorisation; it can be retried on its own; the calendar shows the post', async ({ page }) => {
+  const mark = `e2e401-${Date.now().toString(36)}`;
+  await page.goto('/dev/login?as=creatorB&next=/admin/studio');
+  await page.goto('/admin/studio?workspace=creator-b', { waitUntil: 'networkidle' });
+  await page.getByLabel('模擬帳號名稱').fill(`會 401 的渠道 ${mark}`);
+  await page.getByLabel('模擬行為').selectOption({ label: '授權失效（401）' });
+  await page.getByRole('button', { name: '連結模擬帳號' }).click();
+  const acct = page.getByRole('region', { name: '渠道帳號' }).locator('li', { hasText: `會 401 的渠道 ${mark}` });
+  await expect(acct).toContainText('憑證存在 Vault');
+  const create = page.locator('form', { has: page.getByRole('button', { name: '建立草稿' }) });
+  await pickChannels(create, new RegExp(mark));
+  await create.locator('textarea[name=text]').fill(`合成貼文 ${mark}`);
+  await create.getByRole('button', { name: '建立草稿' }).click();
+  const post = page.locator('.mod-item', { hasText: `合成貼文 ${mark}` });
+  await post.getByRole('button', { name: '核准這個版本' }).click();
+  await expect(post).toContainText('已核准');
+  const day = new Date(Date.now() + 8 * 3_600_000 + 2 * 86_400_000);
+  await post.locator('input[name=at]').fill(day.toISOString().slice(0, 16));
+  await post.getByRole('button', { name: '排程' }).click();
+  await expect(post).toContainText('已排程');
+  const postId = (await post.getAttribute('id'))!.replace('post-', '');
+
+  // the calendar (week and month) shows it, and both pass axe without horizontal scroll
+  for (const view of ['week', 'month']) {
+    await page.goto(`/admin/studio/calendar?workspace=creator-b&view=${view}&d=${day.toISOString().slice(0, 10)}`, { waitUntil: 'networkidle' });
+    await expect(page.getByRole('heading', { name: '發布行事曆', level: 1 })).toBeVisible();
+    if (view === 'week') await expect(page.locator(`a[href$="#post-${postId}"]`)).toBeVisible();
+    else await expect(page.locator(`a[href$="#post-${postId}"]`)).toHaveCount(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).exclude('nextjs-portal').analyze();
+    expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${view} ${v.id}: ${v.nodes[0]?.target.join(' ')}`)).toEqual([]);
+  }
+
+  await page.goto('/admin/studio?workspace=creator-b', { waitUntil: 'networkidle' });
+  const target = post.locator('.studio-target');
+  await expect(async () => {
+    await page.getByRole('button', { name: /執行下一批發布/ }).click();
+    await expect(target).toContainText('失敗', { timeout: 3_000 });
+  }).toPass({ timeout: 40_000 });
+  await expect(target).toContainText('授權失效（401）');
+  await expect(acct).toContainText('需要重新授權');
+  await expect(target.getByRole('button', { name: /重試這個渠道/ })).toBeDisabled();
+  await acct.getByRole('button', { name: /重新授權/ }).click();
+  await expect(acct).toContainText('可用');
+  await target.getByRole('button', { name: /重試這個渠道/ }).click();
+  await expect(target).toContainText('排隊中');
+  await expect(post).toContainText('已排程');
+  await acct.getByRole('button', { name: /撤銷/ }).click(); // tidy up: a revoked account stops the queued retry (AC-06)
+  await expect(acct).toContainText('已撤銷');
+  await expect(async () => {
+    await page.getByRole('button', { name: /執行下一批發布/ }).click();
+    await expect(target).toContainText('帳號授權已失效或被撤銷', { timeout: 3_000 });
+  }).toPass({ timeout: 40_000 });
 });

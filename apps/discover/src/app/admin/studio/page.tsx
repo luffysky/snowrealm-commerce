@@ -41,7 +41,8 @@ export default async function Studio({ searchParams }: { searchParams: Promise<R
         <ul className="cost-list">
           {accounts.map((a) => (
             <li key={a.id}>
-              <span><b>{a.display_name}</b>・{a.mock_mode ? `模擬：${MOCK_MODES[a.mock_mode]}` : a.provider}・<span className={a.state === 'active' ? '' : 'unknown'}>{ACCOUNT_STATE[a.state as keyof typeof ACCOUNT_STATE] ?? a.state}</span></span>
+              <span><b>{a.display_name}</b>・{a.mock_mode ? `模擬：${MOCK_MODES[a.mock_mode]}` : a.provider}・<span className={a.state === 'active' ? '' : 'unknown'}>{ACCOUNT_STATE[a.state as keyof typeof ACCOUNT_STATE] ?? a.state}</span>
+                <span className="tiny muted">・{a.has_credential ? '憑證存在 Vault（只存參照）' : '沒有憑證（合成示範帳號）'}</span></span>
               <form action={studioAction}>{hidden({ op: a.state === 'active' ? 'revoke' : 'reauthorize', account: a.id })}
                 <button className="btn btn-outline btn-sm" type="submit" aria-label={`${a.state === 'active' ? '撤銷' : '重新授權'}：${a.display_name}`}>{a.state === 'active' ? '撤銷授權' : '重新授權（模擬）'}</button>
               </form>
@@ -75,6 +76,7 @@ export default async function Studio({ searchParams }: { searchParams: Promise<R
       <section style={{ marginTop: 24 }} aria-labelledby="posts-h">
         <div className="row spread" style={{ flexWrap: 'wrap', gap: 8 }}>
           <h2 id="posts-h" style={{ margin: 0 }}>貼文</h2>
+          <Link className="btn btn-outline btn-sm" href={`/admin/studio/calendar?workspace=${m.tenant_slug}`}>發布行事曆</Link>
           {canPublish && process.env.NODE_ENV !== 'production' && (
             <form action={studioAction}>{hidden({ op: 'run' })}<button className="btn btn-outline btn-sm" type="submit">執行下一批發布（開發：時間快轉到下一個排程）</button></form>
           )}
@@ -83,11 +85,18 @@ export default async function Studio({ searchParams }: { searchParams: Promise<R
         {posts.length === 0 ? <div className="empty">還沒有貼文。</div> : (
           <ul className="mod-list">
             {posts.map((p) => (
-              <li key={p.id} className="panel box mod-item">
+              <li key={p.id} id={`post-${p.id}`} className="panel box mod-item">
                 <div className="row spread small" style={{ flexWrap: 'wrap', gap: 6 }}>
                   <span><b>{p.article_title}</b>・文章 v{p.article_version}・貼文 v{p.version}</span>
                   <span className="muted">{POST_STATUS[p.status as keyof typeof POST_STATUS] ?? p.status}{p.scheduled_at && `・${when(p.scheduled_at)}`}</span>
                 </div>
+                {p.hold_reason && <p className="notice err small" style={{ margin: '6px 0 0' }}>{p.hold_reason}</p>}
+                {p.stale && (p.status === 'draft' || p.status === 'approved') && (
+                  <div className="mod-actions" style={{ marginTop: 6 }}>
+                    <span className="small unknown">{p.current_article_version === null ? '文章已下架，不能分享' : `文章已有新版本（v${p.current_article_version}），要更新貼文後才能核准`}</span>
+                    {p.current_article_version !== null && <form action={studioAction}>{hidden({ op: 'refresh', post: p.id })}<button className="btn btn-outline btn-sm" type="submit">更新到最新版本</button></form>}
+                  </div>
+                )}
                 <ul className="cost-list">
                   {p.targets.map((t) => (
                     <li key={t.id} className="studio-target">
@@ -96,6 +105,12 @@ export default async function Studio({ searchParams }: { searchParams: Promise<R
                         {t.next_attempt_at && <span className="tiny muted">下次 {when(t.next_attempt_at)}</span>}
                       </div>
                       {t.last_error && <p className="tiny" style={{ margin: 0, color: 'var(--danger)' }}>{t.last_error}</p>}
+                      {canPublish && t.state === 'failed' && (p.status === 'done' || p.status === 'scheduled') && (
+                        <form action={studioAction}>{hidden({ op: 'retry', post: p.id, account: t.account_id })}
+                          <button className="btn btn-outline btn-sm" type="submit" aria-label={`重試這個渠道：${t.account_name}`}
+                            disabled={t.account_state !== 'active'}>{t.account_state === 'active' ? '重試這個渠道（不會重複貼文）' : '先重新授權帳號才能重試'}</button>
+                        </form>
+                      )}
                       {(p.status === 'draft' || p.status === 'approved') ? (
                         <form action={studioAction} className="mod-actions">{hidden({ op: 'edit', post: p.id, account: t.account_id })}
                           <textarea name="text" rows={2} maxLength={280} defaultValue={t.text} aria-label={`${t.account_name} 的貼文文字`} style={{ flex: '1 1 300px', fontFamily: 'inherit', fontSize: 13 }} />
@@ -107,8 +122,8 @@ export default async function Studio({ searchParams }: { searchParams: Promise<R
                 </ul>
                 {canPublish && (
                   <div className="mod-actions">
-                    {p.status === 'draft' && <form action={studioAction}>{hidden({ op: 'approve', post: p.id, version: String(p.version) })}<button className="btn btn-ink btn-sm" type="submit">核准這個版本</button></form>}
-                    {p.status === 'approved' && (
+                    {p.status === 'draft' && !p.stale && <form action={studioAction}>{hidden({ op: 'approve', post: p.id, version: String(p.version) })}<button className="btn btn-ink btn-sm" type="submit">核准這個版本</button></form>}
+                    {p.status === 'approved' && !p.stale && (
                       <form action={studioAction} className="mod-actions">{hidden({ op: 'schedule', post: p.id })}
                         <label className="small" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, color: 'var(--text)' }}>發布時間（台北時間）
                           <input type="datetime-local" name="at" required style={{ flex: '0 1 220px' }} /></label>

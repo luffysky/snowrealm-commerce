@@ -264,6 +264,9 @@ importers:
       '@sr/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@sr/vault':
+        specifier: workspace:*
+        version: link:../../packages/vault
 
   modules/tools:
     dependencies:
