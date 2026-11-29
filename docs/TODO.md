@@ -27,7 +27,9 @@
 - [x] CI 的 gitleaks 歷史掃描實際通過（ee30cfa：check、e2e、secrets-history 全綠）
 - [x] Outbox dispatcher（SPEC §21）：至少一次投遞、指數退避重試（30 秒起加倍、上限 6 小時、含抖動）、8 次失敗移入失敗佇列（DLQ）、人工重送（驗證版本、舊版本需另外確認、寫入稽核）、每個訂閱者 inbox 去重、同一對象依版本順序；Cron `/api/cron/dispatch-outbox`（每 5 分鐘，需 `CRON_SECRET`）、後台 `/admin/outbox`
 - [ ] 事件訂閱者：目前沒有任何模組訂閱事件（Studio、Billing、電子報等未建），事件派送後直接標為已送出；新增訂閱者時從 `/admin/outbox` 重送舊事件
-- [ ] DLQ 告警與已送出事件的保存期限（上線後接監控再定）
+- [x] 失敗佇列告警：官方後台首頁在有失敗事件時顯示提醒並連到事件投遞
+- [x] 資料保存期限與每日清理（SPEC §19）：6 類資料各有天數與上下限（分析原始事件 90、一般稽核 180、已送出事件 30、孤兒去重紀錄 30、過期預覽連結 7、已拒絕留言 90）；原始事件刪除前彙總成每日計數（不含 session 代號），成效報表點擊數不變；刪除帳本、同意紀錄、隱私請求、等待中／失敗事件、隱私與治理稽核永不清理；Cron `/api/cron/retention`、後台 `/admin/retention`（調整天數、立即清理需輸入 RUN）；每次執行存紀錄並寫稽核
+- [ ] 失敗佇列對外告警（寄信或通訊軟體，需通知服務）
 
 ## P1 Discover・Catalog・Affiliate・Content
 - [x] 第一條 vertical slice：首頁 → 商品 → 聯盟點擊 → 合成報表匯入 → Admin 成效
@@ -108,9 +110,9 @@
 - [ ] 自有品牌、企業 SaaS（P9）
 
 ## 品質
-- [x] 單元與整合測試（260 項）
+- [x] 單元與整合測試（272 項）
 - [x] 手機 375px／桌面 1440px 無橫向捲動
-- [x] Playwright E2E + axe 無障礙檢查（QA-11）：14 個公開頁面＋買家中心、Market Radar、隱私後台 × 桌面／手機（86 項，含事件投遞後台、AI 購物顧問、商品頁證據區、創作者品牌站、Page Builder 與站點治理），WCAG 2.1 AA 無嚴重問題；CI 已加 e2e job
+- [x] Playwright E2E + axe 無障礙檢查（QA-11）：14 個公開頁面＋買家中心、Market Radar、隱私後台 × 桌面／手機（88 項，含事件投遞後台、AI 購物顧問、商品頁證據區、創作者品牌站、Page Builder 與站點治理、資料保存後台），WCAG 2.1 AA 無嚴重問題；CI 已加 e2e job
 - [x] 負載與 CWV 量測（`scripts/perf.mjs`、`docs/perf.md`）：所有頁面 LCP／CLS 達標；首頁手機 LCP 9.3 s → 2.3 s、HTML 947 → 237 KB、吞吐量 49 → 61 req/s
 - [x] 手機 TBT：找到主因是版面計算（字型 fallback），不是 JS；內文改通用字型＋首屏以下延後排版，達標頁面 1／8 → 6／8
 - [ ] `/journal`、文章頁手機 TBT 245／332 ms：剩下的是標題襯線字＋粗體的字型成本；上線後先看 field INP 再決定是否改設計

@@ -24,6 +24,8 @@
 | 整新／二手價格冒充最低價 | 整新、二手、福利品另存 `refurbished_offers`，搜尋、比價、工具、SEO 都讀不到；保固未提供顯示「未知」 | `tests/evidence.test.ts`、`e2e/a11y.spec.ts` | — |
 | Page Builder 注入 | 版面只接受 4 種區塊的 JSON（zod strict，未知欄位拒絕），由固定元件繪製；DB 限制陣列長度與大小；區塊文字同樣去 HTML／網址；單一商品區塊只能指向已上架商品，購買按鈕只用創作者自己的連結 | `tests/site-builder.test.ts` | 拖曳編輯器上線時重新檢查 |
 | 創作者品牌站濫用（XSS、偷換連結、未審內容外流） | 創作者文字只收純文字（移除 HTML、網址、控制與雙向字元），固定主題色；讀者只看到發布快照；精選只透過 SECURITY DEFINER 函式讀出已審核／精選項目與「同一租戶」的有效連結；頁面固定顯示合作揭露；平台可暫停，DB trigger 擋創作者自行解除；停權租戶整站不顯示 | `tests/sites.test.ts`、`e2e/flows.spec.ts` | 平台治理後台、自訂網域 DNS 驗證 |
+| 資料保存過久／清理誤刪 | 每類資料有保存天數與上下限（DB CHECK），變更需權限並寫稽核；同一次清理用同一個截止時間、先彙總再刪；刪除帳本、同意、隱私請求、未送出事件與隱私／治理稽核永不清理；Cron 無密鑰拒絕；只記錄筆數 | `tests/retention.test.ts`、`e2e/flows.spec.ts` | 備份保留期需與清理一致（上線時與 Neon 設定對齊） |
+| 憑證存取無紀錄 | Vault 每次存取（含被拒）寫入稽核，只記參照、用途、結果 | `tests/retention.test.ts` | 正式 KMS 的存取紀錄串接 |
 | 開放重新導向（開發登入） | `next` 只接受站內相對路徑，擋 `//host` 與反斜線 | `apps/discover/src/app/dev/login/route.ts` | — |
 | 研究結論造假／挑數據 | 實驗計畫登記後由 DB trigger 鎖定（含 plan hash）；未到期或樣本不足只能「無法判定」；結果只能追加且需區間；商機核准需全部證據已驗證且來源授權，核准綁內容雜湊；CHECK 以 coalesce 防 NULL 繞過 | `tests/research.test.ts` | 第二人覆核（需多位官方成員） |
 | 問卷個資與重新識別 | 不問個資或敏感題（範本檢查）；文字作答自動移除 Email／電話／身分證／長數字；只收成年＋明確同意（版本綁定）；匿名只能透過 SECURITY DEFINER 函式寫入；一人一份用每日輪替雜湊；撤回代碼只存雜湊、撤回即清空答案；報表少於 k 人不顯示、文字題只給有審核權限者且打亂順序 | `tests/surveys.test.ts`、`e2e/flows.spec.ts` | 正式環境設定 `RESEARCH_SALT` |
