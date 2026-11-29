@@ -70,6 +70,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   const allCount = r.facets.categories.reduce((n, c) => n + c.count, 0);
   const base: SP = { q, category, brand: brands, tag, min: one(sp.min), max: one(sp.max), sort: sort === 'recommended' ? undefined : sort };
 
+  const activeCount = (category ? 1 : 0) + brands.length + (tag ? 1 : 0) + (min !== undefined || max !== undefined ? 1 : 0);
   return (
     <>
       <SearchBand q={q} title="搜尋全球好物・用更聰明的方式購物" />
@@ -87,7 +88,12 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                 {(min !== undefined || max !== undefined) && <Link href={href(base, { min: undefined, max: undefined })}>NT$ {min ?? 0}–{max ?? '∞'} ✕</Link>}
               </div>
             )}
-            <form action="/search">
+            {/* narrow screens: collapsed by default (CSS checkbox toggle, works without JavaScript); always open on desktop */}
+            <input type="checkbox" id="filters-toggle" className="filters-toggle" aria-controls="filters-form" />
+            <label htmlFor="filters-toggle" className="filters-toggle-btn btn btn-outline btn-sm">
+              <SlidersHorizontal size={16} aria-hidden="true" />顯示篩選條件{activeCount > 0 ? `（已選 ${activeCount}）` : ''}
+            </label>
+            <form action="/search" id="filters-form" className="filters-form">
               {q && <input type="hidden" name="q" value={q} />}
               {tag && <input type="hidden" name="tag" value={tag} />}
               {sort !== 'recommended' && <input type="hidden" name="sort" value={sort} />}

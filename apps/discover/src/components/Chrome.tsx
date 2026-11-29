@@ -1,7 +1,7 @@
 import { ThemeToggle } from './client/ThemeToggle.tsx';
 import Link from 'next/link';
 import { Suspense } from 'react';
-import { BadgePercent, Bell, BookOpen, ChevronDown, Compass, Grid2x2, Heart, Search, ShieldCheck, Sparkles, UserRound, Users, Wrench } from 'lucide-react';
+import { BadgePercent, Bell, BookOpen, ChevronDown, Compass, GraduationCap, Grid2x2, Heart, Menu, Search, ShieldCheck, Sparkles, UserRound, Users, Wrench, X } from 'lucide-react';
 import type { Market } from '@sr/catalog';
 import { Landscape } from './art/Landscape.tsx';
 import { Logo } from './art/Logo.tsx';
@@ -14,6 +14,33 @@ export function Header({ markets, categories }: { markets: Market[]; categories:
     <header className="site-header">
       <Landscape variant="band" className="site-header-bg" />
       <div className="wrap header-row">
+        <Suspense fallback={<span className="icon-link only-mobile" aria-hidden="true"><Menu size={22} /></span>}>
+          <NavMenu className="mobile-menu only-mobile" label="開啟選單"
+            summary={<><Menu size={22} aria-hidden="true" className="mm-open" /><X size={22} aria-hidden="true" className="mm-close" /></>}>
+            <nav className="mobile-panel" aria-label="手機選單">
+              <form action="/search" role="search" className="mobile-search">
+                <label htmlFor="q-mobile" className="sr-only">搜尋商品</label>
+                <Search size={18} aria-hidden="true" />
+                <input id="q-mobile" name="q" placeholder="搜尋商品、品牌、規格…" maxLength={100} autoComplete="off" />
+              </form>
+              <p className="mobile-panel-h">探索</p>
+              <Link href="/search"><Compass size={18} aria-hidden="true" />Discover 探索</Link>
+              <Link href="/#tools"><Wrench size={18} aria-hidden="true" />購物工具</Link>
+              <Link href="/journal"><BookOpen size={18} aria-hidden="true" />部落格</Link>
+              <Link href="/deals"><BadgePercent size={18} aria-hidden="true" />優惠</Link>
+              <Link href="/#creators"><Users size={18} aria-hidden="true" />創作者</Link>
+              <Link href="/academy"><GraduationCap size={18} aria-hidden="true" />創作者學院</Link>
+              <p className="mobile-panel-h">商品分類</p>
+              <div className="mobile-cats">
+                {categories.map((c) => <Link key={c.slug} href={`/search?category=${c.slug}`}><Icon name={c.icon} size={18} />{c.name}</Link>)}
+              </div>
+              <p className="mobile-panel-h">我的</p>
+              <Link href="/wishlist"><Heart size={18} aria-hidden="true" />願望清單</Link>
+              <Link href="/me"><UserRound size={18} aria-hidden="true" />買家中心</Link>
+              <p className="tiny mobile-panel-note">市場：繁體中文・台灣（其他市場尚未開放）</p>
+            </nav>
+          </NavMenu>
+        </Suspense>
         <Logo />
         <Link href="/search" className="pill-discover">Discover 探索</Link>
         <nav className="main-nav" aria-label="主要導覽">

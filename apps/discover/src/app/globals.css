@@ -1216,3 +1216,43 @@ a[aria-disabled="true"] { pointer-events: none; opacity: .6; }
 /* chips and avatars that sit on the forest bands keep fixed light colours in both themes */
 .lesson-hero .lesson-chip:not(.is-soft), .article-band .lesson-chip:not(.is-soft) { background: #F5EBDB; color: #182F28; }
 .article-band-meta .creator-avatar { background: #F5EBDB; color: #182F28; border-color: #D7B47A; }
+/* mobile menu (hamburger) — a <details>, so it opens without JavaScript too */
+.mobile-menu { position: static; }
+.mobile-menu > summary { list-style: none; display: inline-flex; width: 40px; height: 40px; align-items: center; justify-content: center; color: #EEF2EE; border-radius: 999px; cursor: pointer; }
+.mobile-menu > summary::-webkit-details-marker { display: none; }
+.mobile-menu > summary:hover { background: rgba(255, 255, 255, .1); }
+.mobile-menu .mm-close { display: none; }
+.mobile-menu[open] .mm-open { display: none; }
+.mobile-menu[open] .mm-close { display: block; }
+.mobile-panel { position: absolute; left: 0; right: 0; top: 100%; z-index: 40; background: var(--surface); color: var(--text); border-top: 1px solid var(--line); box-shadow: var(--shadow-2);
+  max-height: calc(100dvh - 90px); overflow-y: auto; overscroll-behavior: contain; padding: 12px 16px 20px; display: grid; gap: 2px; }
+.mobile-panel > a, .mobile-cats a { display: flex; align-items: center; gap: 10px; padding: 11px 8px; border-radius: 10px; color: var(--text); text-decoration: none; font-size: 15px; }
+.mobile-panel > a:hover, .mobile-cats a:hover { background: var(--paper); }
+.mobile-panel svg { color: var(--moss); flex: none; }
+.mobile-panel-h { margin: 12px 8px 2px; font-size: 12px; font-weight: 700; letter-spacing: .06em; color: var(--muted); }
+.mobile-cats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; }
+.mobile-search { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line-2); border-radius: 999px; padding: 4px 14px; background: var(--paper); }
+.mobile-search input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 8px 0; font: inherit; color: var(--text); }
+.mobile-panel-note { color: var(--muted); margin: 14px 8px 0; }
+.copy-assistant, .copy-assistant > * { min-width: 0; }
+.copy-assistant select { min-width: 0; flex: 1 1 160px; }
+/* narrow phones: 買家中心 and 願望清單 are in the hamburger menu, so the header keeps search + theme */
+@media (max-width: 440px) {
+  .header-actions > .avatar { display: none; }
+  .header-row { gap: 6px; }
+  .header-actions .icon-link { width: 34px; height: 34px; }
+}
+@media (max-width: 370px) {
+  .header-actions > a[href='/wishlist'] { display: none; }
+  .logo-name { font-size: 17px; }
+}
+/* search filters: collapsible on tablets and phones */
+.filters-toggle, .filters-toggle-btn { display: none; }
+@media (max-width: 860px) {
+  .filters-toggle { display: block; position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  .filters-toggle-btn { display: inline-flex; gap: 6px; align-items: center; margin-top: 4px; cursor: pointer; }
+  .filters-toggle:focus-visible + .filters-toggle-btn { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .filters-toggle:not(:checked) ~ .filters-form { display: none; }
+  .filters-toggle:checked + .filters-toggle-btn { background: var(--sage); }
+  .filters { position: relative; }
+}

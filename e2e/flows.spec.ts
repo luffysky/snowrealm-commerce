@@ -791,3 +791,40 @@ test('copy studio export is for the owner only', async ({ page }) => {
   await page.goto('/dev/logout');
   expect((await page.request.get('/api/copy/drafts/00000000-0000-4000-8000-000000000000/export')).status()).toBe(401);
 });
+
+test('responsive: hamburger menu on phones, collapsible search filters, header fits from 320px to desktop', async ({ page, isMobile }) => {
+  await page.goto('/journal', { waitUntil: 'networkidle' });
+  const burger = page.getByLabel('開啟選單');
+  if (!isMobile) {
+    await expect(burger).toBeHidden();
+    await expect(page.getByRole('navigation', { name: '主要導覽' })).toBeVisible();
+  } else {
+    await expect(page.getByRole('navigation', { name: '主要導覽' })).toBeHidden();
+    await burger.click();
+    const menu = page.getByRole('navigation', { name: '手機選單' });
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole('link', { name: '部落格' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await burger.click();
+    await menu.getByRole('link', { name: '優惠' }).click();
+    await page.waitForURL(/\/deals/);
+    await expect(page.getByRole('navigation', { name: '手機選單' })).toBeHidden();
+    // filters start collapsed; the toggle shows them
+    await page.goto('/search?category=laptops', { waitUntil: 'networkidle' });
+    await expect(page.getByRole('button', { name: '套用篩選' })).toBeHidden();
+    await page.getByText(/顯示篩選條件（已選 1）/).click();
+    await expect(page.getByRole('button', { name: '套用篩選' })).toBeVisible();
+  }
+  for (const w of [320, 390, 768, 1024, 1280]) {
+    await page.setViewportSize({ width: w, height: 800 });
+    await page.goto('/', { waitUntil: 'networkidle' });
+    const clipped = await page.evaluate(() => {
+      const vw = document.documentElement.clientWidth;
+      return Array.from(document.querySelectorAll('.header-row > *, .header-actions > *, .main-nav > *'))
+        .filter((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.right > vw + 0.5; }).map((e) => e.className);
+    });
+    expect(clipped, `header at ${w}px`).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  }
+});

@@ -4,7 +4,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 
 /** <details> dropdown that closes on navigation, outside click and Escape. */
-export function NavMenu({ summary, children }: { summary: ReactNode; children: ReactNode }) {
+export function NavMenu({ summary, children, className = 'nav-menu', label }: { summary: ReactNode; children: ReactNode; className?: string; label?: string }) {
   const ref = useRef<HTMLDetailsElement>(null);
   const pathname = usePathname();
   const params = useSearchParams();
@@ -26,8 +26,8 @@ export function NavMenu({ summary, children }: { summary: ReactNode; children: R
   }, []);
 
   return (
-    <details ref={ref} className="nav-menu" onClick={(e) => { if ((e.target as HTMLElement).closest('a') && ref.current) ref.current.open = false; }}>
-      <summary>{summary}</summary>
+    <details ref={ref} className={className} onClick={(e) => { if ((e.target as HTMLElement).closest('a') && ref.current) ref.current.open = false; }}>
+      <summary aria-label={label}>{summary}</summary>
       {children}
     </details>
   );
