@@ -52,10 +52,13 @@
 | 25 | Page Builder 拖曳排序（滑鼠／觸控／鍵盤，伺服器只接受重新排列，沒有 JS 仍可用按鈕）：品牌站區塊與學院章節 |
 | 26 | Studio 第一步（`@sr/social`）：已發布文章 → 各渠道貼文草稿 → 核准（綁內容雜湊）→ 台北時間排程 → 模擬渠道發布；429 依 Retry-After 重試、401 停止並要求重新授權、結果不明先查詢、重試不重複貼文；完成通知 |
 | 27 | Studio 第二步：發布行事曆（週／月、台北時間）、文章改版後到點暫停並要求重新核准（通知工作空間）、失敗渠道單獨重試（同一個冪等鍵、不重複貼文）、模擬帳號憑證存在 Vault（撤銷即銷毀、找不到憑證就停止並要求重新授權） |
+| 28 | Copy Studio 第一階段（`@sr/copy`）：文案草稿與版本（比較、還原）、品牌語氣與私人知識庫、AI 輔助（規則式免費／AI Gateway 扣點，與 SEO 共用點數）、12 平台格式轉換、內容審查（擋下無來源價格、實測與療效宣稱、禁用詞、缺揭露）、方案權益資料化；學院章節頁改版、選單「部落格」、自動隱藏捲軸、修正徽章對比 |
 
 ## 建議接下來的順序（不需要外部授權，可以直接做）
 
-**下一輪（第 28 輪）：Copy Studio 第一階段（Owner 2026-11-29 新需求）。** 在創作者後台新增獨立模組 `@sr/copy`（`/admin/copy`）：文案總覽、文案草稿（Markdown 編輯、每次儲存一個版本、可比較與還原）、品牌語氣與私人知識庫（只在自己的工作空間）、AI 輔助（生成／續寫／改寫／擴寫／縮寫、標題、Hashtag、CTA、多平台轉換）沿用現有 AI 草稿的做法：沒有金鑰用規則式、有 AI Gateway 金鑰才接模型、輸出一律是草稿、數字與規格只能來自本站資料、每月額度與成本記帳；審查（事實、合規揭露）後才可送到 Studio 排程。方案權益先做成資料（不收費），Billing 仍是 P6。其餘項目（A/B、Agent、影音腳本、翻譯、BYOK 等）列入 TODO 分輪做。
+**下一輪（第 29 輪）：Product Radar PR-001～PR-004A（Owner 2026-11-29 提供《Product Radar & Affiliate Hub 增補規格 V1.2.1》；規格書不進 repo）。** 先盤點可重用的部分（Affiliate Hub、Market Radar、Catalog、Copy Studio、Vault），再做：provider registry 與政策閘門（每個平台、每項能力各自授權，未授權回 UNSUPPORTED／AUTH_REQUIRED，預設全部關閉）、Mock adapter（固定合成資料、標 synthetic，不能轉鏈、公開或計佣）、migration（RLS、tenant_id 複合外鍵、跨租戶負向測試）、商品探索搜尋（未知值獨立顯示）與 CSV 匯入（預覽、錯誤列、去重、回滾、防公式注入）、§3.1 六筆選品候選（`product_research_seeds`，`EDITORIAL_CANDIDATE`／`RESEARCH_PENDING`，重跑不重複，候選與正式 offer 分開）。真實平台資格與 API 一律 `[!]`／UNKNOWN。
+
+- ~~第 28 輪：Copy Studio 第一階段~~ **完成**：`@sr/copy`、`/admin/copy`（總覽、編輯器、版本比較、品牌與知識庫、模板與方案）；另修學院章節頁、選單「部落格」、自動隱藏捲軸。
 
 - ~~第 27 輪：Studio 第二步~~ **完成**：發布行事曆 `/admin/studio/calendar`、文章改版後貼文暫停並需重新核准、失敗渠道單獨重試（同一個冪等鍵）、模擬憑證存在 Vault。
 

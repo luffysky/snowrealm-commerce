@@ -1774,6 +1774,140 @@ grant update (hold_reason, article_version) on social_posts to app_runtime;
 grant update (attempt, last_error, next_attempt_at) on social_targets to app_runtime;
 `;
 
+const m0026_copy_studio = `
+-- Copy Studio, first phase (Owner 2026-11-29): drafts with insert-only version history, the workspace's brand voice
+-- and private knowledge base, an AI usage ledger (points + cost when known), and plan entitlements as data
+-- (no payments: Billing is P6). Every private table is tenant-scoped with FORCE RLS.
+create table plan_entitlements (
+  plan text not null check (plan in ('free','plus','pro','business')),
+  key text not null check (key ~ '^[a-z][a-z0-9_.]{2,60}$'),
+  value int not null check (value >= 0), -- 0 = off; for limits, the monthly amount
+  primary key (plan, key)
+);
+insert into plan_entitlements (plan, key, value) values
+  ('free','copy.editor',1),('plus','copy.editor',1),('pro','copy.editor',1),('business','copy.editor',1),
+  ('free','copy.ai_points_monthly',50),('plus','copy.ai_points_monthly',300),('pro','copy.ai_points_monthly',1500),('business','copy.ai_points_monthly',5000),
+  ('free','copy.convert_monthly',5),('plus','copy.convert_monthly',100000),('pro','copy.convert_monthly',100000),('business','copy.convert_monthly',100000),
+  ('free','copy.templates_tier',1),('plus','copy.templates_tier',2),('pro','copy.templates_tier',3),('business','copy.templates_tier',3),
+  ('free','copy.knowledge_items',10),('plus','copy.knowledge_items',100),('pro','copy.knowledge_items',1000),('business','copy.knowledge_items',5000),
+  ('free','copy.ab_testing',0),('plus','copy.ab_testing',0),('pro','copy.ab_testing',1),('business','copy.ab_testing',1),
+  ('free','copy.custom_skills',0),('plus','copy.custom_skills',0),('pro','copy.custom_skills',1),('business','copy.custom_skills',1),
+  ('free','copy.agents',0),('plus','copy.agents',1),('pro','copy.agents',2),('business','copy.agents',2);
+
+-- which plan a workspace is on; synthetic until Billing exists (no money moves)
+create table tenant_plans (
+  tenant_id uuid primary key references tenants(id),
+  plan text not null default 'free' check (plan in ('free','plus','pro','business')),
+  source text not null default 'synthetic' check (source in ('synthetic','billing')),
+  updated_at timestamptz not null default now()
+);
+
+create table copy_brand_profiles (
+  tenant_id uuid primary key references tenants(id),
+  voice text not null default '' check (char_length(voice) <= 500),
+  audience text not null default '' check (char_length(audience) <= 300),
+  positioning text not null default '' check (char_length(positioning) <= 300),
+  preferred_terms text[] not null default '{}' check (cardinality(preferred_terms) <= 50),
+  banned_terms text[] not null default '{}' check (cardinality(banned_terms) <= 50),
+  updated_by uuid references users(id),
+  updated_at timestamptz not null default now()
+);
+
+create table copy_knowledge (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  kind text not null check (kind in ('example','product_note','fact')),
+  title text not null check (char_length(title) between 1 and 80),
+  body text not null check (char_length(body) between 1 and 4000),
+  source_label text check (source_label is null or char_length(source_label) <= 120),
+  created_by uuid not null references users(id),
+  created_at timestamptz not null default now(),
+  unique (tenant_id, id)
+);
+-- a "fact" is something the AI may cite as a number or claim, so it must say where it came from
+alter table copy_knowledge add constraint copy_knowledge_fact_source check (kind <> 'fact' or coalesce(char_length(source_label) > 0, false));
+
+create table copy_drafts (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  kind text not null check (kind in ('product','blog','social','video','ad','newsletter')),
+  platform text check (platform is null or platform ~ '^[a-z_]{1,20}$'),
+  title text not null check (char_length(title) between 1 and 120),
+  status text not null default 'draft' check (status in ('draft','approved','archived')),
+  current_version int not null default 1 check (current_version > 0),
+  approved_version int,
+  approved_hash text,
+  product_id uuid references products(id),
+  parent_id uuid,
+  created_by uuid not null references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (tenant_id, id),
+  foreign key (tenant_id, parent_id) references copy_drafts(tenant_id, id),
+  check (status <> 'approved' or (approved_version is not null and approved_hash is not null))
+);
+
+create table copy_versions (
+  tenant_id uuid not null,
+  draft_id uuid not null,
+  version int not null check (version > 0),
+  body text not null check (char_length(body) <= 20000),
+  content_hash text not null,
+  origin text not null check (origin ~ '^(human|restore|ai:[a-z_]{2,20})$'),
+  ai_provider text check (ai_provider is null or char_length(ai_provider) <= 80),
+  note text check (note is null or char_length(note) <= 200),
+  created_by uuid not null references users(id),
+  created_at timestamptz not null default now(),
+  primary key (draft_id, version),
+  foreign key (tenant_id, draft_id) references copy_drafts(tenant_id, id)
+);
+
+-- AI usage ledger: one row per AI operation. points count against the monthly allowance; cost is null when unknown (never 0 by guess)
+create table copy_ai_usage (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  op text not null check (op ~ '^[a-z_]{2,20}$'),
+  provider text not null check (char_length(provider) between 1 and 80),
+  points int not null check (points >= 0),
+  input_tokens int check (input_tokens is null or input_tokens >= 0),
+  output_tokens int check (output_tokens is null or output_tokens >= 0),
+  cost_usd_micros bigint check (cost_usd_micros is null or cost_usd_micros >= 0),
+  draft_id uuid,
+  created_by uuid not null references users(id),
+  created_at timestamptz not null default now()
+);
+create index copy_ai_usage_month on copy_ai_usage (tenant_id, created_at);
+create index copy_drafts_recent on copy_drafts (tenant_id, updated_at desc);
+
+do $$
+declare t text;
+begin
+  foreach t in array array['copy_brand_profiles','copy_knowledge','copy_drafts','copy_versions','copy_ai_usage','tenant_plans'] loop
+    execute format('alter table %I enable row level security', t);
+    execute format('alter table %I force row level security', t);
+    execute format('create policy %I on %I using (tenant_id = app_tenant_id()) with check (tenant_id = app_tenant_id())', t || '_tenant', t);
+  end loop;
+end $$;
+grant select on plan_entitlements to app_runtime;
+grant select on tenant_plans to app_runtime; -- the plan is set by the platform (Billing later), never by the workspace
+grant select, insert on copy_brand_profiles, copy_knowledge, copy_drafts, copy_versions, copy_ai_usage to app_runtime;
+grant update (voice, audience, positioning, preferred_terms, banned_terms, updated_by, updated_at) on copy_brand_profiles to app_runtime;
+grant delete on copy_knowledge to app_runtime;
+grant update (title, status, current_version, approved_version, approved_hash, updated_at) on copy_drafts to app_runtime;
+-- copy_versions and copy_ai_usage are append-only for the runtime role
+
+insert into retention_policies (key, days, min_days, max_days, description) values
+  ('copy_ai_usage', 400, 365, 730, 'Copy Studio AI 使用紀錄（點數與成本）')
+on conflict (key) do nothing;
+
+insert into permissions (permission_key, description)
+  select * from (values ('copy:edit', '撰寫文案草稿與使用 AI 輔助'), ('copy:approve', '核准文案'), ('copy:brand', '管理品牌語氣與知識庫')) v(k, d)
+   where exists (select 1 from roles where role_key = 'owner') on conflict do nothing;
+insert into role_permissions (role_key, permission_key)
+  select r, p from (values ('owner','copy:edit'), ('owner','copy:approve'), ('owner','copy:brand'), ('editor','copy:edit')) v(r, p)
+   where exists (select 1 from roles where role_key = 'owner') on conflict do nothing;
+`;
+
 export const MIGRATIONS: Migration[] = [
   { id: '0001_core', sql: m0001_core },
   { id: '0002_merchandising', sql: m0002_merchandising },
@@ -1800,4 +1934,5 @@ export const MIGRATIONS: Migration[] = [
   { id: '0023_academy_quiz', sql: m0023_academy_quiz },
   { id: '0024_studio', sql: m0024_studio },
   { id: '0025_studio_more', sql: m0025_studio_more },
+  { id: '0026_copy_studio', sql: m0026_copy_studio },
 ];

@@ -2,7 +2,7 @@
   "name": "snowrealm-commerce",
   "private": true,
   "version": "0.1.0",
-  "description": "SnowRealm Commerce — modular monolith (SPEC V1.1). P0 + first vertical slice.",
+  "description": "SnowRealm Commerce \u2014 modular monolith (SPEC V1.1). P0 + first vertical slice.",
   "packageManager": "pnpm@9.15.9",
   "engines": {
     "node": ">=22"
@@ -27,6 +27,7 @@
     "@sr/catalog": "workspace:*",
     "@sr/content": "workspace:*",
     "@sr/contracts": "workspace:*",
+    "@sr/copy": "workspace:*",
     "@sr/core": "workspace:*",
     "@sr/db": "workspace:*",
     "@sr/market-radar": "workspace:*",

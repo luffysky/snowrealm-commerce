@@ -278,6 +278,18 @@ paths:
       responses:
         '200': { description: 'run id and per-policy counts (cutoff, deleted, rolled_up, skipped) — never row contents' }
         '401': { description: missing or wrong secret }
+  /api/copy/drafts/{id}/export:
+    get:
+      tags: [internal]
+      summary: Copy Studio — download the current version of one of your own copy drafts as Markdown (session + copy:edit; tenant from the membership, RLS).
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: workspace, in: query, required: false, schema: { type: string } }
+      responses:
+        '200': { description: text/markdown attachment }
+        '401': { description: not signed in }
+        '403': { description: missing copy:edit }
+        '404': { description: not found in this workspace }
   /api/cron/social-publish:
     get:
       tags: [internal]

@@ -7,3 +7,4 @@ export * from './seed-evidence.ts';
 export * from './seed-sites.ts';
 export * from './seed-academy.ts';
 export * from './seed-studio.ts';
+export * from './seed-copy.ts';

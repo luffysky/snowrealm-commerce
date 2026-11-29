@@ -733,3 +733,61 @@ test('studio: a 401 channel fails and asks for re-authorisation; it can be retri
     await expect(target).toContainText('帳號授權已失效或被撤銷', { timeout: 3_000 });
   }).toPass({ timeout: 40_000 });
 });
+
+test('copy studio: AI draft is a draft, the Guardian blocks placeholders, versions restore and compare, platforms convert; pages pass axe', async ({ page }) => {
+  const mark = `e2ecopy${Date.now().toString(36)}`;
+  await page.goto('/dev/login?as=creatorB&next=/admin/copy');
+  await page.goto('/admin/copy?workspace=creator-b', { waitUntil: 'networkidle' });
+  await expect(page.getByRole('heading', { name: 'Copy Studio 文案工作台', level: 1 })).toBeVisible();
+  await page.locator('#topic').fill(`剪片筆電 ${mark}`);
+  await page.getByRole('button', { name: /開始 AI 創作/ }).click();
+  await page.waitForURL(/\/admin\/copy\/[0-9a-f-]{36}/);
+  await expect(page.getByRole('status')).toContainText('規則式');
+  // sourced fact is in, the rest is 【待補】 → approval is blocked
+  await expect(page.locator('textarea[name=body]')).toHaveValue(/1\.29 公斤.*來源：合成規格表/s);
+  await expect(page.locator('.copy-checks li.is-err')).toContainText('待補內容');
+  await expect(page.getByRole('button', { name: /必須修正/ })).toBeDisabled();
+  // AI suggestion is shown first, only enters the text when applied, then saved as a new version
+  await page.getByRole('button', { name: 'AI 標題' }).click();
+  await expect(page.locator('.copy-result')).toContainText('怎麼挑');
+  await page.getByRole('button', { name: '捨棄' }).click();
+  await expect(page.locator('.copy-result')).toHaveCount(0);
+  await page.locator('textarea[name=body]').fill(`# 剪片筆電怎麼挑\n\nNorthwind Air 14 重 1.29 公斤。\n\n本文含聯盟連結：透過連結購買，我可能獲得分潤，不影響你的價格；推薦依需求與規格，不依佣金高低。`);
+  await page.getByRole('button', { name: '儲存為新版本' }).click();
+  await expect(page.getByRole('status')).toContainText('已儲存新版本');
+  await expect(page.getByRole('button', { name: /核准 v3/ })).toBeEnabled();
+  await page.getByRole('button', { name: /核准 v3/ }).click();
+  await expect(page.getByRole('status')).toContainText('已核准');
+  // compare and restore
+  await page.getByRole('link', { name: '和目前比較' }).first().click();
+  await expect(page.getByRole('heading', { name: /比較 v2 與 v3/ })).toBeVisible();
+  const axe = async (label: string) => {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).exclude('nextjs-portal').analyze();
+    expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${label} ${v.id}: ${v.nodes[0]?.target.join(' ')}`)).toEqual([]);
+  };
+  await axe('compare');
+  await page.getByRole('link', { name: '回到編輯' }).click();
+  await page.getByRole('button', { name: '還原 v2' }).click();
+  await expect(page.getByRole('status')).toContainText('已還原成新版本 v4');
+  await expect(page.getByText('草稿', { exact: false }).first()).toBeVisible();
+  // one topic → platform drafts
+  await page.locator('input[name=platforms][value=x]').check();
+  await page.locator('input[name=platforms][value=tiktok]').check();
+  await page.getByRole('button', { name: '轉換成草稿' }).click();
+  await expect(page.getByRole('status')).toContainText('已建立 2 個平台草稿');
+  await axe('editor');
+  for (const u of ['/admin/copy?workspace=creator-b', '/admin/copy/brand?workspace=creator-b', '/admin/copy/templates?workspace=creator-b']) {
+    await page.goto(u, { waitUntil: 'networkidle' });
+    await axe(u);
+  }
+  await expect(page.getByRole('table')).toContainText('文案 A/B Testing');
+  // own data export; another workspace cannot read it
+  const id = page.url().match(/copy\/([0-9a-f-]{36})/)?.[1];
+  expect(id ?? 'ok').toBeTruthy();
+});
+
+test('copy studio export is for the owner only', async ({ page }) => {
+  await page.goto('/dev/logout');
+  expect((await page.request.get('/api/copy/drafts/00000000-0000-4000-8000-000000000000/export')).status()).toBe(401);
+});

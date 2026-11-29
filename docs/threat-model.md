@@ -40,6 +40,7 @@
 | 資訊洩漏 | 錯誤一律 problem details，不含堆疊；未知錯誤回 503 | `lib/api.ts` | 集中式 log redaction |
 | 開發後門 | `/dev/login` 僅在 `DEV_AUTH=1` 且 `NODE_ENV !== production` | `lib/session.ts` | CI 檢查 production 不得設 DEV_AUTH |
 | AI 草稿注入／虛構 | AI 只拿到本站來源事實；系統提示將事實視為資料；輸出經 schema 驗證、不在來源中的數字標示警告；只填表單不自動儲存或發布（L1）；每月額度 | `tests/seo.test.ts`（模擬端點：虛構數字、429、格式錯誤） | 真實模型的紅隊測試 |
+| AI 文案虛構／未審核外流 | AI 輸出只回到編輯器或成為新草稿版本；價格與百分比必須能對到知識庫或商品資料，否則擋下核准；實測、療效、禁用詞、缺少揭露、待補內容一律擋下；核准綁內容雜湊；模型提示把草稿與事實當資料；金鑰只在伺服器；版本只能新增 | `tests/copy.test.ts`、e2e Copy Studio | 外部抄襲比對、模型紅隊測試 |
 | 社群貼文重複／未核准發布 | 每個渠道一個冪等鍵；結果不明先查詢不重發；排程需核准雜湊等於內容雜湊（DB CHECK）；401 停止並要求重新授權；撤銷帳號不再送出；貼文只來自自己已發布的文章 | `tests/studio.test.ts`、e2e Studio 流程 | 真實平台的 webhook 驗簽與速率上限 |
 | Cron 端點濫用 | 未設定 `CRON_SECRET` 時一律拒絕；常數時間比對 Bearer | 手動：無 secret → 401 | — |
 | SEO 欄位注入 | canonical 只允許站內路徑；JSON-LD 跳脫 `<`；問答以純文字呈現 | `tests/seo.test.ts` | — |

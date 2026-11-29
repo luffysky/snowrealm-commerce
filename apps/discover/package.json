@@ -17,6 +17,7 @@
     "@sr/catalog": "workspace:*",
     "@sr/content": "workspace:*",
     "@sr/contracts": "workspace:*",
+    "@sr/copy": "workspace:*",
     "@sr/core": "workspace:*",
     "@sr/db": "workspace:*",
     "@sr/market-radar": "workspace:*",

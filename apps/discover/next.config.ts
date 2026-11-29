@@ -14,7 +14,7 @@ const csp = [
 const cspPreviewFrame = csp.replace("frame-ancestors 'none'", "frame-ancestors 'self'");
 
 const config: NextConfig = {
-  transpilePackages: ['@sr/academy', '@sr/affiliate', '@sr/analytics', '@sr/catalog', '@sr/content', '@sr/contracts', '@sr/core', '@sr/db', '@sr/market-radar', '@sr/privacy', '@sr/seo', '@sr/sites', '@sr/social', '@sr/tools', '@sr/vault'],
+  transpilePackages: ['@sr/academy', '@sr/affiliate', '@sr/analytics', '@sr/catalog', '@sr/content', '@sr/contracts', '@sr/core', '@sr/db', '@sr/market-radar', '@sr/privacy', '@sr/seo', '@sr/sites', '@sr/social', '@sr/copy', '@sr/tools', '@sr/vault'],
   serverExternalPackages: ['@electric-sql/pglite'],
   poweredByHeader: false,
   async headers() {
