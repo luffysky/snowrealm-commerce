@@ -1,3 +1,4 @@
+import { seedEvidence } from './seed-evidence.ts';
 import { seedMarketRadar } from './seed-radar.ts';
 import { createHash } from 'node:crypto';
 import type { Db, Queryable } from './client.ts';
@@ -425,7 +426,7 @@ const P: ProductSeed[] = [
 
 export async function seed(db: Db): Promise<boolean> {
   const { rows } = await db.query<{ n: number }>('select count(*)::int as n from tenants');
-  if ((rows[0]?.n ?? 0) > 0) { await seedMarketRadar(db); return false; }
+  if ((rows[0]?.n ?? 0) > 0) { await seedMarketRadar(db); await seedEvidence(db); return false; }
 
   await db.transaction(async (q) => {
     await insert(q, 'markets', [
@@ -591,6 +592,7 @@ export async function seed(db: Db): Promise<boolean> {
     ]);
   });
   await seedMarketRadar(db);
+  await seedEvidence(db);
   return true;
 }
 

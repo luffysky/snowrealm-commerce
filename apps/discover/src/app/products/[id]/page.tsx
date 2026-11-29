@@ -4,7 +4,8 @@ import {
   BadgeCheck, Calculator, ChevronRight, Clock, Crown, ExternalLink, Home, Info, PackageCheck, Percent, ReceiptText,
   RotateCcw, ShieldCheck, ThumbsDown, ThumbsUp, Truck,
 } from 'lucide-react';
-import { getProduct, publicLinksForOffers, relatedProducts } from '@sr/catalog';
+import { conditionComparison, durabilityEvidence, getProduct, publicLinksForOffers, relatedProducts, reviewSummary } from '@sr/catalog';
+import { EvidenceSection } from '@/components/EvidenceSection.tsx';
 import { ProblemError, Uuid } from '@sr/contracts';
 import { withPublic } from '@sr/db';
 import { totalCost, type TotalCostLine } from '@sr/tools';
@@ -42,7 +43,12 @@ async function load(id: string) {
       const cost = offerIds.length ? await totalCost(q, { offer_ids: offerIds, market: DEFAULT_MARKET }) : { lines: [], warnings: [] };
       const related = await relatedProducts(q, id, DEFAULT_MARKET, 5);
       const seo = await getPublishedSeo(q, OFFICIAL_TENANT_SLUG, 'product', id);
-      return { product, links, cost, related, seo };
+      const evidence = {
+        conditions: await conditionComparison(q, id, DEFAULT_MARKET),
+        durability: await durabilityEvidence(q, id),
+        reviews: await reviewSummary(q, id, DEFAULT_MARKET),
+      };
+      return { product, links, cost, related, seo, evidence };
     });
   } catch (e) {
     if (e instanceof ProblemError && e.code === 'not_found') return null;
@@ -85,6 +91,8 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
     .sort((a, b) => (BigInt(a.price_minor) < BigInt(b.price_minor) ? -1 : 1));
   const best = allOffers[0];
   const bestLine = best ? cost.lines.find((l) => l.offer_id === best.id) : undefined;
+  const bestVariantLabel = best ? best.variant.label : null;
+  const officialWarranty = data.evidence.durability.find((d) => d.variant_label === bestVariantLabel)?.items.find((i) => i.kind === 'warranty_official')?.value ?? null;
   const bestLink = best ? links.get(best.id) : undefined;
   const multiVariant = p.variants.length > 1;
   const specLine = p.highlights.map((h) => h.value).join('｜');
@@ -252,12 +260,14 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
                 <li><span><BadgeCheck size={16} />供貨狀態</span><span>{best ? (best.availability === 'in_stock' ? `現貨（${best.merchant_name.replace('合成', '')}）` : best.availability) : '—'}</span></li>
                 <li><span><Truck size={16} />配送</span><span>{best?.delivery_note ?? '—'}</span></li>
                 <li><span><RotateCcw size={16} />退換貨</span><span className="small">依外部商城與當地法規</span></li>
-                <li><span><ShieldCheck size={16} />保固</span><span className="unknown small">來源未提供</span></li>
+                <li><span><ShieldCheck size={16} />原廠保固</span>{officialWarranty ? <span className="small">{officialWarranty}</span> : <span className="unknown small">來源未提供</span>}</li>
                 <li><span><Clock size={16} />報價有效至</span><span className="small">{best ? when(best.valid_until) : '—'}</span></li>
               </ul>
             </section>
           </div>
         </div>
+
+        <EvidenceSection evidence={data.evidence} />
 
         {/* ── review / pros-cons ── */}
         <div className="split" style={{ marginTop: 'var(--sp-5)' }} id="review">

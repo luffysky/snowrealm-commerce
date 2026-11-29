@@ -3,3 +3,4 @@ export * from './migrations.ts';
 export * from './seed.ts';
 export * from './seed-radar.ts';
 export * from './seed-survey-templates.ts';
+export * from './seed-evidence.ts';

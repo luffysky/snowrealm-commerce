@@ -1,6 +1,6 @@
 # SnowRealm Commerce 交接說明
 
-更新：2026-11-29（第 14 輪）
+更新：2026-11-29（第 15 輪）
 
 - **GitHub：** https://github.com/luffysky/snowrealm-commerce（`main`）
 - **本機路徑：** `D:\SnowRealmRebirth\snowrealm-commerce`
@@ -15,7 +15,7 @@
   - P0 基礎、P1（Discover、Catalog、Affiliate、Content、SEO、Market Radar 基礎與研究流程）大致完成。
   - P2 已完成：八大工具中的 T01、T02、T03、T05、T06、T07、T08（分享／匯出），以及買家中心與隱私請求。
 - **測試與 CI：**
-  - 227 個單元／整合測試；76 個 Playwright E2E＋axe 無障礙檢查（桌面＋手機）。
+  - 241 個單元／整合測試；78 個 Playwright E2E＋axe 無障礙檢查（桌面＋手機）。
   - GitHub Actions 三個工作都綠燈：check、e2e、secrets-history。
 - **效能：**
   - 所有頁面 LCP、CLS 都達標；手機 TBT 8 頁中 6 頁達標。
@@ -39,10 +39,11 @@
 | 12 | Outbox dispatcher：重試＋指數退避、失敗佇列（DLQ）、人工重送、inbox 去重；Cron 端點與後台 `/admin/outbox` |
 | 13 | Vault 介面：`@sr/vault`（`vault://` 參照、本機 AES-256-GCM、金鑰輪替、撤銷、`SecretValue` 防外洩）；聯盟帳號憑證改走 Vault |
 | 14 | 基礎 AI 購物顧問（T04，規則式）`/tools/advisor`；修復損壞的 `openapi.yaml`（重複段落、被截斷的欄位）並加防呆測試 |
+| 15 | 商品頁證據區：全新／整新／二手比較、耐用與維修證據、評論摘要框架（授權＋樣本門檻＋市場旗標，台灣預設關閉）與 API |
 
 ## 建議接下來的順序（不需要外部授權，可以直接做）
 
-**下一輪（第 15 輪）：翻新品／耐用性比較、評論摘要框架（P2）。** 用合成資料建「證據」資料表（來源、授權、期間、樣本數），商品頁顯示新品／翻新品並列比較（保固、價格差、狀態等級）與耐用／維修性證據；評論摘要只用已授權來源，樣本不足或未授權就顯示「無法摘要」，不做 AI 生成文字。
+**下一輪（第 16 輪）：創作者品牌站（P3）。** `/c/<slug>` 創作者選物頁：從創作者自己的租戶讀已核准的推薦與文章，購買連結一律用創作者自己的聯盟連結（不換成官方 ID、不抽佣）；頁面顯示合作揭露、排序不依佣金；沒有核准內容時顯示空狀態。自訂網域之後再做。
 
 1. ~~Outbox dispatcher（P0）~~ **第 12 輪完成。**
    - 程式在 `modules/core/src/outbox.ts`；訂閱者清單在 `apps/discover/src/lib/outbox.ts`（目前是空的）。
@@ -53,9 +54,10 @@
 3. ~~基礎 AI 購物顧問（T04）~~ **第 14 輪完成（規則式）。**
    - 程式在 `modules/tools/src/advisor.ts`，頁面 `/tools/advisor`，API `POST /v1/tools/advisor`。
    - 接模型（AI Gateway）時：模型只用來「理解需求」，挑選、價格、規格仍由資料庫決定；同時做每月額度與成本上限（目前規則式成本為 0，還沒做計數）。
-4. **翻新品／耐用性比較、評論摘要框架（P2）← 第 15 輪要做**
-   - 評論資料要有授權來源，先用合成資料做好框架與「未知」標示。
-5. **創作者品牌站（P3）**
+4. ~~翻新品／耐用性比較、評論摘要框架（P2）~~ **第 15 輪完成。**
+   - 程式在 `modules/catalog/src/evidence.ts`、`apps/discover/src/components/EvidenceSection.tsx`；合成資料在 `packages/db/src/seed-evidence.ts`。
+   - 台灣市場的 `reviews_summary` 旗標維持關閉：要有真實評論來源授權，由 Owner 決定才開。
+5. **創作者品牌站（P3）← 第 16 輪要做**
    - `/c/<slug>` 創作者選物頁，沿用既有的連結歸屬規則（不換聯盟 ID、不抽佣）。
    - 自訂網域之後再做。
 6. **選購指南與文章頁的手機 TBT（245／332 ms）**

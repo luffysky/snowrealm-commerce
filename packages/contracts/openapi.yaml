@@ -43,6 +43,17 @@ paths:
       responses:
         '200': { description: ok }
         '404': { $ref: '#/components/responses/Problem' }
+  /v1/products/{id}/review-summary:
+    get:
+      tags: [public]
+      summary: Review summary from licensed, verified sources only (aggregates — no review text). Fails closed with a status when the market flag is off, the licence is missing or the sample is below the minimum.
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: market, schema: { type: string, default: TW } }
+      responses:
+        '200': { description: 'status (available, market_disabled, no_evidence, unlicensed, insufficient_sample), sample_count, rating_avg_5, aspects (≥10 mentions), sources with period' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
   /v1/tools/compare:
     post:
       tags: [public]

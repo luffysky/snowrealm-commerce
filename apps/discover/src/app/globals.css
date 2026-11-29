@@ -941,3 +941,7 @@ main > .section, .wrap > .section, .comments, .article-foot { content-visibility
 .advisor-checks li { display: flex; align-items: center; gap: 4px; color: var(--ok); }
 .advisor-checks li.unknown { color: var(--muted); }
 .advisor-checks li.unmet { color: var(--danger); }
+/* product evidence: keep the condition table readable on phones (it scrolls inside its box) */
+.evidence-table { min-width: 560px; }
+.evidence-list li span:first-child { white-space: nowrap; }
+.evidence-list li > span:last-child { text-align: right; }

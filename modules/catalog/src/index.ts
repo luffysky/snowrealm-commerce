@@ -155,3 +155,4 @@ export async function clickRanking(q: Queryable, market: string, days = 30, limi
 }
 
 export { searchCatalog, relatedProducts, SORTS, type SortKey, type SearchItem, type SearchResult, type SearchFilters } from './search.ts';
+export * from './evidence.ts';

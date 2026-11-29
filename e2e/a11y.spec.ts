@@ -102,3 +102,23 @@ test('advisor: a plain-language need gives picks with reasons, sources and unkno
   await page.getByRole('button', { name: '幫我挑' }).click();
   await expect(page.getByText('想找哪一類商品？')).toBeVisible();
 });
+
+test('product evidence: refurbished comparison, durability and a review summary that stays closed in TW', async ({ page }) => {
+  const air14 = 'c0000001-0000-4000-8000-000000000001';
+  await page.goto(`/products/${air14}`, { waitUntil: 'networkidle' });
+  await expect(page.getByRole('heading', { name: '全新／整新／二手比較' })).toBeVisible();
+  const table = page.locator('#evidence table');
+  await expect(table.getByText('整新品')).toBeVisible();
+  await expect(table.getByText('未知').first()).toBeVisible(); // used offer: warranty unknown
+  await expect(page.getByRole('heading', { name: '耐用與維修' })).toBeVisible();
+  await expect(page.getByText('7/10')).toBeVisible();
+  await expect(page.getByText('這個市場尚未開放評論摘要')).toBeVisible();
+  // the refurbished price is not the "lowest price" in the price table
+  await expect(page.locator('#prices .best .price')).toHaveText(/32,900/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).exclude('nextjs-portal').analyze();
+  expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes[0]?.target.join(' ')}`)).toEqual([]);
+  const api = await page.request.get(`/v1/products/${air14}/review-summary?market=TW`);
+  expect(api.status()).toBe(200);
+  expect((await api.json()).status).toBe('market_disabled');
+});

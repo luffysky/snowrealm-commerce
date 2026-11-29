@@ -1237,6 +1237,71 @@ alter table affiliate_accounts add constraint affiliate_accounts_credential_ref_
   credential_ref is null or coalesce(credential_ref ~ ('^vault://t/' || tenant_id::text || '/[a-z0-9][a-z0-9_-]{0,62}/[a-z0-9][a-z0-9_-]{0,62}$'), false));
 `;
 
+/**
+ * Evidence for buyers (SPEC §06 P2, §19 review_evidence, QA-14):
+ * - refurbished_offers: refurbished / used / open-box offers, kept apart from `offers` so a refurbished price can
+ *   never become a product's "lowest new price" anywhere else. Unknown warranty = NULL, never 0.
+ * - durability_evidence: warranty, repairability, spare parts … each with a source and an as-of date.
+ * - review_evidence: aggregates only (sample, rating, aspect counts). No review text is stored. A summary is shown
+ *   only when the source's review licence is `licensed`, the row is verified and the market flag allows it.
+ */
+const m0014_evidence = `
+alter table product_sources add column review_license text not null default 'none'
+  check (review_license in ('none','pending','licensed','revoked'));
+
+create table refurbished_offers (
+  id uuid primary key default gen_random_uuid(),
+  variant_id uuid not null references product_variants(id),
+  market_id text not null references markets(id),
+  merchant_name text not null,
+  condition text not null check (condition in ('refurbished','used','open_box')),
+  grade text check (grade is null or grade in ('A','B','C')),
+  refurbisher text not null check (refurbisher in ('original','third_party','seller','unknown')),
+  warranty_months int check (warranty_months is null or warranty_months between 0 and 120),
+  price_minor bigint not null check (price_minor >= 0),
+  currency char(3) not null,
+  source_id uuid not null references product_sources(id),
+  observed_at timestamptz not null,
+  valid_until timestamptz not null,
+  check (coalesce(valid_until > observed_at, false))
+);
+create index refurbished_offers_variant on refurbished_offers(variant_id, market_id, valid_until);
+
+create table durability_evidence (
+  id uuid primary key default gen_random_uuid(),
+  variant_id uuid not null references product_variants(id),
+  kind text not null check (kind in ('warranty_official','repairability_score','spare_parts_years','battery_replaceable')),
+  value_num numeric,
+  value_text text check (value_text is null or length(value_text) <= 120),
+  unit text,
+  source_id uuid not null references product_sources(id),
+  as_of date not null,
+  verified_at timestamptz,
+  check (coalesce(value_num is not null or value_text is not null, false)),
+  unique (variant_id, kind, source_id)
+);
+
+create table review_evidence (
+  id uuid primary key default gen_random_uuid(),
+  variant_id uuid not null references product_variants(id),
+  market_id text not null references markets(id),
+  source_id uuid not null references product_sources(id),
+  sample_count int not null check (sample_count >= 0),
+  rating_avg numeric(4,2),
+  rating_scale int check (rating_scale is null or rating_scale in (5, 10, 100)),
+  aspects jsonb not null default '[]' check (jsonb_typeof(aspects) = 'array'),
+  summary_ref text,
+  period_start date not null,
+  period_end date not null,
+  verified_at timestamptz,
+  check (coalesce(period_end >= period_start, false)),
+  check (rating_avg is null or coalesce(rating_scale is not null and rating_avg >= 0 and rating_avg <= rating_scale, false)),
+  unique (variant_id, market_id, source_id, period_start)
+);
+
+grant select on refurbished_offers, durability_evidence, review_evidence to app_runtime;
+`;
+
 export const MIGRATIONS: Migration[] = [
   { id: '0001_core', sql: m0001_core },
   { id: '0002_merchandising', sql: m0002_merchandising },
@@ -1251,4 +1316,5 @@ export const MIGRATIONS: Migration[] = [
   { id: '0011_surveys', sql: m0011_surveys },
   { id: '0012_outbox_dispatch', sql: m0012_outbox_dispatch },
   { id: '0013_vault_refs', sql: m0013_vault_refs },
+  { id: '0014_evidence', sql: m0014_evidence },
 ];
