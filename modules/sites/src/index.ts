@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { ProblemError } from '@sr/contracts';
 import type { Db, Queryable } from '@sr/db';
 import { blocksOf, parseBlocks, type SiteBlock } from './blocks.ts';
@@ -26,8 +27,16 @@ export interface SiteRow extends SiteDraft {
   id: string; slug: string; status: 'draft' | 'published' | 'suspended' | 'archived';
   published: SiteSnapshot | null; published_version: number; published_at: string | null; suspended_reason: string | null;
   blocks: SiteBlock[];
+  review_state: 'none' | 'pending' | 'approved' | 'rejected'; review_note: string | null; review_requested_at: string | null;
+  verified_at: string | null;
   /** The draft differs from what is live. */
   has_unpublished_changes: boolean;
+  /** sha-256 of the current draft (text fields + blocks); what a review approves. */
+  draft_hash: string;
+  /** Publishing is allowed now: verified, and for a first publication the draft is exactly what was approved. */
+  can_publish: boolean;
+  /** Why publishing is not allowed yet (shown to the creator). */
+  publish_blocker: string | null;
 }
 
 /**
@@ -59,20 +68,42 @@ function cleanDraft(input: Partial<SiteDraft>): SiteDraft {
   };
 }
 
-const COLS = `id, slug, status, title, tagline, about, theme, seo_description, blocks, published, published_version, published_at, suspended_reason`;
+const COLS = `id, slug, status, title, tagline, about, theme, seo_description, blocks, published, published_version, published_at, suspended_reason,
+  review_state, review_hash, review_note, review_requested_at, verified_hash, verified_at`;
 const draftOf = (r: SiteDraft): SiteDraft => ({ title: r.title, tagline: r.tagline, about: r.about, theme: r.theme, seo_description: r.seo_description });
 const sameDraft = (a: SiteDraft & { blocks: SiteBlock[] }, b: SiteSnapshot | null) => !!b
   && (Object.keys(draftOf(a)) as Array<keyof SiteDraft>).every((k) => a[k] === b[k])
   && JSON.stringify(a.blocks) === JSON.stringify(blocksOf(b));
 
-function toRow(r: Omit<SiteRow, 'has_unpublished_changes'>): SiteRow {
+/** Canonical hash of what a reviewer approves: the draft text fields and the block layout. */
+export function siteDraftHash(d: SiteDraft & { blocks: SiteBlock[] }): string {
+  const canon = JSON.stringify([d.title, d.tagline, d.about, d.theme, d.seo_description, d.blocks]);
+  return createHash('sha256').update(canon).digest('hex');
+}
+
+type RawSite = Omit<SiteRow, 'has_unpublished_changes' | 'draft_hash' | 'can_publish' | 'publish_blocker'> & { review_hash: string | null; verified_hash: string | null };
+
+function toRow(r: RawSite): SiteRow {
   const blocks = blocksOf({ blocks: r.blocks });
-  return { ...r, blocks, published_at: r.published_at ? new Date(r.published_at).toISOString() : null, has_unpublished_changes: !sameDraft({ ...draftOf(r), blocks }, r.published) };
+  const draft_hash = siteDraftHash({ ...draftOf(r), blocks });
+  const firstTime = r.published_version === 0;
+  let publish_blocker: string | null = null;
+  if (r.status === 'suspended') publish_blocker = '站點已被平台暫停';
+  else if (!r.verified_at) publish_blocker = r.review_state === 'pending' ? '已送審，等待平台審核' : r.review_state === 'rejected' ? '審核未通過，修改後請重新送審' : '第一次公開前需要送審';
+  else if (firstTime && r.verified_hash && r.verified_hash !== draft_hash) publish_blocker = '審核通過後內容有修改，請重新送審';
+  const { review_hash: _rh, verified_hash: _vh, ...rest } = r;
+  return {
+    ...rest, blocks, draft_hash, can_publish: publish_blocker === null, publish_blocker,
+    published_at: r.published_at ? new Date(r.published_at).toISOString() : null,
+    review_requested_at: r.review_requested_at ? new Date(r.review_requested_at).toISOString() : null,
+    verified_at: r.verified_at ? new Date(r.verified_at).toISOString() : null,
+    has_unpublished_changes: !sameDraft({ ...draftOf(r), blocks }, r.published),
+  };
 }
 
 // ── workspace (run inside withTenant; RLS scopes everything to the caller's tenant) ──
 export async function getOwnSite(q: Queryable): Promise<SiteRow | null> {
-  const r = (await q.query<Omit<SiteRow, 'has_unpublished_changes'>>(`select ${COLS} from sites where tenant_id = app_tenant_id()`)).rows[0];
+  const r = (await q.query<RawSite>(`select ${COLS} from sites where tenant_id = app_tenant_id()`)).rows[0];
   return r ? toRow(r) : null;
 }
 
@@ -109,6 +140,7 @@ export async function publishSite(q: Queryable, ctx: { tenantId: string; userId:
   if (s.status === 'suspended') throw new ProblemError('rule_violation', `站點已被平台暫停：${s.suspended_reason ?? ''}`);
   if (s.status === 'archived') throw new ProblemError('conflict', '站點已封存');
   if (s.status === 'published' && !s.has_unpublished_changes) return s;
+  if (!s.can_publish) throw new ProblemError('rule_violation', s.publish_blocker ?? '目前不能發布');
   const version = s.published_version + 1;
   const snapshot: SiteSnapshot = { ...draftOf(s), blocks: s.blocks, version };
   await q.query(`update sites set status = 'published', published = $2, published_version = $3, published_at = now(), updated_at = now() where id = $1`,
@@ -116,6 +148,18 @@ export async function publishSite(q: Queryable, ctx: { tenantId: string; userId:
   await q.query(`insert into site_versions (site_id, tenant_id, version, snapshot, published_by) values ($1,$2,$3,$4,$5)`,
     [s.id, ctx.tenantId, version, JSON.stringify(snapshot), ctx.userId]);
   await audit(q, ctx, `site.publish@v${version}`);
+  return (await getOwnSite(q))!;
+}
+
+/** Submits the current draft for the platform's first-publication review. The review is bound to the draft's hash. */
+export async function submitSiteForReview(q: Queryable, ctx: { tenantId: string; userId: string }): Promise<SiteRow> {
+  const s = await getOwnSite(q);
+  if (!s) throw new ProblemError('not_found', '尚未建立品牌站');
+  if (s.status === 'suspended' || s.status === 'archived') throw new ProblemError('rule_violation', '目前不能送審');
+  if (s.verified_at && s.published_version > 0) throw new ProblemError('conflict', '站點已通過審核，可以直接發布');
+  if (s.verified_at && s.can_publish) throw new ProblemError('conflict', '已通過審核，可以直接發布');
+  await q.query(`update sites set review_state = 'pending', review_hash = $2, review_requested_at = now(), updated_at = now() where id = $1`, [s.id, s.draft_hash]);
+  await audit(q, ctx, 'site.submit_review');
   return (await getOwnSite(q))!;
 }
 
@@ -192,6 +236,30 @@ export async function suspendSite(db: Db, staffId: string, slug: string, reason:
   });
 }
 
+/**
+ * Platform review of a submitted site (owner connection). Approval is bound to the submitted hash: if the creator
+ * changed the draft after submitting, approval is refused. Rejection needs a reason the creator will see.
+ */
+export async function reviewSite(db: Db, staffId: string, slug: string, decision: 'approve' | 'reject', note = ''): Promise<void> {
+  await db.transaction(async (tx) => {
+    const r = (await tx.query<RawSite & { tenant_id: string }>(`select tenant_id, ${COLS} from sites where slug = $1 for update`, [slug])).rows[0];
+    if (!r) throw new ProblemError('not_found', 'site not found');
+    if (r.review_state !== 'pending' || !r.review_hash) throw new ProblemError('conflict', '這個站點沒有待審的送審');
+    const current = siteDraftHash({ ...draftOf(r), blocks: blocksOf({ blocks: r.blocks }) });
+    const why = cleanText(note, 300);
+    if (decision === 'approve') {
+      if (current !== r.review_hash) throw new ProblemError('conflict', '送審後內容已被修改，請創作者重新送審');
+      await tx.query(`update sites set review_state = 'approved', review_note = $2, verified_hash = $3, verified_at = now(), verified_by = $4, updated_at = now() where id = $1`,
+        [r.id, why || null, r.review_hash, staffId]);
+    } else {
+      if (why.length < 5) throw new ProblemError('bad_request', '退回需要寫明原因（創作者看得到）');
+      await tx.query(`update sites set review_state = 'rejected', review_note = $2, updated_at = now() where id = $1`, [r.id, why]);
+    }
+    await tx.query(`insert into audit_events (tenant_id, actor_id, action, resource_ref, result) values ($1,$2,$3,$4,'succeeded')`,
+      [r.tenant_id, staffId, `site.review_${decision}`, `sites/${r.id}#${r.review_hash.slice(0, 12)}`]);
+  });
+}
+
 export async function liftSuspension(db: Db, staffId: string, slug: string): Promise<void> {
   await db.transaction(async (tx) => {
     const r = (await tx.query<{ id: string; tenant_id: string }>(`update sites set status = 'draft', suspended_reason = null, updated_at = now() where slug = $1 and status = 'suspended' returning id, tenant_id`, [slug])).rows[0];
@@ -201,15 +269,29 @@ export async function liftSuspension(db: Db, staffId: string, slug: string): Pro
 }
 
 export interface PlatformSiteRow { slug: string; tenant_name: string; tenant_status: string; status: SiteRow['status']; title: string;
-  published_version: number; published_at: string | null; suspended_reason: string | null; updated_at: string }
+  published_version: number; published_at: string | null; suspended_reason: string | null; updated_at: string;
+  review_state: SiteRow['review_state']; review_requested_at: string | null; verified: boolean;
+  /** The submitted draft, for the reviewer (pending reviews only). */
+  draft: (SiteDraft & { blocks: SiteBlock[]; changed_since_submit: boolean }) | null }
 
 /** Platform desk: every site, newest change first. Owner connection (platform governance), like the privacy desk. */
 export async function listAllSites(db: Db): Promise<PlatformSiteRow[]> {
-  return (await db.query<PlatformSiteRow>(
-    `select s.slug, t.name as tenant_name, t.status as tenant_status, s.status, coalesce(s.published->>'title', s.title) as title,
-            s.published_version, s.published_at, s.suspended_reason, s.updated_at
-       from sites s join tenants t on t.id = s.tenant_id order by s.status = 'suspended' desc, s.updated_at desc limit 200`)).rows
-    .map((r) => ({ ...r, published_at: r.published_at ? new Date(r.published_at).toISOString() : null, updated_at: new Date(r.updated_at).toISOString() }));
+  const rows = (await db.query<RawSite & { tenant_name: string; tenant_status: string; updated_at: string }>(
+    `select t.name as tenant_name, t.status as tenant_status, s.updated_at, ${COLS.split(',').map((c) => `s.${c.trim()}`).join(', ')}
+       from sites s join tenants t on t.id = s.tenant_id
+      order by s.review_state = 'pending' desc, s.status = 'suspended' desc, s.updated_at desc limit 200`)).rows;
+  return rows.map((r) => {
+    const blocks = blocksOf({ blocks: r.blocks });
+    const pending = r.review_state === 'pending';
+    return {
+      slug: r.slug, tenant_name: r.tenant_name, tenant_status: r.tenant_status, status: r.status, title: r.published?.title ?? r.title,
+      published_version: r.published_version, published_at: r.published_at ? new Date(r.published_at).toISOString() : null,
+      suspended_reason: r.suspended_reason, updated_at: new Date(r.updated_at).toISOString(),
+      review_state: r.review_state, review_requested_at: r.review_requested_at ? new Date(r.review_requested_at).toISOString() : null,
+      verified: !!r.verified_at,
+      draft: pending ? { ...draftOf(r), blocks, changed_since_submit: siteDraftHash({ ...draftOf(r), blocks }) !== r.review_hash } : null,
+    };
+  });
 }
 
 // ── public (run inside withPublic) ──

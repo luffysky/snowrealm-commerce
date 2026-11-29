@@ -15,8 +15,8 @@ export async function seedSites(db: Db): Promise<void> {
       theme: 'forest', seo_description: '創作者 B（合成）的 3C 選物：剪片筆電、學生預算款與通勤耳機。', version: 1,
     };
     await q.query(
-      `insert into sites (id, tenant_id, slug, status, title, tagline, about, theme, seo_description, published, published_version, published_at)
-       values ($1,$2,'creator-b','published',$3,$4,$5,$6,$7,$8,1,'2026-11-28T02:00:00Z') on conflict (id) do nothing`,
+      `insert into sites (id, tenant_id, slug, status, title, tagline, about, theme, seo_description, published, published_version, published_at, review_state, verified_at)
+       values ($1,$2,'creator-b','published',$3,$4,$5,$6,$7,$8,1,'2026-11-28T02:00:00Z','approved','2026-11-28T01:00:00Z') on conflict (id) do nothing`,
       [SITE_IDS.creatorB, IDS.tenants.creatorB, snapshot.title, snapshot.tagline, snapshot.about, snapshot.theme, snapshot.seo_description, JSON.stringify(snapshot)]);
     await q.query(`insert into site_versions (site_id, tenant_id, version, snapshot, published_by, published_at) values ($1,$2,1,$3,$4,'2026-11-28T02:00:00Z') on conflict do nothing`,
       [SITE_IDS.creatorB, IDS.tenants.creatorB, JSON.stringify(snapshot), IDS.users.creatorB]);

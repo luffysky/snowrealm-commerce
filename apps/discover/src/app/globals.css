@@ -961,3 +961,7 @@ a[aria-disabled="true"] { pointer-events: none; opacity: .6; }
 .block-item::before { counter-increment: blk; content: counter(blk); font-weight: 700; color: var(--forest); margin-right: 4px; }
 .block-item > span:first-child { flex: 1 1 200px; }
 .theme-pick label.chip { color: var(--forest); }
+.review-box { display: grid; gap: 8px; padding: 12px; border: 1px dashed var(--line-2); border-radius: var(--r-2); background: var(--paper-2); }
+.review-fields { display: grid; grid-template-columns: 7em minmax(0, 1fr); gap: 4px 12px; margin: 0; font-size: 13px; }
+.review-fields dt { color: var(--muted); }
+.review-fields dd { margin: 0; overflow-wrap: anywhere; }

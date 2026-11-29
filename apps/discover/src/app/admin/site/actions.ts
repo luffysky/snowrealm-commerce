@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { ProblemError } from '@sr/contracts';
 import { withTenant } from '@sr/db';
-import { getOwnSite, publishSite, restoreSiteVersion, saveSiteBlocks, saveSiteDraft, unpublishSite, type SiteBlock, type SiteTheme } from '@sr/sites';
+import { getOwnSite, publishSite, restoreSiteVersion, saveSiteBlocks, saveSiteDraft, submitSiteForReview, unpublishSite, type SiteBlock, type SiteTheme } from '@sr/sites';
 import { getDb } from '@/lib/db.ts';
 import { requireTenant } from '@/lib/session.ts';
 
@@ -18,13 +18,17 @@ export async function siteAction(form: FormData) {
   try {
     const ctx = await requireTenant('site:manage', ws || undefined);
     const db = await getDb();
-    if (op === 'save' || op === 'save_publish') {
+    if (op === 'save' || op === 'save_publish' || op === 'save_submit') {
       await withTenant(db, ctx, async (q) => {
         await saveSiteDraft(q, ctx, { slug: str(form, 'slug'), title: str(form, 'title'), tagline: str(form, 'tagline'), about: str(form, 'about'),
           theme: str(form, 'theme') as SiteTheme, seo_description: str(form, 'seo_description') });
         if (op === 'save_publish') await publishSite(q, ctx);
+        if (op === 'save_submit') await submitSiteForReview(q, ctx);
       });
-      ok = op === 'save_publish' ? '已儲存並發布' : '草稿已儲存（尚未發布）';
+      ok = op === 'save_publish' ? '已儲存並發布' : op === 'save_submit' ? '已儲存並送審，平台審核通過後即可發布' : '草稿已儲存（尚未發布）';
+    } else if (op === 'submit') {
+      await withTenant(db, ctx, (q) => submitSiteForReview(q, ctx));
+      ok = '已送審，平台審核通過後即可發布';
     } else if (op.startsWith('block_')) {
       await withTenant(db, ctx, async (q) => {
         const site = await getOwnSite(q);

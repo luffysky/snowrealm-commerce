@@ -1,6 +1,6 @@
 # SnowRealm Commerce 交接說明
 
-更新：2026-11-29（第 18 輪）
+更新：2026-11-29（第 19 輪）
 
 - **GitHub：** https://github.com/luffysky/snowrealm-commerce（`main`）
 - **本機路徑：** `D:\SnowRealmRebirth\snowrealm-commerce`
@@ -15,7 +15,7 @@
   - P0 基礎、P1（Discover、Catalog、Affiliate、Content、SEO、Market Radar 基礎與研究流程）大致完成。
   - P2 已完成：八大工具中的 T01、T02、T03、T05、T06、T07、T08（分享／匯出），以及買家中心與隱私請求。
 - **測試與 CI：**
-  - 272 個單元／整合測試；88 個 Playwright E2E＋axe 無障礙檢查（桌面＋手機）。
+  - 279 個單元／整合測試；90 個 Playwright E2E＋axe 無障礙檢查（桌面＋手機）。
   - GitHub Actions 三個工作都綠燈：check、e2e、secrets-history。
 - **效能：**
   - 所有頁面 LCP、CLS 都達標；手機 TBT 8 頁中 6 頁達標。
@@ -43,10 +43,11 @@
 | 16 | 創作者品牌站 `/c/<slug>`（`@sr/sites`）：草稿／發布快照、創作者自己的聯盟連結、合作揭露、純文字、平台暫停；創作者後台 `/admin/site` |
 | 17 | 品牌站治理後台 `/admin/sites`（暫停／恢復）；Page Builder 第一步：區塊版面、草稿預覽、發布版本與還原 |
 | 18 | 資料保存期限與每日清理（原始事件先彙總）、後台 `/admin/retention`；失敗佇列告警；Vault 存取寫入稽核 |
+| 19 | 品牌站審核（送審 → 官方核准／退回 → 第一次公開；核准綁內容雜湊）；確認 Vercel 正式部署正常、無執行期錯誤 |
 
 ## 建議接下來的順序（不需要外部授權，可以直接做）
 
-**下一輪（第 19 輪）：品牌站審核與自訂網域驗證（P3）。** SPEC 的站點流程 draft → verified → published：創作者第一次公開前要經官方審核（核准綁定送審的版本，內容改了要重送）；之後的更新照常發布、官方仍可暫停。自訂網域先做驗證框架：產生 TXT 驗證碼、檢查 DNS 所有權（DNS 查詢可替換，測試用假資料）、防網域接管（已被其他站點使用或驗證過期就拒絕），正式上線要有真實網域與 DNS 才能啟用。
+**下一輪（第 20 輪）：Academy 教學第一步（P3）。** 給創作者的學院：課程與章節（申請聯盟帳號、合作揭露、不換連結規則、品牌站與推薦怎麼做），內容沿用 Content 模組的審核流程（核准綁雜湊）；創作者後台顯示學習進度（只記在自己的工作空間，不追蹤讀者）；公開的 `/academy` 只顯示已發布章節。
 
 1. ~~Outbox dispatcher（P0）~~ **第 12 輪完成。**
    - 程式在 `modules/core/src/outbox.ts`；訂閱者清單在 `apps/discover/src/lib/outbox.ts`（目前是空的）。
@@ -63,10 +64,19 @@
 5. ~~創作者品牌站（P3）~~ **第 16 輪完成（第一版）。**
    - 程式在 `modules/sites`、頁面 `apps/discover/src/app/c/[slug]`、創作者後台 `apps/discover/src/app/admin/site`。
    - 第 17 輪補上官方治理後台 `/admin/sites` 與 Page Builder 第一步（區塊、預覽、版本還原）。
-   - 還沒做：站點「已驗證」狀態、拖曳排序、自訂網域。
+   - 第 19 輪補上站點審核（送審／核准／退回）。
+   - 還沒做：拖曳排序。自訂網域由 Owner 在 Vercel 設定。
 6. **選購指南與文章頁的手機 TBT（245／332 ms）**
    - 剩下的成本來自標題襯線字＋粗體。
    - 要改字型會動到設計，**需要 Owner 同意**；建議先看上線後的真實 INP 再決定。
+
+## 部署（Vercel）
+
+- 專案 `snowrealm-commerce`（Owner 的 Vercel 付費方案），`main` 每次 push 自動部署到正式環境；第 19 輪檢查時最新部署 READY、24 小時內無執行期錯誤。
+- `apps/discover/vercel.json` 的三個 Cron（排程發布每 10 分鐘、事件派送每 5 分鐘、資料清理每天）需要在 Vercel 設定 `CRON_SECRET` 才會執行，沒設定時一律回 401。
+- 目前正式環境沒有 `DATABASE_URL`，每個函式實例用記憶體內的 PGlite＋合成資料（重啟就重置）；正式資料庫（Neon）仍是 `[!]`。
+- 正式環境 `DEV_AUTH` 不會生效，所以 `/admin` 系列後台在正式站無法登入，要等 SnowRealm Identity OIDC。
+- 自訂網域由 Owner 在 Vercel 設定。
 
 ## 需要 Owner 或外部授權（`[!]`）
 

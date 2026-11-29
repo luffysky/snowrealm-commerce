@@ -44,6 +44,15 @@ export default async function SiteAdmin({ searchParams }: { searchParams: Promis
         </p>
       )}
       {site?.status === 'suspended' && <p className="notice err" style={{ marginTop: 8 }}>平台暫停原因：{site.suspended_reason}</p>}
+      {site && site.status !== 'suspended' && site.publish_blocker && (
+        <p className={`notice ${site.review_state === 'rejected' ? 'err' : ''}`} style={{ marginTop: 8 }}>
+          {site.publish_blocker}{site.review_state === 'rejected' && site.review_note && `：${site.review_note}`}
+          {site.review_state === 'pending' && site.review_requested_at && `（${when(site.review_requested_at)} 送審）`}
+        </p>
+      )}
+      {site && site.review_state === 'approved' && site.published_version === 0 && site.can_publish && (
+        <p className="notice ok" style={{ marginTop: 8 }}>平台審核已通過{site.review_note ? `：${site.review_note}` : ''}，可以發布。</p>
+      )}
 
       <form action={siteAction} className="panel box stack" style={{ marginTop: 16, maxWidth: 720 }}>
         <input type="hidden" name="workspace" value={m.tenant_slug} />
@@ -66,7 +75,9 @@ export default async function SiteAdmin({ searchParams }: { searchParams: Promis
         </fieldset>
         <div className="mod-actions">
           <button className="btn btn-outline" type="submit" name="op" value="save">儲存草稿</button>
-          <button className="btn btn-ink" type="submit" name="op" value="save_publish" disabled={site?.status === 'suspended'}>儲存並發布</button>
+          {site?.verified_at && (site.published_version > 0 || site.can_publish)
+            ? <button className="btn btn-ink" type="submit" name="op" value="save_publish" disabled={site.status === 'suspended'}>儲存並發布</button>
+            : <button className="btn btn-ink" type="submit" name="op" value="save_submit" disabled={site?.status === 'suspended'}>儲存並送審</button>}
         </div>
       </form>
       {site?.status === 'published' && (
@@ -118,7 +129,9 @@ export default async function SiteAdmin({ searchParams }: { searchParams: Promis
           </form>
           <form action={siteAction}>
             <input type="hidden" name="workspace" value={m.tenant_slug} />
-            <button className="btn btn-ink btn-sm" type="submit" name="op" value="publish" disabled={site.status === 'suspended' || !site.has_unpublished_changes}>發布目前草稿</button>
+            {site.can_publish || site.status === 'suspended'
+              ? <button className="btn btn-ink btn-sm" type="submit" name="op" value="publish" disabled={site.status === 'suspended' || !site.has_unpublished_changes}>發布目前草稿</button>
+              : <button className="btn btn-ink btn-sm" type="submit" name="op" value="submit" disabled={site.review_state === 'pending'}>{site.review_state === 'pending' ? '等待審核中' : '送審目前草稿'}</button>}
           </form>
         </section>
       )}

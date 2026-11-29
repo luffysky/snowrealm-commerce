@@ -331,7 +331,7 @@ test('page builder: reorder and add blocks, preview the draft, publish; platform
   await expect(staff.getByRole('heading', { name: '品牌站治理', level: 1 })).toBeVisible();
   await staff.getByLabel('暫停 creator-b 的原因').fill('E2E 合成測試：暫停');
   await staff.getByLabel('輸入 creator-b 確認暫停').fill('creator-b');
-  await staff.getByRole('button', { name: '暫停' }).click();
+  await staff.locator('.mod-item').filter({ hasText: '/c/creator-b' }).getByRole('button', { name: '暫停' }).click();
   await expect(staff.getByRole('status')).toContainText('已暫停');
   expect((await staff.request.get('/v1/sites/creator-b')).status()).toBe(404);
   await creator.goto('/admin/site?workspace=creator-b');
@@ -366,4 +366,38 @@ test('retention desk: bounded policy edits, manual run with confirmation; cron f
   await expect(page.getByRole('status')).toContainText('清理完成');
   await expect(page.locator('.cost-list li').first()).toContainText('手動');
   expect((await page.request.get('/api/cron/retention')).status()).toBe(401);
+});
+
+test('site review: a new site is submitted, approved on the platform desk, then published', async ({ page }) => {
+  await page.goto('/dev/login?as=official&next=/admin/site');
+  await page.goto('/admin/site?workspace=snowrealm-official', { waitUntil: 'networkidle' });
+  if (await page.getByRole('link', { name: '查看公開頁' }).count()) {
+    // already published by an earlier run against the same dev database
+    expect((await page.request.get('/v1/sites/official-picks')).status()).toBe(200);
+    return;
+  }
+  const slug = page.getByLabel(/網址代稱/);
+  if (await slug.isEditable()) await slug.fill('official-picks');
+  await page.getByLabel('站名').fill('官方選物（合成）');
+  const submit = page.getByRole('button', { name: '儲存並送審' });
+  if (await submit.isEnabled()) {
+    await submit.click();
+    await expect(page.getByRole('status')).toContainText('已儲存並送審');
+  }
+  await expect(page.getByText('已送審，等待平台審核')).toBeVisible();
+  expect((await page.request.get('/v1/sites/official-picks')).status()).toBe(404);
+
+  await page.goto('/admin/sites', { waitUntil: 'networkidle' });
+  const item = page.locator('.mod-item').filter({ hasText: '/c/official-picks' });
+  await expect(item.getByText('待審核')).toBeVisible();
+  await expect(item.getByText('官方選物（合成）').first()).toBeVisible();
+  await item.getByRole('button', { name: '核准' }).click();
+  await expect(page.getByRole('status')).toContainText('已核准');
+
+  await page.goto('/admin/site?workspace=snowrealm-official');
+  await expect(page.getByText('平台審核已通過')).toBeVisible();
+  await page.getByRole('button', { name: '發布目前草稿' }).click();
+  await expect(page.getByRole('status')).toContainText('已發布');
+  await page.goto('/c/official-picks');
+  await expect(page.getByRole('heading', { name: '官方選物（合成）', level: 1 })).toBeVisible();
 });

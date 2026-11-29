@@ -1462,6 +1462,36 @@ insert into role_permissions (role_key, permission_key)
   select 'owner', 'retention:manage' where exists (select 1 from roles where role_key = 'owner') on conflict do nothing;
 `;
 
+/**
+ * Site review (SPEC §07: 網站 draft → verified → published). A creator's first publication needs platform approval,
+ * bound to the sha-256 of the submitted draft; editing after approval means submitting again. Once verified, later
+ * updates publish normally (the platform can still suspend). Sites published before this migration count as verified.
+ */
+const m0018_site_review = `
+alter table sites add column review_state text not null default 'none' check (review_state in ('none','pending','approved','rejected'));
+alter table sites add column review_hash text check (review_hash is null or review_hash ~ '^[0-9a-f]{64}$');
+alter table sites add column review_requested_at timestamptz;
+alter table sites add column review_note text check (review_note is null or length(review_note) <= 300);
+alter table sites add column verified_hash text check (verified_hash is null or verified_hash ~ '^[0-9a-f]{64}$');
+alter table sites add column verified_at timestamptz;
+alter table sites add column verified_by uuid;
+update sites set verified_at = coalesce(published_at, now()), review_state = 'approved' where published_version > 0;
+grant update (review_state, review_hash, review_requested_at) on sites to app_runtime;
+
+create or replace function sites_guard() returns trigger language plpgsql as $$
+begin
+  if current_user = 'app_runtime' then
+    if old.status = 'suspended' and new.status <> 'suspended' then raise exception 'site is suspended by the platform' using errcode = '42501'; end if;
+    if new.status = 'suspended' and old.status <> 'suspended' then raise exception 'only the platform can suspend a site' using errcode = '42501'; end if;
+    if new.review_state in ('approved','rejected') and new.review_state is distinct from old.review_state then
+      raise exception 'only the platform reviews sites' using errcode = '42501'; end if;
+    if new.status = 'published' and old.status <> 'published' and new.verified_at is null then
+      raise exception 'site has not been verified by the platform' using errcode = '42501'; end if;
+  end if;
+  return new;
+end $$;
+`;
+
 export const MIGRATIONS: Migration[] = [
   { id: '0001_core', sql: m0001_core },
   { id: '0002_merchandising', sql: m0002_merchandising },
@@ -1480,4 +1510,5 @@ export const MIGRATIONS: Migration[] = [
   { id: '0015_sites', sql: m0015_sites },
   { id: '0016_site_blocks', sql: m0016_site_blocks },
   { id: '0017_retention', sql: m0017_retention },
+  { id: '0018_site_review', sql: m0018_site_review },
 ];
