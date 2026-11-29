@@ -124,7 +124,7 @@ export function Footer() {
         </nav>
         <nav aria-label="購物工具">
           <h3>購物工具</h3>
-          <Link href="/compare">商品比較器</Link><Link href="/tools/budget">預算計算</Link><Link href="/tools/pc-builder">PC 配備搭配器</Link><Link href="/tools/gifts">送禮推薦</Link><Link href="/deals">優惠探索</Link><Link href="/calendar">購物節日曆</Link><Link href="/wishlist">願望清單</Link>
+          <Link href="/compare">商品比較器</Link><Link href="/tools/budget">預算計算</Link><Link href="/tools/pc-builder">PC 配備搭配器</Link><Link href="/tools/gifts">送禮推薦</Link><Link href="/tools/advisor">AI 購物顧問</Link><Link href="/deals">優惠探索</Link><Link href="/calendar">購物節日曆</Link><Link href="/wishlist">願望清單</Link>
         </nav>
         <nav aria-label="關於">
           <h3>關於 SnowRealm</h3>

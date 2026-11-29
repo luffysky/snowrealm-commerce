@@ -27,7 +27,7 @@ export const MODULES: ModuleManifest[] = [
     migration: '0001_core', marketFlags: ['price_display'], rollback: 'set products.status=archived' },
   { ...base, id: 'tools', version: '0.1.0', status: 'enabled', phase: 'P1', owner: 'C',
     dependencies: [{ id: 'catalog', range: '^0.1' }, { id: 'markets', range: '^0.1' }],
-    routes: ['POST /v1/tools/compare', 'POST /v1/tools/total-cost'], permissions: [], entitlements: ['compare.max_items'],
+    routes: ['POST /v1/tools/compare', 'POST /v1/tools/total-cost', 'POST /v1/tools/advisor'], permissions: [], entitlements: ['compare.max_items'],
     events: none, rollback: 'disable tool registration' },
   { ...base, id: 'affiliate', version: '0.1.0', status: 'enabled', phase: 'P1', owner: 'G',
     dependencies: [{ id: 'catalog', range: '^0.1' }, { id: 'tenancy', range: '^0.1' }, { id: 'aegis', range: '^0.1' }],

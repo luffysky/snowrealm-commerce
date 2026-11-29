@@ -25,6 +25,14 @@ describe('OpenAPI ↔ route handlers', () => {
   it('every implemented route is documented', () => {
     expect(implemented.filter((p) => !documented.has(p))).toEqual([]);
   });
+  it('the file is not corrupted: one paths/components section, no route listed twice, no cut-off quoted values', () => {
+    expect(spec.match(/^paths:$/gm)?.length).toBe(1);
+    expect(spec.match(/^components:$/gm)?.length).toBe(1);
+    const listed = [...spec.matchAll(/^ {2}(\/[^:]+):\s*$/gm)].map((m) => m[1]!);
+    expect(listed.length).toBe(new Set(listed).size);
+    const cut = spec.split('\n').filter((l) => /pattern: '[^']*$/.test(l) || /^\s*,/.test(l));
+    expect(cut).toEqual([]);
+  });
   it('every documented route is implemented', () => {
     expect([...documented].filter((p) => !implemented.includes(p))).toEqual([]);
   });

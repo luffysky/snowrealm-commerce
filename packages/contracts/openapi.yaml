@@ -53,13 +53,15 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/CompareRequest' }
       responses:
-        '200': { description: products[], spec_rows[], offers[], warnings[], rule_version }
+        '200': { description: 'products[], spec_rows[], offers[], warnings[], rule_version' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
         '429': { $ref: '#/components/responses/Problem' }
   /v1/tools/total-cost:
     post:
       tags: [public]
-      summary: Known total + explicit unknown fees per offer
+      summary: Known total + explicit unknown fees per offer (unknown fees are never counted as 0)
       requestBody:
         required: true
         content:
@@ -69,10 +71,12 @@ paths:
               required: [offer_ids, market]
               properties:
                 offer_ids: { type: array, items: { type: string, format: uuid }, minItems: 1, maxItems: 20 }
-                market: { type: string }
+                market: { type: string, pattern: '^[A-Z]{2}$' }
       responses:
-        '200': { description: lines[] (known_total_minor, unknown[], is_complete), warnings[] }
+        '200': { description: 'lines[] (known_total_minor, unknown[], is_complete), warnings[]' }
+        '400': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
   /v1/tools/pc/check:
     post:
       tags: [public]
@@ -115,26 +119,18 @@ paths:
               type: object
               required: [market, currency, budget, items]
               properties:
-                market: { type: string }
+                market: { type: string, pattern: '^[A-Z]{2}$' }
                 currency: { type: string, enum: [TWD] }
-                budget: { type: string, pattern: '^\d{1,9}    post:
-      tags: [public]
-      summary: Record an outbound click (no PII)
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [link_id, placement, market]
-              properties:
-                link_id: { type: string, format: uuid }
-                placement: { type: string, pattern: '^[a-z0-9_-]{1,32}$' }
-                market: { type: string }
-                consent: { type: string, enum: [granted, denied, not_required] }
+                budget: { type: string, pattern: '^\d{1,9}$', description: integer amount in major units }
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 6
+                  items: { type: object, required: [category, quantity], properties: { category: { type: string, pattern: '^[a-z0-9-]{1,64}$' }, quantity: { type: integer, minimum: 1, maximum: 5 } } }
       responses:
-        '202': { description: accepted }
-        '404': { $ref: '#/components/responses/Problem' }
+        '200': { description: ok }
+        '400': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
   /go/{linkId}:
     get:
       tags: [public]
@@ -194,6 +190,8 @@ paths:
       summary: Create an article draft (v1)
       security: [{ session: [] }]
       x-permission: content:edit
+      parameters:
+        - { in: query, name: workspace, schema: { type: string }, description: tenant slug of one of the caller's memberships }
       requestBody:
         required: true
         content:
@@ -202,55 +200,19 @@ paths:
               type: object
               required: [slug, title]
               properties:
-                slug: { type: string, pattern: '^[a-z0-9][a-z0-9-]{1,80}  securitySchemes:
-    session:
-      type: apiKey
-      in: cookie
-      name: sr_dev_subject
-      description: DEV ONLY. Production = SnowRealm Identity OIDC bearer (BLOCKED, SR-002).
-  schemas:
-    Block:
-      description: Structured, HTML-free article block
-      oneOf:
-        - { type: object, required: [type, text], properties: { type: { const: p }, text: { type: string, maxLength: 2000 } } }
-        - { type: object, required: [type, text], properties: { type: { const: h2 }, text: { type: string, maxLength: 120 } } }
-        - { type: object, required: [type, items], properties: { type: { const: list }, items: { type: array, items: { type: string } } } }
-        - { type: object, required: [type, text], properties: { type: { const: tip }, text: { type: string, maxLength: 600 } } }
-        - { type: object, required: [type, product_id], properties: { type: { const: product }, product_id: { type: string, format: uuid }, note: { type: string } } }
-    CompareRequest:
-      type: object
-      required: [variant_ids, market]
-      properties:
-        variant_ids: { type: array, items: { type: string, format: uuid }, minItems: 2, maxItems: 20 }
-        market: { type: string, pattern: '^[A-Z]{2}$' }
-        currency: { type: string, minLength: 3, maxLength: 3 }
-    Problem:
-      type: object
-      required: [type, title, status, code, request_id]
-      properties:
-        type: { type: string }
-        title: { type: string }
-        status: { type: integer }
-        code: { type: string, enum: [bad_request, unauthenticated, forbidden, not_found, conflict, rule_violation, rate_limited, unavailable] }
-        detail: { type: string }
-        request_id: { type: string }
-        errors: { type: array, items: { type: object, properties: { path: { type: string }, message: { type: string } } } }
-  responses:
-    Problem:
-      description: RFC 9457 problem details
-      content:
-        application/problem+json:
-          schema: { $ref: '#/components/schemas/Problem' }
- }
+                slug: { type: string, pattern: '^[a-z0-9][a-z0-9-]{1,80}$' }
                 title: { type: string, maxLength: 120 }
                 excerpt: { type: string, maxLength: 300 }
                 blocks: { type: array, items: { $ref: '#/components/schemas/Block' } }
-                body_text: { type: string, description: authoring syntax, alternative to blocks }
-                category_slug: { type: string, nullable: true }
+                body_text: { type: string, maxLength: 50000, description: authoring syntax, alternative to blocks }
+                category_slug: { type: [string, 'null'] }
       responses:
         '201': { description: created }
         '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
   /v1/articles/{ref}:
     get:
       tags: [public]
@@ -300,47 +262,6 @@ paths:
       tags: [public]
       summary: Plain-text site map for AI crawlers (GEO)
       responses: { '200': { description: text/plain } }
-components:
-  securitySchemes:
-    session:
-      type: apiKey
-      in: cookie
-      name: sr_dev_subject
-      description: DEV ONLY. Production = SnowRealm Identity OIDC bearer (BLOCKED, SR-002).
-  schemas:
-    CompareRequest:
-      type: object
-      required: [variant_ids, market]
-      properties:
-        variant_ids: { type: array, items: { type: string, format: uuid }, minItems: 2, maxItems: 20 }
-        market: { type: string, pattern: '^[A-Z]{2}$' }
-        currency: { type: string, minLength: 3, maxLength: 3 }
-    Problem:
-      type: object
-      required: [type, title, status, code, request_id]
-      properties:
-        type: { type: string }
-        title: { type: string }
-        status: { type: integer }
-        code: { type: string, enum: [bad_request, unauthenticated, forbidden, not_found, conflict, rule_violation, rate_limited, unavailable] }
-        detail: { type: string }
-        request_id: { type: string }
-        errors: { type: array, items: { type: object, properties: { path: { type: string }, message: { type: string } } } }
-  responses:
-    Problem:
-      description: RFC 9457 problem details
-      content:
-        application/problem+json:
-          schema: { $ref: '#/components/schemas/Problem' }
-, description: integer amount in major units }
-                items:
-                  type: array
-                  minItems: 1
-                  maxItems: 6
-                  items: { type: object, required: [category, quantity], properties: { category: { type: string }, quantity: { type: integer, minimum: 1, maximum: 5 } } }
-      responses:
-        '200': { description: ok }
-        '400': { $ref: '#/components/responses/Problem' }
   /art/{file}:
     get:
       tags: [public]
@@ -403,6 +324,26 @@ components:
         - { in: query, name: category, schema: { type: string } }
         - { in: query, name: sort, schema: { type: string, enum: [ending, saving, newest] } }
       responses: { '200': { description: ok } }
+  /v1/tools/advisor:
+    post:
+      tags: [public]
+      summary: T04 — basic shopping advisor (rule-based). Plain-language need → up to 5 picks with reasons, sources, unknown specs/fees. Never ranked by commission; the text is not stored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [market, text]
+              properties:
+                market: { type: string }
+                text: { type: string, minLength: 2, maxLength: 300 }
+      responses:
+        '200': { description: 'understood need, picks (max 5), notes, clarify questions; mode=rules, cost_minor=0' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
   /v1/tools/gifts:
     post:
       tags: [public]
@@ -416,420 +357,15 @@ components:
               additionalProperties: false
               required: [market, occasion, budget_max]
               properties:
-                market: { type: string }
+                market: { type: string, pattern: '^[A-Z]{2}$' }
                 occasion: { type: string, enum: [birthday, graduation, housewarming, thanks, holiday, exchange] }
                 interests: { type: array, maxItems: 5, items: { type: string } }
-                budget_min: { type: string, pattern: '^\d{1,9}    post:
-      tags: [public]
-      summary: Record an outbound click (no PII)
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [link_id, placement, market]
-              properties:
-                link_id: { type: string, format: uuid }
-                placement: { type: string, pattern: '^[a-z0-9_-]{1,32}$' }
-                market: { type: string }
-                consent: { type: string, enum: [granted, denied, not_required] }
+                budget_min: { type: string, pattern: '^\d{1,9}$', default: '0', description: major units }
+                budget_max: { type: string, pattern: '^\d{1,9}$', description: major units }
       responses:
-        '202': { description: accepted }
-        '404': { $ref: '#/components/responses/Problem' }
-  /go/{linkId}:
-    get:
-      tags: [public]
-      summary: Outbound redirect to a stored, active link destination (records click)
-      parameters:
-        - { in: path, name: linkId, required: true, schema: { type: string, format: uuid } }
-        - { in: query, name: p, schema: { type: string }, description: placement }
-        - { in: query, name: m, schema: { type: string }, description: market }
-      responses:
-        '302': { description: redirect to the link owner's original affiliate URL }
-        '404': { description: unknown/disabled link or closed market }
-  /v1/affiliate/imports:
-    post:
-      tags: [tenant]
-      summary: Import a provider report (idempotent by file hash; all-or-nothing)
-      security: [{ session: [] }]
-      x-permission: affiliate:import
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [account_id, period_start, period_end, report_csv]
-              properties:
-                account_id: { type: string, format: uuid }
-                period_start: { type: string, format: date }
-                period_end: { type: string, format: date }
-                report_csv: { type: string }
-      responses:
-        '201': { description: imported }
-        '200': { description: same file already imported — nothing counted }
-        '401': { $ref: '#/components/responses/Problem' }
-        '403': { $ref: '#/components/responses/Problem' }
-        '404': { $ref: '#/components/responses/Problem' }
-        '422': { $ref: '#/components/responses/Problem' }
-  /v1/analytics/affiliate:
-    get:
-      tags: [tenant]
-      summary: Clicks / conversions / commission (separate, per currency, unknown bucket)
-      security: [{ session: [] }]
-      x-permission: analytics:read
-      responses:
-        '200': { description: ok }
-        '401': { $ref: '#/components/responses/Problem' }
-        '403': { $ref: '#/components/responses/Problem' }
-  /v1/articles:
-    get:
-      tags: [public]
-      summary: Official journal — official articles + creator articles that passed official review
-      parameters:
-        - { in: query, name: category, schema: { type: string } }
-        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
-      responses: { '200': { description: ok } }
-    post:
-      tags: [tenant]
-      summary: Create an article draft (v1)
-      security: [{ session: [] }]
-      x-permission: content:edit
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [slug, title]
-              properties:
-                slug: { type: string, pattern: '^[a-z0-9][a-z0-9-]{1,80}  securitySchemes:
-    session:
-      type: apiKey
-      in: cookie
-      name: sr_dev_subject
-      description: DEV ONLY. Production = SnowRealm Identity OIDC bearer (BLOCKED, SR-002).
-  schemas:
-    Block:
-      description: Structured, HTML-free article block
-      oneOf:
-        - { type: object, required: [type, text], properties: { type: { const: p }, text: { type: string, maxLength: 2000 } } }
-        - { type: object, required: [type, text], properties: { type: { const: h2 }, text: { type: string, maxLength: 120 } } }
-        - { type: object, required: [type, items], properties: { type: { const: list }, items: { type: array, items: { type: string } } } }
-        - { type: object, required: [type, text], properties: { type: { const: tip }, text: { type: string, maxLength: 600 } } }
-        - { type: object, required: [type, product_id], properties: { type: { const: product }, product_id: { type: string, format: uuid }, note: { type: string } } }
-    CompareRequest:
-      type: object
-      required: [variant_ids, market]
-      properties:
-        variant_ids: { type: array, items: { type: string, format: uuid }, minItems: 2, maxItems: 20 }
-        market: { type: string, pattern: '^[A-Z]{2}$' }
-        currency: { type: string, minLength: 3, maxLength: 3 }
-    Problem:
-      type: object
-      required: [type, title, status, code, request_id]
-      properties:
-        type: { type: string }
-        title: { type: string }
-        status: { type: integer }
-        code: { type: string, enum: [bad_request, unauthenticated, forbidden, not_found, conflict, rule_violation, rate_limited, unavailable] }
-        detail: { type: string }
-        request_id: { type: string }
-        errors: { type: array, items: { type: object, properties: { path: { type: string }, message: { type: string } } } }
-  responses:
-    Problem:
-      description: RFC 9457 problem details
-      content:
-        application/problem+json:
-          schema: { $ref: '#/components/schemas/Problem' }
- }
-                title: { type: string, maxLength: 120 }
-                excerpt: { type: string, maxLength: 300 }
-                blocks: { type: array, items: { $ref: '#/components/schemas/Block' } }
-                body_text: { type: string, description: authoring syntax, alternative to blocks }
-                category_slug: { type: string, nullable: true }
-      responses:
-        '201': { description: created }
+        '200': { description: 'ideas[] with reasons, relaxed, rule_version' }
         '400': { $ref: '#/components/responses/Problem' }
-        '409': { $ref: '#/components/responses/Problem' }
-  /v1/articles/{ref}:
-    get:
-      tags: [public]
-      summary: Published version of an article (drafts are never visible)
-      parameters:
-        - { in: path, name: ref, required: true, schema: { type: string }, description: article slug }
-        - { in: query, name: site, schema: { type: string, default: snowrealm-official }, description: tenant slug }
-      responses:
-        '200': { description: ok }
-        '404': { $ref: '#/components/responses/Problem' }
-  /v1/articles/{ref}/{action}:
-    post:
-      tags: [tenant]
-      summary: versions (save new version, base_version required) | submit | reject | approve | publish | schedule | unschedule | archive
-      description: Approval is bound to the content hash; publishing content that differs from the approved version returns 409.
-      security: [{ session: [] }]
-      x-permission: content:edit / content:publish
-      parameters:
-        - { in: path, name: ref, required: true, schema: { type: string, format: uuid } }
-        - { in: path, name: action, required: true, schema: { type: string, enum: [versions, submit, reject, approve, publish, schedule, unschedule, archive] } }
-      responses:
-        '200': { description: ok }
-        '403': { $ref: '#/components/responses/Problem' }
-        '409': { $ref: '#/components/responses/Problem' }
-        '422': { $ref: '#/components/responses/Problem' }
-  /api/cron/publish-scheduled:
-    get:
-      tags: [internal]
-      summary: Publish due scheduled articles (Vercel Cron). Requires Authorization Bearer CRON_SECRET; fails closed when unset.
-      responses:
-        '200': { description: ids published in this run }
-        '401': { description: missing or wrong secret }
-  /llms.txt:
-    get:
-      tags: [public]
-      summary: Plain-text site map for AI crawlers (GEO)
-      responses: { '200': { description: text/plain } }
-components:
-  securitySchemes:
-    session:
-      type: apiKey
-      in: cookie
-      name: sr_dev_subject
-      description: DEV ONLY. Production = SnowRealm Identity OIDC bearer (BLOCKED, SR-002).
-  schemas:
-    CompareRequest:
-      type: object
-      required: [variant_ids, market]
-      properties:
-        variant_ids: { type: array, items: { type: string, format: uuid }, minItems: 2, maxItems: 20 }
-        market: { type: string, pattern: '^[A-Z]{2}$' }
-        currency: { type: string, minLength: 3, maxLength: 3 }
-    Problem:
-      type: object
-      required: [type, title, status, code, request_id]
-      properties:
-        type: { type: string }
-        title: { type: string }
-        status: { type: integer }
-        code: { type: string, enum: [bad_request, unauthenticated, forbidden, not_found, conflict, rule_violation, rate_limited, unavailable] }
-        detail: { type: string }
-        request_id: { type: string }
-        errors: { type: array, items: { type: object, properties: { path: { type: string }, message: { type: string } } } }
-  responses:
-    Problem:
-      description: RFC 9457 problem details
-      content:
-        application/problem+json:
-          schema: { $ref: '#/components/schemas/Problem' }
- }
-                budget_max: { type: string, pattern: '^\d{1,9}    post:
-      tags: [public]
-      summary: Record an outbound click (no PII)
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [link_id, placement, market]
-              properties:
-                link_id: { type: string, format: uuid }
-                placement: { type: string, pattern: '^[a-z0-9_-]{1,32}$' }
-                market: { type: string }
-                consent: { type: string, enum: [granted, denied, not_required] }
-      responses:
-        '202': { description: accepted }
-        '404': { $ref: '#/components/responses/Problem' }
-  /go/{linkId}:
-    get:
-      tags: [public]
-      summary: Outbound redirect to a stored, active link destination (records click)
-      parameters:
-        - { in: path, name: linkId, required: true, schema: { type: string, format: uuid } }
-        - { in: query, name: p, schema: { type: string }, description: placement }
-        - { in: query, name: m, schema: { type: string }, description: market }
-      responses:
-        '302': { description: redirect to the link owner's original affiliate URL }
-        '404': { description: unknown/disabled link or closed market }
-  /v1/affiliate/imports:
-    post:
-      tags: [tenant]
-      summary: Import a provider report (idempotent by file hash; all-or-nothing)
-      security: [{ session: [] }]
-      x-permission: affiliate:import
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [account_id, period_start, period_end, report_csv]
-              properties:
-                account_id: { type: string, format: uuid }
-                period_start: { type: string, format: date }
-                period_end: { type: string, format: date }
-                report_csv: { type: string }
-      responses:
-        '201': { description: imported }
-        '200': { description: same file already imported — nothing counted }
-        '401': { $ref: '#/components/responses/Problem' }
-        '403': { $ref: '#/components/responses/Problem' }
-        '404': { $ref: '#/components/responses/Problem' }
-        '422': { $ref: '#/components/responses/Problem' }
-  /v1/analytics/affiliate:
-    get:
-      tags: [tenant]
-      summary: Clicks / conversions / commission (separate, per currency, unknown bucket)
-      security: [{ session: [] }]
-      x-permission: analytics:read
-      responses:
-        '200': { description: ok }
-        '401': { $ref: '#/components/responses/Problem' }
-        '403': { $ref: '#/components/responses/Problem' }
-  /v1/articles:
-    get:
-      tags: [public]
-      summary: Official journal — official articles + creator articles that passed official review
-      parameters:
-        - { in: query, name: category, schema: { type: string } }
-        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
-      responses: { '200': { description: ok } }
-    post:
-      tags: [tenant]
-      summary: Create an article draft (v1)
-      security: [{ session: [] }]
-      x-permission: content:edit
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [slug, title]
-              properties:
-                slug: { type: string, pattern: '^[a-z0-9][a-z0-9-]{1,80}  securitySchemes:
-    session:
-      type: apiKey
-      in: cookie
-      name: sr_dev_subject
-      description: DEV ONLY. Production = SnowRealm Identity OIDC bearer (BLOCKED, SR-002).
-  schemas:
-    Block:
-      description: Structured, HTML-free article block
-      oneOf:
-        - { type: object, required: [type, text], properties: { type: { const: p }, text: { type: string, maxLength: 2000 } } }
-        - { type: object, required: [type, text], properties: { type: { const: h2 }, text: { type: string, maxLength: 120 } } }
-        - { type: object, required: [type, items], properties: { type: { const: list }, items: { type: array, items: { type: string } } } }
-        - { type: object, required: [type, text], properties: { type: { const: tip }, text: { type: string, maxLength: 600 } } }
-        - { type: object, required: [type, product_id], properties: { type: { const: product }, product_id: { type: string, format: uuid }, note: { type: string } } }
-    CompareRequest:
-      type: object
-      required: [variant_ids, market]
-      properties:
-        variant_ids: { type: array, items: { type: string, format: uuid }, minItems: 2, maxItems: 20 }
-        market: { type: string, pattern: '^[A-Z]{2}$' }
-        currency: { type: string, minLength: 3, maxLength: 3 }
-    Problem:
-      type: object
-      required: [type, title, status, code, request_id]
-      properties:
-        type: { type: string }
-        title: { type: string }
-        status: { type: integer }
-        code: { type: string, enum: [bad_request, unauthenticated, forbidden, not_found, conflict, rule_violation, rate_limited, unavailable] }
-        detail: { type: string }
-        request_id: { type: string }
-        errors: { type: array, items: { type: object, properties: { path: { type: string }, message: { type: string } } } }
-  responses:
-    Problem:
-      description: RFC 9457 problem details
-      content:
-        application/problem+json:
-          schema: { $ref: '#/components/schemas/Problem' }
- }
-                title: { type: string, maxLength: 120 }
-                excerpt: { type: string, maxLength: 300 }
-                blocks: { type: array, items: { $ref: '#/components/schemas/Block' } }
-                body_text: { type: string, description: authoring syntax, alternative to blocks }
-                category_slug: { type: string, nullable: true }
-      responses:
-        '201': { description: created }
-        '400': { $ref: '#/components/responses/Problem' }
-        '409': { $ref: '#/components/responses/Problem' }
-  /v1/articles/{ref}:
-    get:
-      tags: [public]
-      summary: Published version of an article (drafts are never visible)
-      parameters:
-        - { in: path, name: ref, required: true, schema: { type: string }, description: article slug }
-        - { in: query, name: site, schema: { type: string, default: snowrealm-official }, description: tenant slug }
-      responses:
-        '200': { description: ok }
-        '404': { $ref: '#/components/responses/Problem' }
-  /v1/articles/{ref}/{action}:
-    post:
-      tags: [tenant]
-      summary: versions (save new version, base_version required) | submit | reject | approve | publish | schedule | unschedule | archive
-      description: Approval is bound to the content hash; publishing content that differs from the approved version returns 409.
-      security: [{ session: [] }]
-      x-permission: content:edit / content:publish
-      parameters:
-        - { in: path, name: ref, required: true, schema: { type: string, format: uuid } }
-        - { in: path, name: action, required: true, schema: { type: string, enum: [versions, submit, reject, approve, publish, schedule, unschedule, archive] } }
-      responses:
-        '200': { description: ok }
-        '403': { $ref: '#/components/responses/Problem' }
-        '409': { $ref: '#/components/responses/Problem' }
-        '422': { $ref: '#/components/responses/Problem' }
-  /api/cron/publish-scheduled:
-    get:
-      tags: [internal]
-      summary: Publish due scheduled articles (Vercel Cron). Requires Authorization Bearer CRON_SECRET; fails closed when unset.
-      responses:
-        '200': { description: ids published in this run }
-        '401': { description: missing or wrong secret }
-  /llms.txt:
-    get:
-      tags: [public]
-      summary: Plain-text site map for AI crawlers (GEO)
-      responses: { '200': { description: text/plain } }
-components:
-  securitySchemes:
-    session:
-      type: apiKey
-      in: cookie
-      name: sr_dev_subject
-      description: DEV ONLY. Production = SnowRealm Identity OIDC bearer (BLOCKED, SR-002).
-  schemas:
-    CompareRequest:
-      type: object
-      required: [variant_ids, market]
-      properties:
-        variant_ids: { type: array, items: { type: string, format: uuid }, minItems: 2, maxItems: 20 }
-        market: { type: string, pattern: '^[A-Z]{2}$' }
-        currency: { type: string, minLength: 3, maxLength: 3 }
-    Problem:
-      type: object
-      required: [type, title, status, code, request_id]
-      properties:
-        type: { type: string }
-        title: { type: string }
-        status: { type: integer }
-        code: { type: string, enum: [bad_request, unauthenticated, forbidden, not_found, conflict, rule_violation, rate_limited, unavailable] }
-        detail: { type: string }
-        request_id: { type: string }
-        errors: { type: array, items: { type: object, properties: { path: { type: string }, message: { type: string } } } }
-  responses:
-    Problem:
-      description: RFC 9457 problem details
-      content:
-        application/problem+json:
-          schema: { $ref: '#/components/schemas/Problem' }
- }
-      responses:
-        '200': { description: ok }
-        '400': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
   /sw.js:
     get:
       tags: [public]
@@ -854,74 +390,8 @@ components:
       responses:
         '202': { description: accepted }
         '404': { $ref: '#/components/responses/Problem' }
-  /go/{linkId}:
-    get:
-      tags: [public]
-      summary: Outbound redirect to a stored, active link destination (records click)
-      parameters:
-        - { in: path, name: linkId, required: true, schema: { type: string, format: uuid } }
-        - { in: query, name: p, schema: { type: string }, description: placement }
-        - { in: query, name: m, schema: { type: string }, description: market }
-      responses:
-        '302': { description: redirect to the link owner's original affiliate URL }
-        '404': { description: unknown/disabled link or closed market }
-  /v1/affiliate/imports:
-    post:
-      tags: [tenant]
-      summary: Import a provider report (idempotent by file hash; all-or-nothing)
-      security: [{ session: [] }]
-      x-permission: affiliate:import
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [account_id, period_start, period_end, report_csv]
-              properties:
-                account_id: { type: string, format: uuid }
-                period_start: { type: string, format: date }
-                period_end: { type: string, format: date }
-                report_csv: { type: string }
-      responses:
-        '201': { description: imported }
-        '200': { description: same file already imported — nothing counted }
-        '401': { $ref: '#/components/responses/Problem' }
-        '403': { $ref: '#/components/responses/Problem' }
-        '404': { $ref: '#/components/responses/Problem' }
-        '422': { $ref: '#/components/responses/Problem' }
-  /v1/analytics/affiliate:
-    get:
-      tags: [tenant]
-      summary: Clicks / conversions / commission (separate, per currency, unknown bucket)
-      security: [{ session: [] }]
-      x-permission: analytics:read
-      responses:
-        '200': { description: ok }
-        '401': { $ref: '#/components/responses/Problem' }
-        '403': { $ref: '#/components/responses/Problem' }
-  /v1/articles:
-    get:
-      tags: [public]
-      summary: Official journal — official articles + creator articles that passed official review
-      parameters:
-        - { in: query, name: category, schema: { type: string } }
-        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
-      responses: { '200': { description: ok } }
-    post:
-      tags: [tenant]
-      summary: Create an article draft (v1)
-      security: [{ session: [] }]
-      x-permission: content:edit
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [slug, title]
-              properties:
-                slug: { type: string, pattern: '^[a-z0-9][a-z0-9-]{1,80}  securitySchemes:
+components:
+  securitySchemes:
     session:
       type: apiKey
       in: cookie
@@ -934,87 +404,10 @@ components:
         - { type: object, required: [type, text], properties: { type: { const: p }, text: { type: string, maxLength: 2000 } } }
         - { type: object, required: [type, text], properties: { type: { const: h2 }, text: { type: string, maxLength: 120 } } }
         - { type: object, required: [type, items], properties: { type: { const: list }, items: { type: array, items: { type: string } } } }
+        - { type: object, required: [type, text], properties: { type: { const: h3 }, text: { type: string, maxLength: 120 } } }
         - { type: object, required: [type, text], properties: { type: { const: tip }, text: { type: string, maxLength: 600 } } }
+        - { type: object, required: [type, variant, text], properties: { type: { const: callout }, variant: { enum: [info, warn, success] }, text: { type: string, maxLength: 600 } } }
         - { type: object, required: [type, product_id], properties: { type: { const: product }, product_id: { type: string, format: uuid }, note: { type: string } } }
-    CompareRequest:
-      type: object
-      required: [variant_ids, market]
-      properties:
-        variant_ids: { type: array, items: { type: string, format: uuid }, minItems: 2, maxItems: 20 }
-        market: { type: string, pattern: '^[A-Z]{2}$' }
-        currency: { type: string, minLength: 3, maxLength: 3 }
-    Problem:
-      type: object
-      required: [type, title, status, code, request_id]
-      properties:
-        type: { type: string }
-        title: { type: string }
-        status: { type: integer }
-        code: { type: string, enum: [bad_request, unauthenticated, forbidden, not_found, conflict, rule_violation, rate_limited, unavailable] }
-        detail: { type: string }
-        request_id: { type: string }
-        errors: { type: array, items: { type: object, properties: { path: { type: string }, message: { type: string } } } }
-  responses:
-    Problem:
-      description: RFC 9457 problem details
-      content:
-        application/problem+json:
-          schema: { $ref: '#/components/schemas/Problem' }
- }
-                title: { type: string, maxLength: 120 }
-                excerpt: { type: string, maxLength: 300 }
-                blocks: { type: array, items: { $ref: '#/components/schemas/Block' } }
-                body_text: { type: string, description: authoring syntax, alternative to blocks }
-                category_slug: { type: string, nullable: true }
-      responses:
-        '201': { description: created }
-        '400': { $ref: '#/components/responses/Problem' }
-        '409': { $ref: '#/components/responses/Problem' }
-  /v1/articles/{ref}:
-    get:
-      tags: [public]
-      summary: Published version of an article (drafts are never visible)
-      parameters:
-        - { in: path, name: ref, required: true, schema: { type: string }, description: article slug }
-        - { in: query, name: site, schema: { type: string, default: snowrealm-official }, description: tenant slug }
-      responses:
-        '200': { description: ok }
-        '404': { $ref: '#/components/responses/Problem' }
-  /v1/articles/{ref}/{action}:
-    post:
-      tags: [tenant]
-      summary: versions (save new version, base_version required) | submit | reject | approve | publish | schedule | unschedule | archive
-      description: Approval is bound to the content hash; publishing content that differs from the approved version returns 409.
-      security: [{ session: [] }]
-      x-permission: content:edit / content:publish
-      parameters:
-        - { in: path, name: ref, required: true, schema: { type: string, format: uuid } }
-        - { in: path, name: action, required: true, schema: { type: string, enum: [versions, submit, reject, approve, publish, schedule, unschedule, archive] } }
-      responses:
-        '200': { description: ok }
-        '403': { $ref: '#/components/responses/Problem' }
-        '409': { $ref: '#/components/responses/Problem' }
-        '422': { $ref: '#/components/responses/Problem' }
-  /api/cron/publish-scheduled:
-    get:
-      tags: [internal]
-      summary: Publish due scheduled articles (Vercel Cron). Requires Authorization Bearer CRON_SECRET; fails closed when unset.
-      responses:
-        '200': { description: ids published in this run }
-        '401': { description: missing or wrong secret }
-  /llms.txt:
-    get:
-      tags: [public]
-      summary: Plain-text site map for AI crawlers (GEO)
-      responses: { '200': { description: text/plain } }
-components:
-  securitySchemes:
-    session:
-      type: apiKey
-      in: cookie
-      name: sr_dev_subject
-      description: DEV ONLY. Production = SnowRealm Identity OIDC bearer (BLOCKED, SR-002).
-  schemas:
     CompareRequest:
       type: object
       required: [variant_ids, market]

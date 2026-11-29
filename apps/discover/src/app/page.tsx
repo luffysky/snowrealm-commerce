@@ -73,7 +73,7 @@ const TOOL_TILES = [
   { icon: BadgePercent, name: '優惠探索', sub: '有期限・過期下架', href: '/deals' },
   { icon: Wallet, name: '購物預算計算器', sub: '控管預算・最佳搭配', href: '/tools/budget' },
   { icon: Cpu, name: 'PC 配備搭配器', sub: '組裝清單・相容性檢查', href: '/tools/pc-builder' },
-  { icon: Wand2, name: 'AI 購物顧問', sub: '依需求給出建議', href: null },
+  { icon: Wand2, name: 'AI 購物顧問', sub: '依需求給出建議', href: '/tools/advisor' },
   { icon: Gift, name: '送禮推薦', sub: '場合・興趣・預算', href: '/tools/gifts' },
 ];
 
@@ -115,7 +115,7 @@ export default async function Home() {
         <Link href="/tools/budget"><Wallet size={28} aria-hidden="true" /><span><b>預算計算</b><small>三種組合・總成本</small></span></Link>
         <Link href="/tools/pc-builder"><Cpu size={28} aria-hidden="true" /><span><b>PC 配備搭配器</b><small>相容性檢查</small></span></Link>
         <Link href="/tools/gifts"><Gift size={28} aria-hidden="true" /><span><b>送禮推薦</b><small>不需個資</small></span></Link>
-        <div className="soon"><Sparkles size={28} aria-hidden="true" /><span><b>AI 購物顧問</b><small>即將推出</small></span></div>
+        <Link href="/tools/advisor"><Sparkles size={28} aria-hidden="true" /><span><b>AI 購物顧問</b><small>一句話說需求</small></span></Link>
       </div>
 
       <div className="wrap">

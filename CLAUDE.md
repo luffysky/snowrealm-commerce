@@ -38,6 +38,7 @@ Before reporting done, run: typecheck, test, build, scan:secrets. Also run e2e w
   - The dev DB is embedded PGlite in the OS temp dir. It must stay outside the repo, or the file watcher reloads in a loop.
   - During `next build`, each worker uses its own in-memory DB.
   - Delete `<temp>/snowrealm-commerce-dev/pglite` to reset it.
+  - If the dev page reloads in a loop with "HMR hash mismatch" (e.g. after an interrupted dev or e2e run), stop the dev server and delete `apps/discover/.next/dev` (stale Turbopack cache).
 - **Migrations**
   - They live in `packages/db/src/migrations.ts` and are append-only (`0001`…`0013`).
   - Every tenant table gets RLS with FORCE.

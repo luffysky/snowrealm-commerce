@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 
 const PAGES = [
   '/', '/search', '/search?category=laptops', '/compare', '/wishlist', '/deals',
-  '/tools/budget', '/tools/gifts', '/tools/pc-builder',
+  '/tools/budget', '/tools/gifts', '/tools/pc-builder', '/tools/advisor',
   '/journal', '/journal?q=露營', '/journal/snowrealm-official/laptop-buying-guide-2026', '/calendar', '/me', '/research/shopping-habits-2026', '/research/withdraw',
 ];
 
@@ -81,4 +81,24 @@ test('event delivery desk is closed to signed-out visitors and the cron endpoint
   await page.goto('/admin/outbox');
   await expect(page.getByText('需要官方工作空間的權限')).toBeVisible();
   expect((await page.request.get('/api/cron/dispatch-outbox')).status()).toBe(401);
+});
+
+test('advisor: a plain-language need gives picks with reasons, sources and unknowns; results pass axe', async ({ page }) => {
+  await page.goto('/tools/advisor', { waitUntil: 'networkidle' });
+  await page.getByLabel('你想買什麼？').fill('3 萬 5 以內、通勤用的輕薄筆電');
+  await page.getByRole('button', { name: '幫我挑' }).click();
+  await expect(page.getByText('我理解的需求')).toBeVisible();
+  await expect(page.getByText('類別：筆記型電腦')).toBeVisible();
+  const cards = page.locator('.gift-grid .pcard');
+  await expect(cards.first()).toBeVisible();
+  expect(await cards.count()).toBeLessThanOrEqual(5);
+  await expect(cards.first().getByText(/來源：/)).toBeVisible();
+  await expect(page.getByText(/不考慮佣金/)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).exclude('nextjs-portal').analyze();
+  expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes[0]?.target.join(' ')}`)).toEqual([]);
+  // an unclear request asks a question instead of guessing
+  await page.getByLabel('你想買什麼？').fill('推薦一下');
+  await page.getByRole('button', { name: '幫我挑' }).click();
+  await expect(page.getByText('想找哪一類商品？')).toBeVisible();
 });

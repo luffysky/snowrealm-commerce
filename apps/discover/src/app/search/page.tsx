@@ -158,7 +158,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                 <Link href="/tools/budget"><Wallet size={22} aria-hidden="true" /><span><b>購物預算計算器</b><small>設定預算・三種組合</small></span></Link>
                 <Link href="/tools/pc-builder"><Cpu size={22} aria-hidden="true" /><span><b>PC 配備搭配器</b><small>自訂組裝・檢查相容性</small></span></Link>
                 <Link href="/tools/gifts"><Gift size={22} aria-hidden="true" /><span><b>送禮推薦</b><small>依場合與預算</small></span></Link>
-                <div className="soon"><Sparkles size={22} aria-hidden="true" /><span><b>AI 購物顧問</b><small>即將推出</small></span></div>
+                <Link href="/tools/advisor"><Sparkles size={22} aria-hidden="true" /><span><b>AI 購物顧問</b><small>說需求・附理由與來源</small></span></Link>
               </div>
             </div>
             <div className="panel aside-box">
