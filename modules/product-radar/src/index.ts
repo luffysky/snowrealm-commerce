@@ -6,6 +6,11 @@ import type { Queryable } from '@sr/db';
 import { ProviderError, type AffiliateAdapter, type ProductQuery, type ProviderErrorCode, type RawOffer } from './adapter.ts';
 
 export * from './adapter.ts';
+export * from './score.ts';
+export * from './planner.ts';
+export * from './watchlists.ts';
+import { recomputeScores } from './watchlists.ts';
+import { RUBRIC_VERSION } from './score.ts';
 
 /**
  * Product Radar (Addendum V1.2.1, PR-002..PR-004A). Runs inside withTenant: seeds, offers, jobs and imports are the
@@ -131,6 +136,7 @@ export async function createSearchJob(q: Queryable, ctx: Ctx, input: SearchInput
   }
   const state = errors.length === 0 ? 'succeeded' : okProviders > 0 ? 'partial_success' : 'failed';
   await q.query(`update pr_search_jobs set state = $2, provider_errors = $3, result_count = $4, finished_at = now() where id = $1`, [jobId, state, JSON.stringify(errors), found]);
+  if (found) await recomputeScores(q, ctx);
   await audit(q, ctx, 'product_radar.search', `pr_search_jobs/${jobId}`);
   return { job_id: jobId, state, provider_errors: errors, result_count: found, reused: false };
 }
@@ -174,8 +180,12 @@ export interface OfferRow {
   id: string; provider_code: string; provider_name: string; provider_item_id: string; seed_code: string | null; title: string; brand: string | null; model: string | null;
   market: string; price_minor: string | null; currency: string | null; price_observed_at: string | null; stock_status: string; commission_rate: number | null;
   commission_verified: boolean; source_url: string | null; rights: string; origin: string; synthetic: boolean; fetched_at: string; expires_at: string | null;
+  /** creator-internal opportunity score (null = research candidate, coverage below 60%) */
+  score: number | null; coverage: number | null; score_reason: string | null;
 }
-export interface OfferFilter { keywords?: string; market?: string; provider?: string; minCommissionRate?: number | null; includeUnknownCommission?: boolean; cursor?: string | null; limit?: number }
+export interface OfferFilter { keywords?: string; market?: string; provider?: string; minCommissionRate?: number | null; includeUnknownCommission?: boolean;
+  /** budget in major units of the offer currency; unknown prices are kept unless includeUnknownPrice is false */
+  maxPrice?: number | null; includeUnknownPrice?: boolean; cursor?: string | null; limit?: number }
 
 /** Cursor-paged offers. Unknown commission is listed separately-able: kept unless the filter asks to drop unknowns. */
 export async function listOffers(q: Queryable, f: OfferFilter = {}): Promise<{ items: OfferRow[]; next_cursor: string | null }> {
@@ -184,17 +194,22 @@ export async function listOffers(q: Queryable, f: OfferFilter = {}): Promise<{ i
   if (f.cursor) { try { cur = JSON.parse(Buffer.from(f.cursor, 'base64url').toString()); } catch { throw new ProblemError('bad_request', 'bad cursor'); } }
   const kw = f.keywords?.trim() ? `%${f.keywords.trim().slice(0, 100)}%` : null;
   const min = f.minCommissionRate ?? null;
-  const rows = (await q.query<OfferRow & { commission_rate: string | null }>(
+  const rows = (await q.query<OfferRow & { commission_rate: string | null; score: string | null; coverage: string | null }>(
     `select o.id, o.provider_code, p.name as provider_name, o.provider_item_id, s.seed_code, o.title, o.brand, o.model, o.market, o.price_minor::text as price_minor, o.currency,
-            o.price_observed_at, o.stock_status, o.commission_rate, o.commission_verified, o.source_url, o.rights, o.origin, o.synthetic, o.fetched_at, o.expires_at
+            o.price_observed_at, o.stock_status, o.commission_rate, o.commission_verified, o.source_url, o.rights, o.origin, o.synthetic, o.fetched_at, o.expires_at,
+            sc.score, sc.coverage, sc.reason as score_reason
        from pr_offers o join pr_providers p on p.code = o.provider_code left join product_research_seeds s on s.id = o.seed_id
+       left join pr_opportunity_scores sc on sc.offer_id = o.id and sc.rubric_version = $9
       where ($1::text is null or o.title ilike $1 or o.brand ilike $1 or o.model ilike $1 or s.category ilike $1)
         and ($2::text is null or o.market = $2) and ($3::text is null or o.provider_code = $3)
         and ($4::numeric is null or o.commission_rate >= $4 or (o.commission_rate is null and $5))
         and ($6::timestamptz is null or (o.fetched_at, o.id) < ($6::timestamptz, $7::uuid))
+        and ($10::numeric is null or o.price_minor <= $10 * 100 or (o.price_minor is null and $11))
       order by o.fetched_at desc, o.id desc limit $8`,
-    [kw, f.market ?? null, f.provider ?? null, min, f.includeUnknownCommission !== false, cur?.t ?? null, cur?.id ?? null, limit + 1])).rows;
+    [kw, f.market ?? null, f.provider ?? null, min, f.includeUnknownCommission !== false, cur?.t ?? null, cur?.id ?? null, limit + 1, RUBRIC_VERSION,
+      f.maxPrice ?? null, f.includeUnknownPrice !== false])).rows;
   const page = rows.slice(0, limit).map((r) => ({ ...r, commission_rate: r.commission_rate === null ? null : Number(r.commission_rate),
+    score: r.score === null ? null : Number(r.score), coverage: r.coverage === null ? null : Number(r.coverage),
     price_observed_at: iso(r.price_observed_at), fetched_at: iso(r.fetched_at)!, expires_at: iso(r.expires_at) }));
   const last = page[page.length - 1];
   return { items: page, next_cursor: rows.length > limit && last ? Buffer.from(JSON.stringify({ t: last.fetched_at, id: last.id })).toString('base64url') : null };
@@ -272,6 +287,7 @@ export async function importOfferCsv(q: Queryable, ctx: Ctx, provider: string, t
   let imported = 0, duplicates = 0;
   for (const r of pv.valid) { if (await upsertOffer(q, ctx, provider, r, { origin: 'csv', importId })) imported++; else duplicates++; }
   await q.query(`update pr_imports set imported_count = $2, duplicate_count = $3 where id = $1`, [importId, imported, duplicates]);
+  if (imported) await recomputeScores(q, ctx, (await q.query<{ id: string }>(`select id from pr_offers where import_id = $1`, [importId])).rows.map((r) => r.id));
   await audit(q, ctx, 'product_radar.import', `pr_imports/${importId}`);
   return { import_id: importId, imported, duplicates, rejected: pv.rejected.length };
 }

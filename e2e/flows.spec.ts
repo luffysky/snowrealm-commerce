@@ -841,7 +841,7 @@ test('product radar: mock search with reasons for skipped providers, unknowns sh
   await expect(page.getByRole('status')).toContainText('蝦皮分潤（商品搜尋需要平台授權（尚未取得））');
   const card = page.locator('.radar-offers li', { hasText: '140W' });
   await expect(card).toContainText('合成測試資料');
-  await expect(card.locator('.unknown')).toHaveCount(3); // price, commission, stock: unknown, not 0
+  await expect(card.locator('.unknown')).toHaveCount(4); // price, commission, stock unknown (not 0) + research-candidate score
   await expect(card.getByRole('button', { name: /轉鏈/ })).toBeDisabled();
   await expect(page.getByText('PR-SEED-003・GaN 氮化鎵充電器')).toBeVisible();
   const axe = async (label: string) => {
@@ -875,4 +875,46 @@ test('product radar: mock search with reasons for skipped providers, unknowns sh
   expect((await page.request.get(`/api/v1/product-radar/jobs/${j.jobId}`)).status()).toBe(200);
   await page.goto('/dev/logout');
   expect((await page.request.get('/api/v1/product-radar/offers')).status()).toBe(401);
+});
+
+test('product radar PR-007: plan a sentence, batch add to a watchlist, evidence-backed score input, hand off to Copy Studio (synthetic is blocked); axe', async ({ page }) => {
+  const mark = Date.now().toString(36);
+  await page.goto('/dev/login?as=official&next=/admin/product-radar');
+  await page.goto('/admin/product-radar', { waitUntil: 'networkidle' });
+  await page.locator('#rp-s').fill('幫我找 3000 元以內的機械鍵盤，佣金 3% 以上');
+  await page.getByRole('button', { name: '解讀並搜尋' }).click();
+  await expect(page.getByText('預算 NT$3,000 以內')).toBeVisible();
+  await expect(page.locator('.radar-offers li')).not.toHaveCount(0);
+  await expect(page.locator('.radar-offers li').first()).toContainText('研究候選');
+  for (const c of await page.locator('input[name=offers]').all()) await c.check();
+  await page.locator('input[name=new_list]').fill(`鍵盤 ${mark}`);
+  await page.locator('input[name=tags]').fill('短影音');
+  await page.getByRole('button', { name: '加入候選清單' }).click();
+  await expect(page.getByRole('status')).toContainText(/已加入 \d+ 筆到候選清單/);
+  const list = page.locator('section.watchlist', { hasText: `鍵盤 ${mark}` });
+  const item = list.locator('.watch-items > li').first();
+  await item.locator('summary').click();
+  // evidence is required; then the input counts
+  await item.locator('input[name=value]').first().fill('80');
+  await item.locator('input[name=evidence]').first().fill(''); // the other project may have filled it for the same mock offer
+  await item.locator('form', { has: page.locator('input[name=factor][value=demand]') }).getByRole('button').click();
+  await expect(page.locator('.notice.err')).toContainText('請寫下依據');
+  const item2 = page.locator('section.watchlist', { hasText: `鍵盤 ${mark}` }).locator('.watch-items > li').first();
+  await item2.locator('summary').click();
+  await item2.locator('input[name=value]').first().fill('80');
+  await item2.locator('input[name=evidence]').first().fill('Market Radar 觀測 2026-11');
+  await item2.locator('form', { has: page.locator('input[name=factor][value=demand]') }).getByRole('button').click();
+  await expect(page.getByRole('status')).toContainText('已更新');
+  const after = page.locator('section.watchlist', { hasText: `鍵盤 ${mark}` }).locator('.watch-items > li').first();
+  await after.locator('summary').click();
+  await expect(after.locator('.score-table')).toContainText('本人提供（附證據）');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).exclude('nextjs-portal').analyze();
+  expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes[0]?.target.join(' ')}`)).toEqual([]);
+  // hand-off: a synthetic offer becomes a practice draft the Guardian blocks
+  await after.getByRole('button', { name: /產生文案草稿/ }).click();
+  await page.waitForURL(/\/admin\/copy\/[0-9a-f-]{36}/);
+  await expect(page.locator('textarea[name=body]')).toHaveValue(/【合成測試資料】/);
+  await expect(page.locator('.copy-checks li.is-err', { hasText: '合成測試資料' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /必須修正/ })).toBeDisabled();
 });

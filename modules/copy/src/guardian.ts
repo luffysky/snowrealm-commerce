@@ -93,6 +93,8 @@ export function checkCopy(i: CheckInput): CopyCheck[] {
   add('originality', '原創性（工作空間內比對）', best >= 0.85 ? 'warn' : 'pass',
     best >= 0.85 ? `和「${bestTitle}」相似度 ${Math.round(best * 100)}%，請確認不是重複內容。` : `與既有文案最高相似度 ${Math.round(best * 100)}%。外部抄襲比對需要另外的服務，尚未接上。`);
 
+  // 9. drafts built from Product Radar mock data are practice only
+  if (body.includes('【合成測試資料】')) add('synthetic_data', '合成測試資料', 'block', '這份草稿使用模擬平台的合成資料，不能核准或公開。請改用本人帳號取得、附來源的商品資料。');
   if (!body.trim()) add('empty', '內容', 'block', '內容是空的。');
   return out;
 }

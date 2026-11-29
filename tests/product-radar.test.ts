@@ -143,3 +143,104 @@ describe('product radar', () => {
     expect((await withTenant(db, B, (q) => listOffers(q))).items).toHaveLength(2);
   });
 });
+
+describe('product radar PR-007: scores, planner, watchlists, Copy Studio hand-off', () => {
+  let db: Db;
+  beforeEach(async () => { db = await freshDb(); });
+  const NOW = new Date('2026-11-30T00:00:00Z');
+  const base = { price_minor: 129000n, currency: 'TWD', price_observed_at: '2026-11-28T00:00:00Z', stock_status: 'in_stock', commission_rate: 0.06,
+    commission_verified: false, source_url: 'https://shopee.tw/x', synthetic: false, rights: 'user_provided', content_angles: 2, manual: {} };
+
+  it('rubric: unknown factors are never zero; under 60% coverage there is no headline score', async () => {
+    const { scoreOffer } = await import('@sr/product-radar');
+    const a = scoreOffer(base, NOW);
+    expect(a.factors.commission).toEqual({ value: null, why: '佣金未經平台驗證；上限、退佣、平台費未知，不估算' });
+    expect(a.factors.demand.value).toBeNull();
+    expect(a.coverage).toBe(45); // conversion 20 + content 15 + credibility 10
+    expect(a.score).toBeNull();
+    expect(a.reason).toContain('研究候選');
+    const b = scoreOffer({ ...base, manual: { demand: 80, competition: 40 } }, NOW);
+    expect(b.coverage).toBe(80);
+    // (25*80 + 20*80 + 15*80 + 10*60 + 10*100) / 80
+    expect(b.score).toBe(80);
+    const c = scoreOffer({ ...base, commission_verified: true, manual: { demand: 80, competition: 40 } }, NOW);
+    expect(c.factors.commission.value).toBe(15); // NT$1,290 × 6% ≈ NT$77 per sale → 77/5
+    expect(c.coverage).toBe(100);
+    expect(scoreOffer({ ...base, currency: 'USD', commission_verified: true }, NOW).factors.commission.value).toBeNull();
+    expect(scoreOffer({ ...base, synthetic: true, rights: 'synthetic' }, NOW).factors.credibility.value).toBe(20);
+  });
+
+  it('planner turns one sentence into a checkable query; what it cannot read stays unset', async () => {
+    const { planQuery } = await import('@sr/product-radar');
+    expect(planQuery('幫我找 2000 元以內的機械鍵盤，佣金 3% 以上')).toMatchObject({ keywords: '機械鍵盤', market: 'TW', minCommissionRate: 0.03, maxPrice: 2000 });
+    expect(planQuery('淘寶上的氮化鎵充電器')).toMatchObject({ market: 'CN', minCommissionRate: null, maxPrice: null });
+    expect(planQuery('1000 元以內').notes.join()).toContain('看不出要找的商品');
+  });
+
+  it('budget filter keeps unknown prices unless asked to drop them; results carry the stored score', async () => {
+    await asOff(db, (q) => createSearchJob(q, OFF, { market: 'TW', keywords: '氮化鎵充電器', providers: ['mock_tw'] }, 'job-key-budget', adapters));
+    const within = (await asOff(db, (q) => listOffers(q, { maxPrice: 1000 }))).items;
+    expect(within.map((i) => i.title).sort()).toEqual(['（合成）氮化鎵充電器 140W', '（合成）氮化鎵充電器 65W']);
+    expect((await asOff(db, (q) => listOffers(q, { maxPrice: 1000, includeUnknownPrice: false }))).items.map((i) => i.title)).toEqual(['（合成）氮化鎵充電器 65W']);
+    expect(within.every((i) => i.coverage !== null && i.score === null)).toBe(true); // synthetic, no demand data → research candidates
+  });
+
+  it('manual factor inputs need evidence and only for demand / competition; they lift coverage and are audited', async () => {
+    const { setScoreInput, getScores } = await import('@sr/product-radar');
+    await asOff(db, (q) => importOfferCsv(q, OFF, 'shopee_tw', csv('sc-1,螢幕掛燈 A,BenQ,,TW,1290,TWD,2026-11-28,in_stock,6%,https://shopee.tw/x')));
+    const id = (await asOff(db, (q) => listOffers(q, { provider: 'shopee_tw' }))).items[0]!.id;
+    await expect(asOff(db, (q) => setScoreInput(q, OFF, id, 'demand', 80, ''))).rejects.toMatchObject({ code: 'bad_request' });
+    await expect(asOff(db, (q) => setScoreInput(q, OFF, id, 'commission', 80, '我覺得很好'))).rejects.toMatchObject({ code: 'bad_request' });
+    await asOff(db, (q) => setScoreInput(q, OFF, id, 'demand', 80, 'Market Radar 觀測 2026-11'));
+    await asOff(db, (q) => setScoreInput(q, OFF, id, 'competition', 40, '同類商品搜尋結果頁 2026-11-29'));
+    const s = (await asOff(db, (q) => getScores(q, [id]))).get(id)!;
+    expect(s.coverage).toBe(80);
+    expect(s.score).not.toBeNull();
+    expect((await db.query(`select 1 from audit_events where action like 'product_radar.score_input:%'`)).rows).toHaveLength(2);
+  });
+
+  it('watchlists: batch add skips duplicates, tags and notes, sorted by score; tenant-isolated', async () => {
+    const { createWatchlist, addToWatchlist, listWatchlists, updateWatchlistItem, removeFromWatchlist } = await import('@sr/product-radar');
+    await asOff(db, (q) => createSearchJob(q, OFF, { market: 'TW', keywords: '鍵盤 支架', providers: ['mock_tw'] }, 'job-key-watch', adapters));
+    const ids = (await asOff(db, (q) => listOffers(q))).items.map((i) => i.id);
+    const wl = await asOff(db, (q) => createWatchlist(q, OFF, '桌搭短影音'));
+    await expect(asOff(db, (q) => createWatchlist(q, OFF, '桌搭短影音'))).rejects.toMatchObject({ code: 'conflict' });
+    expect(await asOff(db, (q) => addToWatchlist(q, OFF, wl, ids, ['短影音']))).toBe(4);
+    expect(await asOff(db, (q) => addToWatchlist(q, OFF, wl, ids.slice(0, 2)))).toBe(0);
+    await asOff(db, (q) => updateWatchlistItem(q, OFF, wl, ids[0]!, ['短影音', '學生'], '先比承重'));
+    await asOff(db, (q) => removeFromWatchlist(q, OFF, wl, ids[3]!));
+    const [list] = await asOff(db, (q) => listWatchlists(q));
+    expect(list!.items).toHaveLength(3);
+    expect(list!.items.find((i) => i.offer_id === ids[0])).toMatchObject({ tags: ['短影音', '學生'], note: '先比承重' });
+    expect(list!.items.every((i) => i.score !== null)).toBe(true);
+    await withTenant(db, B, async (q) => {
+      expect(await listWatchlists(q)).toEqual([]);
+      await expect(addToWatchlist(q, B, wl, ids)).rejects.toMatchObject({ code: 'not_found' });
+      for (const t of ['pr_watchlist_items', 'pr_score_inputs', 'pr_opportunity_scores']) expect((await q.query(`select * from ${t}`)).rows).toEqual([]);
+    });
+  });
+
+  it('hand-off to Copy Studio: sourced fields only, no commission for readers; synthetic drafts can never be approved', async () => {
+    const { draftCopyFromOffers } = await import('@sr/product-radar');
+    const { getCopyDraft, reviewCopy, approveCopy } = await import('@sr/copy');
+    await asOff(db, (q) => createSearchJob(q, OFF, { market: 'TW', keywords: '飲水機', providers: ['mock_tw'] }, 'job-key-copy1', adapters));
+    await asOff(db, (q) => importOfferCsv(q, OFF, 'shopee_tw', csv('cp-1,筆電支架 S,UGREEN,LS-1,TW,690,TWD,2026-11-28,in_stock,5%,https://shopee.tw/s')));
+    const all = (await asOff(db, (q) => listOffers(q))).items;
+    const mock = all.find((i) => i.synthetic)!, real = all.find((i) => !i.synthetic)!;
+    const [m, r] = await asOff(db, (q) => draftCopyFromOffers(q, OFF, [mock.id, real.id]));
+    const dm = await asOff(db, (q) => getCopyDraft(q, m!));
+    const ids = [m!, r!];
+    const drafts = await asOff(db, (q) => Promise.all(ids.map((id) => getCopyDraft(q, id))));
+    const syn = drafts.find((d) => d.title.startsWith('（合成）'))!, ok = drafts.find((d) => !d.title.startsWith('（合成）'))!;
+    expect(dm.kind).toBe('product');
+    expect(ok.body).toContain('NT$690');
+    expect(ok.body).toContain('2026-11-28 觀測');
+    expect(ok.body).toContain('型號：LS-1');
+    expect(ok.body).not.toMatch(/佣金率|5%/); // the disclosure mentions 佣金, the rate itself never appears
+    expect(ok.body).toContain('本文含聯盟連結');
+    const rs = await asOff(db, (q) => reviewCopy(q, syn.id));
+    expect(rs.checks.find((c) => c.id === 'synthetic_data')?.level).toBe('block');
+    await expect(asOff(db, (q) => approveCopy(q, OFF, syn.id, 1))).rejects.toMatchObject({ code: 'rule_violation' });
+    expect((await asOff(db, (q) => reviewCopy(q, ok.id))).checks.find((c) => c.id === 'synthetic_data')).toBeUndefined();
+  });
+});

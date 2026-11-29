@@ -1279,3 +1279,17 @@ a[aria-disabled="true"] { pointer-events: none; opacity: .6; }
 .radar-search .mod-actions > label input[type='checkbox'] { width: auto; flex: none; }
 .radar-desk h1 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .code-wrap { overflow-wrap: anywhere; word-break: break-all; }
+/* product radar: bulk bar, watchlists */
+.radar-bulk { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 14px; margin-bottom: 12px; position: sticky; top: 8px; z-index: 5; }
+.radar-bulk input, .radar-bulk select { flex: 1 1 140px; min-width: 0; }
+.radar-pick { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; color: var(--text); }
+.radar-pick input { width: auto; flex: none; }
+.watchlist { padding: 16px; margin-top: 16px; gap: 10px; }
+.watch-items { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.watch-items > li { display: grid; gap: 6px; padding: 12px 0; border-top: 1px solid var(--line); }
+.watch-detail { display: grid; gap: 8px; }
+.watch-detail[open] { padding: 8px 0; }
+.score-table { width: 100%; }
+.score-table th, .score-table td { font-size: 13px; text-align: left; }
+.radar-inline { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; color: var(--text); }
+.radar-inline input { width: 80px; flex: none; }

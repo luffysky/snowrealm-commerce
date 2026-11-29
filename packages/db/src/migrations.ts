@@ -2100,6 +2100,73 @@ insert into role_permissions (role_key, permission_key)
    where exists (select 1 from roles where role_key = 'owner') on conflict do nothing;
 `;
 
+const m0028_radar_watchlists = `
+-- Product Radar PR-007 + PR-UI-04: watchlists, the member's own evidence-backed factor inputs (demand, competition),
+-- and stored opportunity scores (rubric version, factors, coverage). Scores are the creator's internal ranking only;
+-- buyer-facing ordering never reads them.
+create table pr_watchlists (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  name text not null check (char_length(name) between 1 and 60),
+  created_by uuid not null references users(id),
+  created_at timestamptz not null default now(),
+  unique (tenant_id, id),
+  unique (tenant_id, name)
+);
+create table pr_watchlist_items (
+  tenant_id uuid not null,
+  watchlist_id uuid not null,
+  offer_id uuid not null,
+  tags text[] not null default '{}' check (cardinality(tags) <= 10),
+  note text not null default '' check (char_length(note) <= 500),
+  added_by uuid not null references users(id),
+  added_at timestamptz not null default now(),
+  primary key (watchlist_id, offer_id),
+  foreign key (tenant_id, watchlist_id) references pr_watchlists(tenant_id, id) on delete cascade,
+  foreign key (tenant_id, offer_id) references pr_offers(tenant_id, id) on delete cascade
+);
+create table pr_score_inputs (
+  tenant_id uuid not null,
+  offer_id uuid not null,
+  factor text not null check (factor in ('demand','competition')),
+  value int not null check (value between 0 and 100),
+  evidence text not null check (char_length(evidence) between 4 and 300),
+  set_by uuid not null references users(id),
+  set_at timestamptz not null default now(),
+  primary key (offer_id, factor),
+  foreign key (tenant_id, offer_id) references pr_offers(tenant_id, id) on delete cascade
+);
+create table pr_opportunity_scores (
+  tenant_id uuid not null,
+  offer_id uuid not null,
+  rubric_version text not null,
+  factors jsonb not null,
+  coverage numeric(5,2) not null check (coverage between 0 and 100),
+  score numeric(5,1) check (score is null or (score between 0 and 100)),
+  reason text not null default '' check (char_length(reason) <= 500),
+  calculated_at timestamptz not null default now(),
+  primary key (offer_id, rubric_version),
+  foreign key (tenant_id, offer_id) references pr_offers(tenant_id, id) on delete cascade,
+  -- below 60% coverage there is no headline score, only "research candidate"
+  check (coverage >= 60 or score is null)
+);
+
+do $$
+declare t text;
+begin
+  foreach t in array array['pr_watchlists','pr_watchlist_items','pr_score_inputs','pr_opportunity_scores'] loop
+    execute format('alter table %I enable row level security', t);
+    execute format('alter table %I force row level security', t);
+    execute format('create policy %I on %I using (tenant_id = app_tenant_id()) with check (tenant_id = app_tenant_id())', t || '_tenant', t);
+  end loop;
+end $$;
+grant select, insert, delete on pr_watchlists, pr_watchlist_items, pr_score_inputs, pr_opportunity_scores to app_runtime;
+grant update (name) on pr_watchlists to app_runtime;
+grant update (tags, note) on pr_watchlist_items to app_runtime;
+grant update (value, evidence, set_by, set_at) on pr_score_inputs to app_runtime;
+grant update (factors, coverage, score, reason, calculated_at) on pr_opportunity_scores to app_runtime;
+`;
+
 export const MIGRATIONS: Migration[] = [
   { id: '0001_core', sql: m0001_core },
   { id: '0002_merchandising', sql: m0002_merchandising },
@@ -2128,4 +2195,5 @@ export const MIGRATIONS: Migration[] = [
   { id: '0025_studio_more', sql: m0025_studio_more },
   { id: '0026_copy_studio', sql: m0026_copy_studio },
   { id: '0027_product_radar', sql: m0027_product_radar },
+  { id: '0028_radar_watchlists', sql: m0028_radar_watchlists },
 ];

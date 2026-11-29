@@ -264,9 +264,15 @@ importers:
       '@sr/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@sr/copy':
+        specifier: workspace:*
+        version: link:../copy
       '@sr/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@sr/tools':
+        specifier: workspace:*
+        version: link:../tools
 
   modules/seo:
     dependencies:
