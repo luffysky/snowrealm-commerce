@@ -1,12 +1,10 @@
 import 'server-only';
-import type { OutboxConsumer } from '@sr/core';
+import { notificationsConsumer, type OutboxConsumer } from '@sr/core';
 
 /**
- * Subscribers of domain events (SPEC §21). The dispatcher delivers each event to every consumer listed
- * here that names its type, at least once, with inbox de-dup per consumer.
- *
- * Empty for now: the modules that will subscribe (Studio, Intelligence, Billing, newsletter) are not built
- * yet. Until then the dispatcher closes events as sent with zero deliveries; when a consumer is added,
- * earlier events can be replayed to it from /admin/outbox.
+ * Subscribers of domain events (SPEC §21). The dispatcher delivers each event to every consumer listed here that
+ * names its type, at least once, with inbox de-dup per consumer. Earlier events can be replayed to a newly added
+ * consumer from /admin/outbox.
+ * - notifications: site events → in-app notices for the site's workspace (/admin/notifications).
  */
-export const OUTBOX_CONSUMERS: readonly OutboxConsumer[] = [];
+export const OUTBOX_CONSUMERS: readonly OutboxConsumer[] = [notificationsConsumer];

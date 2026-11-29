@@ -142,6 +142,12 @@ export async function saveSiteDraft(q: Queryable, ctx: { tenantId: string; userI
 }
 
 /** Publishes the current draft as a new version. A suspended site cannot be published by its owner. */
+/** Domain event in the same transaction as the change (transactional outbox, SPEC §21). Payload: IDs and codes only. */
+async function emit(q: Queryable, tenantId: string, type: string, siteId: string, payload: Record<string, unknown>): Promise<void> {
+  await q.query(`insert into outbox (event_id, tenant_id, aggregate_id, type, version, payload) values (gen_random_uuid(), $1, $2, $3, 1, $4)`,
+    [tenantId, siteId, type, JSON.stringify({ site_id: siteId, ...payload })]);
+}
+
 /** Writes a new published version from the current draft (caller has checked that publishing is allowed). */
 async function doPublish(q: Queryable, s: SiteRow, tenantId: string, actorId: string | null, action: string): Promise<number> {
   const version = s.published_version + 1;
@@ -217,10 +223,12 @@ export async function runScheduledSitePublishing(db: Db, now = new Date()): Prom
       if (reason) {
         await tx.query(`update sites set scheduled_publish_at = null, scheduled_hash = null, schedule_note = $2, updated_at = now() where id = $1`, [s.id, reason.slice(0, 200)]);
         await tx.query(`insert into audit_events (tenant_id, action, resource_ref, result) values ($1,'site.schedule_dropped',$2,'failed')`, [raw.tenant_id, `sites/${s.id}`]);
+        await emit(tx, raw.tenant_id, 'site.schedule_dropped.v1', s.id, {});
         dropped.push({ slug: s.slug, reason });
         continue;
       }
-      await doPublish(tx, s, raw.tenant_id, null, 'site.scheduled_publish');
+      const version = await doPublish(tx, s, raw.tenant_id, null, 'site.scheduled_publish');
+      await emit(tx, raw.tenant_id, 'site.scheduled_published.v1', s.id, { version });
       await tx.query(`update sites set schedule_note = null where id = $1`, [s.id]);
       published.push(s.slug);
     }
@@ -310,6 +318,7 @@ export async function suspendSite(db: Db, staffId: string, slug: string, reason:
     const r = (await tx.query<{ id: string; tenant_id: string }>(`update sites set status = 'suspended', suspended_reason = $2, updated_at = now() where slug = $1 and status <> 'archived' returning id, tenant_id`, [slug, why])).rows[0];
     if (!r) throw new ProblemError('not_found', 'site not found');
     await tx.query(`insert into audit_events (tenant_id, actor_id, action, resource_ref, result) values ($1,$2,'site.suspend',$3,'succeeded')`, [r.tenant_id, staffId, `sites/${r.id}`]);
+    await emit(tx, r.tenant_id, 'site.suspended.v1', r.id, {});
   });
 }
 
@@ -334,6 +343,7 @@ export async function reviewSite(db: Db, staffId: string, slug: string, decision
     }
     await tx.query(`insert into audit_events (tenant_id, actor_id, action, resource_ref, result) values ($1,$2,$3,$4,'succeeded')`,
       [r.tenant_id, staffId, `site.review_${decision}`, `sites/${r.id}#${r.review_hash.slice(0, 12)}`]);
+    await emit(tx, r.tenant_id, 'site.review_decided.v1', r.id, { decision });
   });
 }
 
@@ -342,6 +352,7 @@ export async function liftSuspension(db: Db, staffId: string, slug: string): Pro
     const r = (await tx.query<{ id: string; tenant_id: string }>(`update sites set status = 'draft', suspended_reason = null, updated_at = now() where slug = $1 and status = 'suspended' returning id, tenant_id`, [slug])).rows[0];
     if (!r) throw new ProblemError('not_found', 'suspended site not found');
     await tx.query(`insert into audit_events (tenant_id, actor_id, action, resource_ref, result) values ($1,$2,'site.lift_suspension',$3,'succeeded')`, [r.tenant_id, staffId, `sites/${r.id}`]);
+    await emit(tx, r.tenant_id, 'site.suspension_lifted.v1', r.id, {});
   });
 }
 

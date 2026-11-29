@@ -6,7 +6,7 @@ import type { Db, Queryable } from '@sr/db';
  * policy with a single cutoff, so a rollup and its delete always agree. Never touched: the deletion ledger,
  * consent records, privacy requests, pending / dead outbox events, and privacy / governance / retention audit rows.
  */
-export type RetentionKey = 'events_raw' | 'audit_general' | 'outbox_sent' | 'inbox_orphaned' | 'preview_tokens' | 'comments_rejected';
+export type RetentionKey = 'events_raw' | 'audit_general' | 'outbox_sent' | 'inbox_orphaned' | 'preview_tokens' | 'comments_rejected' | 'notifications_read';
 
 export interface RetentionPolicy { key: RetentionKey; days: number; min_days: number; max_days: number; enabled: boolean; description: string; updated_at: string }
 export interface RetentionResult { cutoff: string; deleted: number; rolled_up?: number; skipped?: boolean }
@@ -47,6 +47,10 @@ const PURGE: Record<RetentionKey, (q: Queryable, cutoff: string) => Promise<{ de
     const d = await q.query(`delete from article_preview_tokens where least(coalesce(revoked_at, expires_at), expires_at) < $1 returning 1`, [cutoff]);
     return { deleted: d.rows.length };
   },
+  async notifications_read(q, cutoff) {
+    const d = await q.query(`delete from notifications where read_at is not null and read_at < $1 returning 1`, [cutoff]);
+    return { deleted: d.rows.length };
+  },
   async comments_rejected(q, cutoff) {
     const d = await q.query(`delete from article_comments where status = 'rejected' and coalesce(moderated_at, created_at) < $1 returning 1`, [cutoff]);
     return { deleted: d.rows.length };
@@ -54,7 +58,7 @@ const PURGE: Record<RetentionKey, (q: Queryable, cutoff: string) => Promise<{ de
 };
 
 /** Run order: inbox rows become "orphaned" only after their outbox events are purged in the same run. */
-const ORDER: RetentionKey[] = ['events_raw', 'outbox_sent', 'inbox_orphaned', 'audit_general', 'preview_tokens', 'comments_rejected'];
+const ORDER: RetentionKey[] = ['events_raw', 'outbox_sent', 'inbox_orphaned', 'audit_general', 'preview_tokens', 'comments_rejected', 'notifications_read'];
 
 export async function listRetentionPolicies(db: Db): Promise<RetentionPolicy[]> {
   return (await db.query<RetentionPolicy>(`select key, days, min_days, max_days, enabled, description, updated_at from retention_policies order by key`)).rows

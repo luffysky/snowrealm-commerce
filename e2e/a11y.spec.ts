@@ -56,7 +56,7 @@ test('buyer center (signed in) and privacy desk pass axe', async ({ page }) => {
     const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).exclude('nextjs-portal').analyze();
     expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes[0]?.target.join(' ')}`)).toEqual([]);
   }
-  for (const url of ['/admin/sites', '/admin/retention', '/admin', '/admin/academy']) {
+  for (const url of ['/admin/sites', '/admin/retention', '/admin', '/admin/academy', '/admin/notifications']) {
     await page.goto('/dev/login?as=official&next=' + url);
     await page.goto(url, { waitUntil: 'networkidle' });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);

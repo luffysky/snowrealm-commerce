@@ -1,6 +1,6 @@
 # SnowRealm Commerce 交接說明
 
-更新：2026-11-29（第 21 輪）
+更新：2026-11-29（第 22 輪）
 
 - **GitHub：** https://github.com/luffysky/snowrealm-commerce（`main`）
 - **本機路徑：** `D:\SnowRealmRebirth\snowrealm-commerce`
@@ -15,7 +15,7 @@
   - P0 基礎、P1（Discover、Catalog、Affiliate、Content、SEO、Market Radar 基礎與研究流程）大致完成。
   - P2 已完成：八大工具中的 T01、T02、T03、T05、T06、T07、T08（分享／匯出），以及買家中心與隱私請求。
 - **測試與 CI：**
-  - 296 個單元／整合測試；102 個 Playwright E2E＋axe 無障礙檢查（桌面＋手機）。
+  - 302 個單元／整合測試；104 個 Playwright E2E＋axe 無障礙檢查（桌面＋手機）。
   - GitHub Actions 三個工作都綠燈：check、e2e、secrets-history。
 - **效能：**
   - 所有頁面 LCP、CLS 都達標；手機 TBT 8 頁中 6 頁達標。
@@ -46,14 +46,15 @@
 | 19 | 品牌站審核（送審 → 官方核准／退回 → 第一次公開；核准綁內容雜湊）；確認 Vercel 正式部署正常、無執行期錯誤 |
 | 20 | 創作者學院（`@sr/academy`）：課程／章節（章節是走審核流程的文章）、官方管理、創作者自己的學習進度 |
 | 21 | 品牌站預覽手機／桌面切換、排程發布（綁草稿雜湊）、Vault 金鑰到期提醒 |
+| 22 | 站內通知（outbox 第一個訂閱者）：品牌站審核／暫停／排程事件 → 工作空間通知、未讀數、標為已讀；已讀通知納入保存期限 |
 
 ## 建議接下來的順序（不需要外部授權，可以直接做）
 
-**下一輪（第 22 輪）：站內通知（第一個事件訂閱者）。** 目前 outbox 還沒有任何訂閱者。新增站內通知中心：品牌站審核結果、排程發布成功或被取消、平台暫停／解除等事件透過 outbox 派送，由「通知」訂閱者寫入該工作空間的通知（RLS、只存編號與摘要，不含個資）；後台顯示未讀數與通知列表、可標為已讀；同一事件重送不會產生重複通知（inbox 去重）。寄信仍需寄信服務（`[!]`）。
+**下一輪（第 23 輪）：內容流程事件與通知。** 文章送審、核准（綁雜湊）、退回、排程發布、官方推薦結果都發出事件，由通知訂閱者通知作者的工作空間（只寫摘要、連到內容頁）；學院課程公開或新增章節時通知所有創作者工作空間；同時在 outbox 後台顯示每個事件的訂閱者。
 
 1. ~~Outbox dispatcher（P0）~~ **第 12 輪完成。**
    - 程式在 `modules/core/src/outbox.ts`；訂閱者清單在 `apps/discover/src/lib/outbox.ts`（目前是空的）。
-   - 還沒有任何模組訂閱事件，所以事件派送後會直接標為已送出。之後 Studio 等模組要訂閱時，把 consumer 加進清單，舊事件可以從 `/admin/outbox` 重送。
+   - 第 22 輪加入第一個訂閱者 `notifications`（站內通知）。之後其他模組要訂閱時，把 consumer 加進清單，舊事件可以從 `/admin/outbox` 重送。
 2. ~~Vault 介面（P0）~~ **第 13 輪完成。**
    - 程式在 `packages/vault`；聯盟帳號用 `attachAccountCredential`／`resolveAccountCredential`／`revokeAccount`（`@sr/affiliate`）。
    - 還沒有畫面會寫入憑證（真實聯盟平台授權是 `[!]`），所以 app 端還沒開啟 Vault；第一個用到的功能接上時，順便把存取紀錄寫進稽核表。

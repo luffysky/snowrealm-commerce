@@ -466,3 +466,42 @@ test('retention desk shows the vault key age in development', async ({ page }) =
   await expect(page.getByRole('heading', { name: 'Vault 金鑰' })).toBeVisible();
   await expect(page.getByText(/使用中：local 金鑰第 \d+ 版/)).toBeVisible();
 });
+
+test('notifications: a platform suspension reaches the creator\'s workspace once; mark all read', async ({ browser }) => {
+  const staffCtx = await browser.newContext();
+  const staff = await staffCtx.newPage();
+  await staff.goto('/dev/login?as=official&next=/admin/sites');
+  await staff.goto('/admin/sites', { waitUntil: 'networkidle' });
+  const row = staff.locator('.mod-item').filter({ hasText: '/c/creator-b' });
+  if (await row.getByRole('button', { name: '解除暫停' }).count()) { // leftover from an interrupted run
+    await row.getByRole('button', { name: '解除暫停' }).click();
+    await expect(staff.getByRole('status')).toContainText('已恢復');
+  }
+  await row.getByLabel('暫停 creator-b 的原因').fill('E2E 合成測試：通知');
+  await row.getByLabel('輸入 creator-b 確認暫停').fill('creator-b');
+  await row.getByRole('button', { name: '暫停' }).click();
+  await expect(staff.getByRole('status')).toContainText('已暫停');
+
+  const creatorCtx = await browser.newContext();
+  const creator = await creatorCtx.newPage();
+  await creator.goto('/dev/login?as=creatorB&next=/admin');
+  await creator.goto('/admin?workspace=creator-b', { waitUntil: 'networkidle' });
+  await expect(creator.getByRole('link', { name: /通知（\d+ 則未讀）/ })).toBeVisible();
+  await creator.goto('/admin/notifications?workspace=creator-b');
+  const notice = creator.locator('.mod-item').filter({ hasText: '已被平台暫停' }).first();
+  await expect(notice).toBeVisible();
+  await expect(notice).not.toContainText('E2E 合成測試：通知'); // the reason stays on the settings page
+  await notice.getByRole('link', { name: '查看' }).click();
+  await expect(creator.getByText('平台暫停原因：E2E 合成測試：通知')).toBeVisible();
+  await creator.goto('/admin/notifications?workspace=creator-b');
+  await creator.getByRole('button', { name: '全部標為已讀' }).click();
+  await expect(creator.getByRole('button', { name: '全部標為已讀' })).toHaveCount(0);
+
+  // restore: lift and republish
+  await row.getByRole('button', { name: '解除暫停' }).click();
+  await expect(staff.getByRole('status')).toContainText('已恢復');
+  await creator.goto('/admin/site?workspace=creator-b');
+  await creator.getByRole('button', { name: '儲存並發布' }).click();
+  await expect(creator.getByRole('status')).toContainText('已儲存並發布');
+  await staffCtx.close(); await creatorCtx.close();
+});

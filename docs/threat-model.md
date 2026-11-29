@@ -27,6 +27,7 @@
 | 資料保存過久／清理誤刪 | 每類資料有保存天數與上下限（DB CHECK），變更需權限並寫稽核；同一次清理用同一個截止時間、先彙總再刪；刪除帳本、同意、隱私請求、未送出事件與隱私／治理稽核永不清理；Cron 無密鑰拒絕；只記錄筆數 | `tests/retention.test.ts`、`e2e/flows.spec.ts` | 備份保留期需與清理一致（上線時與 Neon 設定對齊） |
 | 憑證存取無紀錄 | Vault 每次存取（含被拒）寫入稽核，只記參照、用途、結果 | `tests/retention.test.ts` | 正式 KMS 的存取紀錄串接 |
 | 學院內容被當成官方教材冒用／未審內容外流 | 章節就是文章，走同一套審核（核准綁雜湊）；草稿章節與未公開課程讀者看不到；只有官方工作空間能管理課程，DB 公開規則也只認官方租戶；學習進度只存本人、本工作空間（RLS） | `tests/academy.test.ts`、`e2e/flows.spec.ts` | — |
+| 通知外洩或重複 | 通知只寫固定範本＋站名，不複製暫停／退回原因等文字（事件也只帶 ID）；通知只進事件所屬工作空間（RLS），執行期角色不能新增或改寫，只能標已讀；`event_id` 唯一＋inbox 去重，重送不會重複通知；已讀通知 90 天清除 | `tests/notifications.test.ts`、`e2e/flows.spec.ts` | 寄信通知需寄信服務 |
 | 開放重新導向（開發登入） | `next` 只接受站內相對路徑，擋 `//host` 與反斜線 | `apps/discover/src/app/dev/login/route.ts` | — |
 | 研究結論造假／挑數據 | 實驗計畫登記後由 DB trigger 鎖定（含 plan hash）；未到期或樣本不足只能「無法判定」；結果只能追加且需區間；商機核准需全部證據已驗證且來源授權，核准綁內容雜湊；CHECK 以 coalesce 防 NULL 繞過 | `tests/research.test.ts` | 第二人覆核（需多位官方成員） |
 | 問卷個資與重新識別 | 不問個資或敏感題（範本檢查）；文字作答自動移除 Email／電話／身分證／長數字；只收成年＋明確同意（版本綁定）；匿名只能透過 SECURITY DEFINER 函式寫入；一人一份用每日輪替雜湊；撤回代碼只存雜湊、撤回即清空答案；報表少於 k 人不顯示、文字題只給有審核權限者且打亂順序 | `tests/surveys.test.ts`、`e2e/flows.spec.ts` | 正式環境設定 `RESEARCH_SALT` |

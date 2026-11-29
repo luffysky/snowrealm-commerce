@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { listAccounts, listImports } from '@sr/affiliate';
 import { affiliateSummary } from '@sr/analytics';
-import { MODULES } from '@sr/core';
+import { MODULES, unreadNotificationCount } from '@sr/core';
 import { SAMPLE_REPORT_OFFICIAL_1, SAMPLE_REPORT_OFFICIAL_2, withTenant } from '@sr/db';
 import { getDb } from '@/lib/db.ts';
 import { money, when } from '@/lib/format.ts';
@@ -43,8 +43,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   }
 
   const ctx = { tenantId: m.tenant_id, userId: session.user.id };
-  const { summary, accounts, imports } = await withTenant(await getDb(), ctx, async (q) => ({
-    summary: await affiliateSummary(q), accounts: await listAccounts(q), imports: await listImports(q),
+  const { summary, accounts, imports, unread } = await withTenant(await getDb(), ctx, async (q) => ({
+    summary: await affiliateSummary(q), accounts: await listAccounts(q), imports: await listImports(q), unread: await unreadNotificationCount(q),
   }));
   const isOwner = m.role_key === 'owner';
   // DLQ alert (SPEC §21): dead-lettered events need a person; shown to the official workspace only
@@ -65,6 +65,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           {session.memberships.length > 1 && session.memberships.map((x) => (
             <Link key={x.tenant_slug} href={`/admin?workspace=${x.tenant_slug}`} className="chip" aria-current={x.tenant_slug === m.tenant_slug}>{x.tenant_name}</Link>
           ))}
+          <Link className="btn btn-outline btn-sm" href={`/admin/notifications?workspace=${m.tenant_slug}`} aria-label={unread ? `通知（${unread} 則未讀）` : '通知'}>通知{unread > 0 && <span className="badge-count">{unread}</span>}</Link>
           <Link className="btn btn-ink btn-sm" href={`/admin/content?workspace=${m.tenant_slug}`}>內容管理</Link>
           {isOwner && <Link className="btn btn-ink btn-sm" href={`/admin/site?workspace=${m.tenant_slug}`}>品牌站</Link>}
           <Link className="btn btn-ink btn-sm" href={`/admin/academy?workspace=${m.tenant_slug}`}>創作者學院</Link>

@@ -1580,6 +1580,36 @@ create table vault_key_versions (
 );
 `;
 
+/**
+ * In-app notifications — the first outbox subscriber (SPEC §21 events). The `notifications` consumer turns site events
+ * into one notice per workspace. `event_id` is unique, so a retried or replayed event can never notify twice (on top of
+ * the inbox de-dup). Notices hold a short summary and an internal link — no personal data. Read notices are purged by
+ * the retention job (policy `notifications_read`).
+ */
+const m0021_notifications = `
+create table notifications (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  event_id uuid not null unique,
+  kind text not null check (kind ~ '^[a-z][a-z_.]{2,60}$'),
+  title text not null check (length(title) between 1 and 80),
+  body text not null default '' check (length(body) <= 300),
+  link text check (link is null or coalesce(link ~ '^/[A-Za-z0-9/_?=&%.-]*$', false)),
+  created_at timestamptz not null default now(),
+  read_at timestamptz
+);
+create index notifications_unread on notifications(tenant_id, created_at desc) where read_at is null;
+alter table notifications enable row level security;
+alter table notifications force row level security;
+create policy notifications_tenant on notifications using (tenant_id = app_tenant_id()) with check (tenant_id = app_tenant_id());
+grant select on notifications to app_runtime;
+grant update (read_at) on notifications to app_runtime;
+
+insert into retention_policies (key, days, min_days, max_days, description) values
+  ('notifications_read', 90, 30, 365, '已讀的站內通知')
+on conflict (key) do nothing;
+`;
+
 export const MIGRATIONS: Migration[] = [
   { id: '0001_core', sql: m0001_core },
   { id: '0002_merchandising', sql: m0002_merchandising },
@@ -1601,4 +1631,5 @@ export const MIGRATIONS: Migration[] = [
   { id: '0018_site_review', sql: m0018_site_review },
   { id: '0019_academy', sql: m0019_academy },
   { id: '0020_site_schedule', sql: m0020_site_schedule },
+  { id: '0021_notifications', sql: m0021_notifications },
 ];
