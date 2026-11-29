@@ -45,6 +45,8 @@ export interface Lesson {
   version: number; published_at: string;
   course: { slug: string; title: string }; index: number; total: number;
   prev: { slug: string; title: string } | null; next: { slug: string; title: string } | null;
+  /** The course's published lessons in order (for the outline). */
+  lessons: Array<{ slug: string; title: string }>;
 }
 
 /** One published lesson (the article's published version) with its place in the course. */
@@ -61,6 +63,7 @@ export async function getLesson(q: Queryable, courseSlug: string, lessonSlug: st
     article_id: ref.article_id, slug: ref.slug, title: ref.title, excerpt: ref.excerpt, blocks: publicBlocks(a.blocks as Block[]), source_refs: a.source_refs,
     version: a.version, published_at: new Date(a.published_at).toISOString(),
     course: { slug: course.slug, title: course.title }, index: i + 1, total: course.lessons.length, prev: near(i - 1), next: near(i + 1),
+    lessons: course.lessons.map((x) => ({ slug: x.slug, title: x.title })),
   };
 }
 

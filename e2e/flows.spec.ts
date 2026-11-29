@@ -409,7 +409,8 @@ test('academy: course → lessons in order, drafts hidden, not in the journal; a
   await expect(page.locator('.lesson-item')).toHaveCount(3);
   await expect(page.getByText('第 4 課')).toHaveCount(0);
   await page.getByRole('link', { name: /第 1 課/ }).click();
-  await expect(page.getByText('第 1/3 課')).toBeVisible();
+  await expect(page.getByText('第 1 / 3 課')).toBeVisible();
+  await expect(page.getByRole('navigation', { name: /的章節/ }).getByRole('link', { name: /第 1 課/ })).toHaveAttribute('aria-current', 'page');
   await page.getByRole('link', { name: /下一課/ }).click();
   await expect(page.getByRole('heading', { name: '第 2 課：合作揭露怎麼寫', level: 1 })).toBeVisible();
   expect((await page.request.get('/academy/creator-starter/reading-your-reports')).status()).toBe(404);

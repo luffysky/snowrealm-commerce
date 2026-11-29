@@ -11,7 +11,7 @@ import { FaqBlock } from '@/components/SeoBlocks.tsx';
 
 export const dynamic = 'force-dynamic';
 export async function generateMetadata() {
-  const md = seoMetadata({ title: '選購指南・編輯內容', description: '依規格與總成本整理的選購建議；創作者文章經官方推薦審核後收錄。', path: '/journal' },
+  const md = seoMetadata({ title: '部落格・選購指南', description: '依規格與總成本整理的選購建議；創作者文章經官方推薦審核後收錄。', path: '/journal' },
     await publishedSeo('journal', 'journal'));
   return { ...md, alternates: { ...md.alternates, types: { 'application/rss+xml': '/journal/feed.xml' } } };
 }
@@ -34,7 +34,7 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
       <section className="search-band">
         <Landscape variant="band" className="search-band-bg" />
         <div className="wrap search-band-inner">
-          <p className="search-band-title"><BookOpen size={26} style={{ display: 'inline', verticalAlign: '-4px', marginRight: 8 }} aria-hidden="true" />選購指南・編輯內容</p>
+          <p className="search-band-title"><BookOpen size={26} style={{ display: 'inline', verticalAlign: '-4px', marginRight: 8 }} aria-hidden="true" />部落格・選購指南</p>
           <p className="band-sub">依規格與總成本整理的選購建議；創作者文章經官方推薦審核後收錄，保留原作者署名。</p>
           <form className="searchbox searchbox-md journal-search" action="/journal" role="search">
             <Search size={18} aria-hidden="true" className="searchbox-icon" />
@@ -46,7 +46,7 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
       </section>
       <div className="wrap">
         <div className="row spread">
-          <nav className="crumbs" aria-label="麵包屑"><Link href="/" aria-label="首頁"><Home size={14} aria-hidden="true" /></Link> 首頁 <ChevronRight size={14} /> 選購指南</nav>
+          <nav className="crumbs" aria-label="麵包屑"><Link href="/" aria-label="首頁"><Home size={14} aria-hidden="true" /></Link> 首頁 <ChevronRight size={14} /> 部落格</nav>
           <a className="small rss-link" href="/journal/feed.xml"><Rss size={14} aria-hidden="true" />RSS 訂閱</a>
         </div>
         {hits && (

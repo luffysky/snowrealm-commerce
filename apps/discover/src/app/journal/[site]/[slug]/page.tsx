@@ -80,7 +80,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ site: 
         ...(series ? { isPartOf: { '@type': 'CreativeWorkSeries', name: series.series.title } } : {}),
       }} />
       <nav className="crumbs" aria-label="麵包屑">
-        <Link href="/" aria-label="首頁"><Home size={14} aria-hidden="true" /></Link> 首頁 <ChevronRight size={14} /><Link href="/journal">選購指南</Link>
+        <Link href="/" aria-label="首頁"><Home size={14} aria-hidden="true" /></Link> 首頁 <ChevronRight size={14} /><Link href="/journal">部落格</Link>
         {a.category_slug && <><ChevronRight size={14} /><Link href={`/journal?category=${a.category_slug}`}>{a.category_name}</Link></>}
       </nav>
       <header className="article-head">

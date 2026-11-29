@@ -26,7 +26,7 @@ export function Header({ markets, categories }: { markets: Market[]; categories:
           </NavMenu>
           </Suspense>
           <Link href="/#tools"><Wrench size={17} aria-hidden="true" />購物工具</Link>
-          <Link href="/journal"><BookOpen size={17} aria-hidden="true" />選購指南</Link>
+          <Link href="/journal"><BookOpen size={17} aria-hidden="true" />部落格</Link>
           <Link href="/deals"><BadgePercent size={17} aria-hidden="true" />優惠</Link>
           <Link href="/#creators"><Users size={17} aria-hidden="true" />創作者</Link>
         </nav>

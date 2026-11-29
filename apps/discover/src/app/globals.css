@@ -830,7 +830,7 @@ button.chip { cursor: pointer; font: inherit; font-size: 13px; display: inline-f
 .mod-item p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
 .mod-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .mod-actions input { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 13px; min-width: 0; flex: 1 1 160px; }
-.badge-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 6px; border-radius: 999px; background: var(--gold); color: #fff; font-size: 11px; font-weight: 700; }
+.badge-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 6px; border-radius: 999px; background: var(--gold-text); color: #fff; font-size: 11px; font-weight: 700; }
 .wish-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 18px; }
 .wish-tools .tiny { flex: 1 1 200px; }
 
@@ -1016,3 +1016,36 @@ a[aria-disabled="true"] { pointer-events: none; opacity: .6; }
 .cal-month .cal-item { font-size: 12px; }
 @media (max-width: 900px) { .cal-week { grid-template-columns: 1fr; } .cal-day { min-height: 0; } }
 @media (max-width: 640px) { .cal-month .cal-items { display: none; } .cal-month td { height: 52px; padding: 3px; } }
+/* academy lesson page */
+.lesson-hero { position: relative; background: var(--forest); color: #fff; overflow: hidden; }
+.lesson-hero::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(24, 47, 40, .92) 0%, rgba(24, 47, 40, .78) 55%, rgba(24, 47, 40, .35) 100%); }
+.lesson-hero-inner { position: relative; z-index: 1; padding: var(--sp-4) var(--sp-5) var(--sp-6); display: grid; gap: 10px; justify-items: start; }
+.lesson-hero h1 { color: #fff; margin: 4px 0 0; font-size: clamp(26px, 3.6vw, 42px); line-height: 1.25; max-width: 22em; }
+.lesson-lead { margin: 0; font-size: 17px; line-height: 1.7; color: rgba(255, 255, 255, .9); max-width: 40em; }
+.lesson-meta { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; font-size: 13px; color: rgba(255, 255, 255, .82); }
+.lesson-meta span { display: inline-flex; align-items: center; gap: 5px; }
+.lesson-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; background: var(--gold-soft); color: var(--forest); font-size: 13px; font-weight: 700; }
+.crumbs-on-dark, .crumbs-on-dark a { color: rgba(255, 255, 255, .85); }
+.crumbs-on-dark a:hover { color: #fff; }
+.lesson-progress-bar { width: min(420px, 100%); height: 6px; border-radius: 999px; background: rgba(255, 255, 255, .22); overflow: hidden; margin-top: 6px; }
+.lesson-progress-bar span { display: block; height: 100%; background: var(--gold); border-radius: inherit; }
+.lesson-layout { padding-top: var(--sp-5); padding-bottom: var(--sp-6); }
+.lesson-body { font-size: 17px; }
+.lesson-outline, .lesson-cta { display: grid; gap: 10px; padding: 16px; }
+.lesson-outline b, .lesson-cta b { display: inline-flex; align-items: center; gap: 6px; color: var(--forest); }
+.lesson-outline ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.lesson-outline a { display: flex; gap: 10px; align-items: center; padding: 8px; border-radius: 10px; color: var(--text); text-decoration: none; font-size: 14px; line-height: 1.45; }
+.lesson-outline a:hover { background: var(--paper); }
+.lesson-outline a.is-current { background: var(--sage); font-weight: 700; }
+.lesson-outline .lesson-no { width: 28px; height: 28px; font-size: 13px; }
+.lesson-outline a.is-current .lesson-no { background: var(--forest); color: #fff; }
+.lesson-steps { margin-top: var(--sp-5); }
+@media (max-width: 1040px) { .lesson-aside { order: 2; } }
+@media (max-width: 640px) { .lesson-hero-inner { padding: var(--sp-3) 16px var(--sp-5); } .lesson-lead { font-size: 15px; } }
+/* page scrollbar: hidden until the mouse reaches the right edge (components/client/ScrollbarReveal.tsx) */
+.sb-rail { position: fixed; top: 0; right: 0; width: 12px; height: 100vh; z-index: 60; opacity: 0; pointer-events: none; transition: opacity .2s; }
+.sb-rail.is-on { opacity: 1; pointer-events: auto; background: rgba(24, 47, 40, .06); }
+.sb-thumb { position: absolute; top: 0; right: 2px; width: 8px; border-radius: 999px; background: var(--moss); cursor: grab; touch-action: none; }
+.sb-thumb:active { cursor: grabbing; background: var(--forest); }
+@media (pointer: coarse) { .sb-rail { display: none; } }
+@media (prefers-reduced-motion: reduce) { .sb-rail { transition: none; } }

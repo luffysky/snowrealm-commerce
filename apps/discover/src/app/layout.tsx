@@ -1,3 +1,4 @@
+import { ScrollbarReveal } from '@/components/client/ScrollbarReveal.tsx';
 import type { Metadata, Viewport } from 'next';
 import { Noto_Serif_TC } from 'next/font/google';
 import { listCategories, listMarkets } from '@sr/catalog';
@@ -48,6 +49,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <Footer />
         <CompareTray />
         <RegisterSW />
+        <ScrollbarReveal />
       </body>
     </html>
   );
