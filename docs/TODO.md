@@ -170,9 +170,9 @@
 - [ ] 自有品牌、企業 SaaS（P9）
 
 ## 品質
-- [x] 單元與整合測試（363 項）
+- [x] 單元與整合測試（370 項）
 - [x] 手機 375px／桌面 1440px 無橫向捲動
-- [x] Playwright E2E + axe 無障礙檢查（QA-11）：14 個公開頁面＋買家中心、Market Radar、隱私後台 × 桌面／手機（130 項通過，含文案接 Studio、含 Product Radar 與候選清單、含 RWD 漢堡選單、含深色模式、含 Copy Studio、含 Studio 社群排程與行事曆、含拖曳排序、含學院測驗、含站內通知、含預覽切換與排程發布、含創作者學院、站點審核流程、含事件投遞後台、AI 購物顧問、商品頁證據區、創作者品牌站、Page Builder 與站點治理、資料保存後台），WCAG 2.1 AA 無嚴重問題；CI 已加 e2e job
+- [x] Playwright E2E + axe 無障礙檢查（QA-11）：14 個公開頁面＋買家中心、Market Radar、隱私後台 × 桌面／手機（132 項通過，含 Product Radar 商品詳情／同類比較／平台管理、含文案接 Studio、含 Product Radar 與候選清單、含 RWD 漢堡選單、含深色模式、含 Copy Studio、含 Studio 社群排程與行事曆、含拖曳排序、含學院測驗、含站內通知、含預覽切換與排程發布、含創作者學院、站點審核流程、含事件投遞後台、AI 購物顧問、商品頁證據區、創作者品牌站、Page Builder 與站點治理、資料保存後台），WCAG 2.1 AA 無嚴重問題；CI 已加 e2e job
 - [x] 負載與 CWV 量測（`scripts/perf.mjs`、`docs/perf.md`）：所有頁面 LCP／CLS 達標；首頁手機 LCP 9.3 s → 2.3 s、HTML 947 → 237 KB、吞吐量 49 → 61 req/s
 - [x] 手機 TBT：找到主因是版面計算（字型 fallback），不是 JS；內文改通用字型＋首屏以下延後排版，達標頁面 1／8 → 6／8
 - [ ] `/journal`、文章頁手機 TBT 245／332 ms：剩下的是標題襯線字＋粗體的字型成本；上線後先看 field INP 再決定是否改設計
