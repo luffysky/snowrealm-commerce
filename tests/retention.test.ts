@@ -29,7 +29,7 @@ describe('retention', () => {
     const p = Object.fromEntries((await listRetentionPolicies(db)).map((x) => [x.key, [x.days, x.min_days, x.max_days, x.enabled]]));
     expect(p).toEqual({
       events_raw: [90, 30, 400, true], audit_general: [180, 90, 730, true], outbox_sent: [30, 7, 365, true],
-      inbox_orphaned: [30, 7, 365, true], preview_tokens: [7, 1, 90, true], comments_rejected: [90, 30, 365, true], notifications_read: [90, 30, 365, true], mock_channel_posts: [30, 7, 365, true], copy_ai_usage: [400, 365, 730, true], pr_search_jobs: [90, 30, 365, true], pr_provider_usage: [30, 7, 365, true],
+      inbox_orphaned: [30, 7, 365, true], preview_tokens: [7, 1, 90, true], comments_rejected: [90, 30, 365, true], notifications_read: [90, 30, 365, true], mock_channel_posts: [30, 7, 365, true], copy_ai_usage: [400, 365, 730, true], pr_search_jobs: [90, 30, 365, true], pr_provider_usage: [30, 7, 365, true], pr_conversions: [1095, 365, 3650, true],
     });
   });
 

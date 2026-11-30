@@ -17,6 +17,7 @@ const ACTION: Record<string, string> = {
   'product_radar.capability_set': '能力變更', 'product_radar.policy_version': '新增政策版本', 'product_radar.limits_set': '調整請求上限',
   'product_radar.launch_check': '上線審批確認', 'product_radar.launch_uncheck': '撤銷上線審批', 'product_radar.eligibility_set': '更新資格',
   'product_radar.provider_enable': '啟用平台', 'product_radar.provider_disable': '停用平台', 'product_radar.export': '匯出 CSV',
+  'product_radar.conversions_import': '匯入成效報表', 'product_radar.conversions_rollback': '回滾成效匯入', 'product_radar.fx_snapshot': '記錄匯率',
 };
 
 /** PR-UI-11 + PR-008 monitoring: official workspace only; counts and resource codes only (no names, queries or free text). */

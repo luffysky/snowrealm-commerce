@@ -2311,6 +2311,108 @@ create table pr_launch_checks (
 );
 `;
 
+const m0034_radar_conversions = `
+-- Product Radar PR-009: conversion reports the member downloads from their own platform account. Workspace data
+-- (FORCE RLS). A line is unique per (provider, order_id, line_id): importing it again never double counts, only its
+-- status can change (and every change is recorded so a rollback can restore it). Refunds / cancellations / clawbacks
+-- are adjustment rows, never edits of the original amount. Commission may be unknown (null). Currencies are kept as
+-- reported; converting needs an FX snapshot the member records with its source and time (no rate → unknown).
+create table pr_conversion_imports (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  provider_code text not null references pr_providers(code),
+  file_hash text not null,
+  mapping_version text not null,
+  state text not null default 'completed' check (state in ('completed','rolled_back')),
+  inserted_count int not null default 0,
+  updated_count int not null default 0,
+  duplicate_count int not null default 0,
+  adjusted_count int not null default 0,
+  created_by uuid not null references users(id),
+  created_at timestamptz not null default now(),
+  rolled_back_at timestamptz,
+  unique (tenant_id, id),
+  unique (tenant_id, provider_code, file_hash)
+);
+create table pr_conversions (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  provider_code text not null references pr_providers(code),
+  import_id uuid not null,
+  order_id text not null check (order_id ~ '^[A-Za-z0-9._:-]{1,80}$'),
+  line_id text not null default '1' check (line_id ~ '^[A-Za-z0-9._:-]{1,40}$'),
+  provider_item_id text check (provider_item_id is null or provider_item_id ~ '^[A-Za-z0-9._:-]{1,80}$'),
+  offer_id uuid,
+  copy_draft_id uuid,
+  order_amount_minor bigint not null check (order_amount_minor >= 0),
+  currency char(3) not null,
+  commission_minor bigint check (commission_minor is null or commission_minor >= 0),
+  status text not null check (status in ('pending','confirmed','rejected','cancelled')),
+  occurred_at timestamptz not null,
+  updated_at timestamptz not null default now(),
+  unique (tenant_id, id),
+  unique (tenant_id, provider_code, order_id, line_id),
+  foreign key (tenant_id, import_id) references pr_conversion_imports(tenant_id, id),
+  foreign key (tenant_id, offer_id) references pr_offers(tenant_id, id) on delete set null (offer_id),
+  foreign key (tenant_id, copy_draft_id) references copy_drafts(tenant_id, id) on delete set null (copy_draft_id)
+);
+create index pr_conversions_tenant_time on pr_conversions (tenant_id, occurred_at);
+create table pr_conversion_adjustments (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  conversion_id uuid not null,
+  import_id uuid not null,
+  external_adjustment_id text not null check (external_adjustment_id ~ '^[A-Za-z0-9._:-]{1,80}$'),
+  delta_minor bigint not null,
+  reason text not null check (reason in ('refund','cancel','clawback','correction')),
+  occurred_at timestamptz not null,
+  unique (tenant_id, conversion_id, external_adjustment_id),
+  foreign key (tenant_id, conversion_id) references pr_conversions(tenant_id, id) on delete cascade,
+  foreign key (tenant_id, import_id) references pr_conversion_imports(tenant_id, id)
+);
+create table pr_conversion_status_changes (
+  tenant_id uuid not null references tenants(id),
+  import_id uuid not null,
+  conversion_id uuid not null,
+  from_status text not null,
+  to_status text not null,
+  primary key (import_id, conversion_id),
+  foreign key (tenant_id, import_id) references pr_conversion_imports(tenant_id, id),
+  foreign key (tenant_id, conversion_id) references pr_conversions(tenant_id, id) on delete cascade
+);
+create table pr_fx_snapshots (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  from_currency char(3) not null check (from_currency ~ '^[A-Z]{3}$'),
+  to_currency char(3) not null check (to_currency ~ '^[A-Z]{3}$'),
+  rate numeric(18,8) not null check (rate > 0),
+  source text not null check (char_length(source) between 2 and 80),
+  source_url text check (source_url is null or source_url ~ '^https://'),
+  observed_at timestamptz not null,
+  created_by uuid not null references users(id),
+  created_at timestamptz not null default now(),
+  unique (tenant_id, id),
+  check (from_currency <> to_currency)
+);
+do $$
+declare t text;
+begin
+  foreach t in array array['pr_conversion_imports','pr_conversions','pr_conversion_adjustments','pr_conversion_status_changes','pr_fx_snapshots'] loop
+    execute format('alter table %I enable row level security', t);
+    execute format('alter table %I force row level security', t);
+    execute format('create policy %I on %I using (tenant_id = app_tenant_id()) with check (tenant_id = app_tenant_id())', t || '_tenant', t);
+  end loop;
+end $$;
+grant select, insert on pr_conversion_imports, pr_conversions, pr_conversion_adjustments, pr_conversion_status_changes, pr_fx_snapshots to app_runtime;
+grant update (state, rolled_back_at, inserted_count, updated_count, duplicate_count, adjusted_count) on pr_conversion_imports to app_runtime;
+grant update (status, updated_at) on pr_conversions to app_runtime;
+grant delete on pr_conversions, pr_conversion_adjustments, pr_conversion_status_changes, pr_fx_snapshots to app_runtime;
+
+insert into retention_policies (key, days, min_days, max_days, description) values
+  ('pr_conversions', 1095, 365, 3650, 'Product Radar 成效紀錄與匯率快照（會計資料，預設保存 3 年）')
+on conflict (key) do nothing;
+`;
+
 export const MIGRATIONS: Migration[] = [
   { id: '0001_core', sql: m0001_core },
   { id: '0002_merchandising', sql: m0002_merchandising },
@@ -2345,4 +2447,5 @@ export const MIGRATIONS: Migration[] = [
   { id: '0031_radar_detail_admin', sql: m0031_radar_detail_admin },
   { id: '0032_radar_schedules', sql: m0032_radar_schedules },
   { id: '0033_radar_launch_review', sql: m0033_radar_launch_review },
+  { id: '0034_radar_conversions', sql: m0034_radar_conversions },
 ];

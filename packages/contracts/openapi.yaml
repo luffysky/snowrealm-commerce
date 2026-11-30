@@ -344,6 +344,20 @@ paths:
         '200': { description: 'items, next_cursor' }
         '401': { description: not signed in }
         '403': { description: missing radar:read }
+  /api/v1/product-radar/performance:
+    get:
+      tags: [internal]
+      summary: Product Radar PR-009 — conversion performance of your workspace for a period (radar:read). Totals per original currency (pending + confirmed; commission unknown is counted, never 0; adjustments separate); a converted total only when every currency has an FX snapshot recorded by the member (else null + the missing currencies); breakdowns by offer and Copy Studio draft hide groups under 5 lines. Money in minor units as strings.
+      parameters:
+        - { name: from, in: query, required: false, schema: { type: string, format: date } }
+        - { name: to, in: query, required: false, schema: { type: string, format: date } }
+        - { name: currency, in: query, required: false, schema: { type: string } }
+        - { name: workspace, in: query, required: false, schema: { type: string } }
+      responses:
+        '200': { description: performance report }
+        '400': { description: bad period }
+        '401': { description: not signed in }
+        '403': { description: missing radar:read }
   /api/v1/product-radar/offers/export:
     get:
       tags: [internal]

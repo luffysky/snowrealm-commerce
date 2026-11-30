@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { ProblemError } from '@sr/contracts';
 import { withTenant } from '@sr/db';
 import {
+  addFxSnapshot, ADJUSTMENT_REASONS, CONVERSION_STATUS, importConversions, parseConversionCsv, rollbackConversionImport,
   addToWatchlist, clearScoreInput, setOfferFacts, createSchedule, deleteSchedule, runScheduledSearches, setScheduleStatus, createSearchJob, createWatchlist, deleteWatchlist, draftCopyFromOffers, importOfferCsv, parseOfferCsv, planQuery,
   removeFromWatchlist, rollbackImport, setScoreInput, updateWatchlistItem,
 } from '@sr/product-radar';
@@ -231,4 +232,60 @@ export async function scheduleAction(form: FormData) {
   }
   revalidatePath('/admin/product-radar/schedules');
   redirect(`/admin/product-radar/schedules?${qs.toString()}`);
+}
+
+export type ConversionImportState = { step: 'idle' } | { step: 'preview'; provider: string; text: string; total: number; lines: number; adjustments: number;
+  rejected: Array<{ line: number; reason: string }>; sample: string[] } | { step: 'done'; message: string } | { step: 'error'; message: string; provider?: string; text?: string };
+
+/** PR-009 conversion report: preview validates without writing; commit parses again on the server; all-or-nothing. */
+export async function conversionImport(_prev: ConversionImportState, form: FormData): Promise<ConversionImportState> {
+  const ws = str(form, 'workspace');
+  const provider = str(form, 'provider');
+  let text = String(form.get('csv') ?? '');
+  const file = form.get('file');
+  if (file instanceof File && file.size > 0) {
+    if (file.size > 512 * 1024) return { step: 'error', message: '檔案超過 512 KB', provider };
+    text = await file.text();
+  }
+  try {
+    const ctx = await requireTenant('radar:write', ws || undefined);
+    if (str(form, 'op') === 'commit') {
+      const r = await withTenant(await getDb(), ctx, (q) => importConversions(q, ctx, provider, text));
+      revalidatePath('/admin/product-radar/performance');
+      return { step: 'done', message: `已匯入：新增 ${r.inserted} 筆、狀態更新 ${r.updated} 筆、重複略過 ${r.duplicates} 筆、調整 ${r.adjusted} 筆` };
+    }
+    const pv = parseConversionCsv(text);
+    return { step: 'preview', provider, text, total: pv.total, lines: pv.valid.filter((v) => v.kind === 'line').length, adjustments: pv.valid.filter((v) => v.kind === 'adjustment').length,
+      rejected: pv.rejected, sample: pv.valid.slice(0, 5).map((v) => v.kind === 'line'
+        ? `訂單 ${v.order_id}#${v.line_id}｜${v.currency} ${v.amount}（最小單位）｜佣金 ${v.commission === null ? '未知' : v.commission.toString()}｜${CONVERSION_STATUS[v.status]}`
+        : `調整 ${v.adjustment_id}（訂單 ${v.order_id}）｜${ADJUSTMENT_REASONS[v.reason]}｜${v.currency} ${v.delta}（最小單位）`) };
+  } catch (e) {
+    if (!(e instanceof ProblemError)) console.error(e);
+    return { step: 'error', message: e instanceof ProblemError ? e.message : '匯入失敗', provider, text };
+  }
+}
+
+/** Rollback of the latest conversion import, and FX snapshots. */
+export async function performanceAction(form: FormData) {
+  const ws = str(form, 'workspace');
+  const op = str(form, 'op');
+  const qs = new URLSearchParams(ws ? { workspace: ws } : {});
+  try {
+    const ctx = await requireTenant('radar:write', ws || undefined);
+    await withTenant(await getDb(), ctx, async (q) => {
+      if (op === 'rollback') {
+        const r = await rollbackConversionImport(q, ctx, str(form, 'id'));
+        qs.set('ok', `已回滾：移除 ${r.removed} 筆、還原狀態 ${r.restored} 筆`);
+      } else if (op === 'fx') {
+        await addFxSnapshot(q, ctx, { from: str(form, 'fx_from'), to: str(form, 'fx_to') || 'TWD', rate: str(form, 'rate'), source: str(form, 'source'),
+          sourceUrl: str(form, 'source_url') || null, observedAt: str(form, 'observed_at') ? `${str(form, 'observed_at')}:00+08:00` : '' });
+        qs.set('ok', '已記錄匯率');
+      } else throw new ProblemError('bad_request', 'unknown operation');
+    });
+  } catch (e) {
+    qs.set('error', e instanceof ProblemError ? e.message : '操作失敗');
+    if (!(e instanceof ProblemError)) console.error(e);
+  }
+  revalidatePath('/admin/product-radar/performance');
+  redirect(`/admin/product-radar/performance?${qs.toString()}`);
 }

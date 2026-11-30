@@ -14,6 +14,7 @@ export * from './admin.ts';
 export * from './schedules.ts';
 export * from './security.ts';
 export * from './launch.ts';
+export * from './conversions.ts';
 import { isSafeExternalUrl, toCsv } from './security.ts';
 import { recomputeScores } from './watchlists.ts';
 import { RUBRIC_VERSION } from './score.ts';

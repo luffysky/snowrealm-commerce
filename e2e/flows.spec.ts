@@ -1057,6 +1057,41 @@ test('product radar PR-010: launch review blocks enabling a real provider; CSV e
   expect((await page.request.get('/api/v1/product-radar/offers/export')).status()).toBe(401);
 });
 
+test('product radar PR-009: import a conversion report (preview → commit), unknown commission and FX shown honestly, rollback; axe', async ({ page }, info) => {
+  const mark = Date.now().toString(36);
+  const cur = info.project.name === 'mobile' ? 'CNY' : 'USD'; // the two projects share one dev database
+  const at = new Date(Date.now() - 2 * 86_400_000).toISOString().replace(/\.\d+Z$/, 'Z');
+  const lines = [1, 2, 3, 4, 5].map((i) => `transaction,E${mark}-${i},1,,,${at},1000,TWD,${i === 5 ? '' : '50'},confirmed,,`);
+  await page.goto('/dev/login?as=creatorB&next=/admin/product-radar/performance');
+  await page.goto('/admin/product-radar/performance?workspace=creator-b', { waitUntil: 'networkidle' });
+  await expect(page.getByRole('heading', { name: '成效', level: 1 })).toBeVisible();
+  await page.locator('select[name=provider]').selectOption('shopee_tw');
+  await page.locator('textarea[name=csv]').fill([
+    'record_type,order_id,line_id,provider_item_id,sub_id,occurred_at,order_amount,currency,commission,status,adjustment_id,reason',
+    ...lines, `transaction,F${mark},1,,,${at},20.50,${cur},1.25,pending,,`].join('\n'));
+  await page.getByRole('button', { name: '預覽' }).click();
+  await expect(page.getByText('預覽：共 6 列，訂單 6 列、調整 0 列，錯誤 0 列')).toBeVisible();
+  await page.getByRole('button', { name: '確認匯入 6 列' }).click();
+  await expect(page.getByRole('status')).toContainText('新增 6 筆');
+  await page.reload({ waitUntil: 'networkidle' });
+  await expect(page.locator('#pf-total').locator('..')).toContainText('筆佣金未知');
+  await expect(page.locator('#pf-total').locator('..')).toContainText(new RegExp(`缺 [A-Z、]*${cur}[A-Z、]*→TWD 的匯率`));
+  await expect(page).toHaveTitle(/\S/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).exclude('nextjs-portal').analyze();
+  expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes[0]?.target.join(' ')}`)).toEqual([]);
+
+  await page.locator('input[name=fx_from]').fill(cur);
+  await page.locator('input[name=rate]').fill('4.5');
+  await page.locator('input[name=observed_at]').fill('2026-01-02T10:00');
+  await page.locator('input[name=source]').fill(`E2E 匯率 ${mark}`);
+  await page.getByRole('button', { name: '記錄匯率' }).click();
+  await expect(page.getByRole('status')).toContainText('已記錄匯率');
+  await expect(page.locator('#pf-total').locator('..')).toContainText('使用的匯率');
+  await page.getByRole('button', { name: '回滾 蝦皮分潤 最新一次匯入' }).click();
+  await expect(page.getByRole('status')).toContainText('已回滾：移除 6 筆');
+});
+
 test('studio from Copy Studio: approved social copy becomes a post with exactly the approved words', async ({ page }) => {
   const mark = `copy2studio${Date.now().toString(36)}`;
   await page.goto('/dev/login?as=creatorB&next=/admin/copy');
