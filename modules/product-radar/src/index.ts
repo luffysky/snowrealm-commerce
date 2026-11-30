@@ -9,6 +9,8 @@ export * from './adapter.ts';
 export * from './score.ts';
 export * from './planner.ts';
 export * from './watchlists.ts';
+export * from './detail.ts';
+export * from './admin.ts';
 import { recomputeScores } from './watchlists.ts';
 import { RUBRIC_VERSION } from './score.ts';
 

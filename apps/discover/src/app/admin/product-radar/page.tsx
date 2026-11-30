@@ -46,6 +46,7 @@ export default async function ProductRadar({ searchParams }: { searchParams: Pro
         <span className="mod-actions">
           <Link className="btn btn-outline btn-sm" href={`/admin/product-radar/watchlists?workspace=${ws}`}>候選清單（{lists.length}）</Link>
           {perms.has('radar:write') && <Link className="btn btn-outline btn-sm" href={`/admin/product-radar/import?workspace=${ws}`}>手動 CSV 匯入</Link>}
+          {m.kind === 'official' && perms.has('radar:admin') && <Link className="btn btn-outline btn-sm" href="/admin/product-radar/providers">平台管理（官方）</Link>}
         </span>
       </div>
       <p className="notice" style={{ marginTop: 8 }}>目前只有「模擬平台」能搜尋（固定合成資料，不能轉鏈、不能公開、不計佣金）。真實平台要等你本人的帳號通過各平台審核並取得 API 授權；在那之前資格一律標「未知」。探索結果只在這個工作空間，不會進入公開比價。</p>
@@ -106,6 +107,7 @@ export default async function ProductRadar({ searchParams }: { searchParams: Pro
               <input name="tags" maxLength={100} placeholder="標籤（用逗號分隔）" aria-label="標籤" />
               <button className="btn btn-outline btn-sm" type="submit" name="op" value="watch">加入候選清單</button>
             </>}
+            <button className="btn btn-outline btn-sm" type="submit" name="op" value="compare">比較勾選的商品（2–6 筆）</button>
             {perms.has('copy:edit') && <button className="btn btn-ink btn-sm" type="submit" name="op" value="draft">產生商品文案草稿</button>}
             <span className="tiny muted">商機分數只給你自己排序用，買家看到的推薦不依分數或佣金排序。</span>
           </div>
@@ -125,6 +127,7 @@ export default async function ProductRadar({ searchParams }: { searchParams: Pro
                   <div><dt>商機分數</dt><dd>{o.coverage === null ? <span className="unknown">未計算</span> : o.score === null ? <span className="unknown" title={o.score_reason ?? ''}>研究候選（資料 {o.coverage}%）</span> : <>{o.score}<span className="tiny muted">（資料 {o.coverage}%）</span></>}</dd></div>
                 </dl>
                 <div className="mod-actions">
+                  <Link className="btn btn-outline btn-sm" href={`/admin/product-radar/offers/${o.id}?workspace=${ws}`} aria-label={`查看詳情：${o.title}`}>詳情與報價</Link>
                   <button className="btn btn-outline btn-sm" type="button" disabled title={o.synthetic ? '合成測試資料不能轉鏈' : '官方轉鏈需要平台授權'}>轉鏈（{o.synthetic ? '合成資料不可轉鏈' : '需平台授權'}）</button>
                   {o.source_url && <a className="small" href={o.source_url} rel="nofollow noopener noreferrer" target="_blank">來源 <ExternalLink size={12} aria-hidden="true" /></a>}
                   <span className="tiny muted">更新 {when(o.fetched_at)}</span>

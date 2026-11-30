@@ -2,7 +2,7 @@
 
 依 SPEC V1.1 §30 路線圖整理。每輪工作結束更新；`[x]` 已完成並驗證、`[ ]` 未完成、`[~]` 部分完成、`[!]` BLOCKED（需外部授權或 Owner 決定）。
 
-最後更新：2026-11-30（第 31 輪）
+最後更新：2026-11-30（第 32 輪）
 
 交接與下一步建議順序：`docs/HANDOFF.md`；工作規則：`CLAUDE.md`。
 
@@ -17,7 +17,7 @@
 - [x] GitHub Actions CI 實際通過（check + e2e，dfe1dfb）
 - [x] 修正：CI build 偶發失敗（build 時多個處理程序共用 PGlite 資料夾，改為各自用記憶體資料庫）
 - [x] Neon 正式資料庫 adapter（`packages/db/src/pg.ts`，node-postgres 連線池、與 PGlite 相同的介面與型別解析；advisory lock 下 migration＋種子；開機檢查擁有者 BYPASSRLS 與 `app_runtime` 不能繞過 RLS，不符就拒絕啟動；migration 0029 讓擁有者能 SET ROLE；透過真實 Postgres 連線協定測試；`pnpm db:check`）
-- [!] 連上 Owner 的 Neon `SnowRealmCommerce`：在 Vercel 把 Neon 資料庫連到專案（Preview 先試），再設 `DATABASE_DRIVER=neon`；連線字串只放在 Vercel 環境變數，不進對話或 repo
+- [x] 連上 Owner 的 Neon `SnowRealmCommerce`（Vercel 整合，ap-southeast-1；函式跑 sin1）：Preview 先驗證（migration＋合成種子寫入、開機檢查通過、搜尋頁讀到 45 項商品），再開 Production（`DATABASE_DRIVER=neon`）；`next build` 一律用記憶體資料庫預渲染，執行期才連 Neon；連線字串只在 Vercel 環境變數，不進對話或 repo
 - [!] SnowRealm Identity OIDC 正式登入（SR-002，需盤點既有 Identity）
 - [~] SR-002 盤點：Insight／AI島 部落格已完成（`docs/blog-reference-insight-ai-island.md`）；Identity、Games 未盤點
 - [x] Vault 介面（`@sr/vault`）：`vault://t/<租戶>/<類型>/<id>` 參照解析、本機 AES-256-GCM（每次新 nonce、AAD 綁參照與金鑰版本、金鑰輪替＋重新加密、撤銷）、讀取需用途並比對租戶、`SecretValue` 一律顯示 `[redacted]`；聯盟帳號憑證改走 Vault（DB CHECK 要求參照屬於同一租戶）；正式環境沒設定 adapter 一律拒絕
@@ -152,7 +152,10 @@
 - [x] PR-004 搜尋（`/admin/product-radar`、`POST /api/v1/product-radar/search-jobs`，必帶 Idempotency-Key，同 key 不同內容回 409，body 帶 tenant_id 會被拒絕）；部分平台沒授權時顯示「部分完成」與原因；未知的價格／佣金／庫存另外標示；游標分頁；手動 CSV 匯入（預覽 → 伺服器重新解析後寫入 → 回滾；同一檔案不重複；擋 = + - @ 開頭的試算表公式；網址只收 https）；資料權利標籤（合成／本人匯入）
 - [x] PR-004A 六筆選品候選匯入官方工作空間的研究任務池（`EDITORIAL_CANDIDATE`／`RESEARCH_PENDING`，重跑不重複，可用品牌或關鍵字搜尋）；搜尋入口不含追蹤 ID；大陸搜尋詞標明需授權 adapter 或本人在官方後台查詢；候選與探索結果分開，一對多；沒有價格、佣金、商品圖
 - [x] 候選清單（PR-UI-04）`/admin/product-radar/watchlists`：建立／刪除清單、從探索結果勾選批次加入（已在清單的略過）、標籤與備註、依商機分數排序、分數明細表、整份或單筆交給 Copy Studio
-- [ ] Product Radar 後續畫面：商品詳情與 offer 比較（PR-UI-03／08）、定時任務（PR-UI-05）、平台管理與稽核後台（PR-UI-10／11）
+- [x] 商品詳情（PR-UI-03）`/admin/product-radar/offers/[id]`：價格、運費、總成本（運費未知寫「至少」、價格未知就是未知）、佣金率與每筆估算、本人佣金證據（https 連結、查核日、有效期；不等於平台驗證，到期會標示）、來源與使用權、平台政策版本、同品牌同型號的各平台報價、規格比較重點、商機分數明細、「不確定的地方」清單；migration 0031；`GET /api/v1/product-radar/offers/{id}`
+- [x] 多筆比較（PR-UI-08）`/admin/product-radar/compare`：2–6 筆並排，依勾選順序（不依佣金或價格重排），每筆列總成本與不確定處；只有總成本完整已知、同幣別、非合成的資料才標「最低總成本」；幣別不同不換匯；`GET /api/v1/product-radar/compare`
+- [x] 平台管理後台（PR-UI-10）`/admin/product-radar/providers`：只限官方工作空間＋`radar:admin`；能力狀態（真實平台要資格已驗證＋證據才能啟用，模擬平台永遠不能轉鏈或讀成交）、政策版本只能新增不能覆寫（允許 AI 使用或跨工作空間重用要附條款證據）、緊急停用（輸入代碼確認＋原因，政策閘門立即拒絕所有能力）與恢復；每個操作寫入稽核紀錄並顯示在頁面
+- [ ] Product Radar 定時任務（PR-UI-05）與稽核總覽（PR-UI-11）
 - [!] PR-005 蝦皮官方轉鏈與報表匯入；酷澎／Awin／Amazon 資格核查（需 Owner 本人帳號與授權）
 - [!] PR-006 淘寶／京東／拼多多資格核查（台灣個人資格未知，未授權保持停用）
 - [x] PR-007 商機評分（rubric pr-score-v1：需求 25、成交潛力 20、佣金收益 20、內容價值 15、競爭 10、可信度 10；缺值不當 0；coverage 低於 60% 不給總分、列為研究候選；每項附依據；佣金只在平台驗證後才計算，上限／退佣／平台費未知時不估；非新台幣沒有匯率不估）；需求與競爭可由本人填分數且必須附證據；規則式一句話查詢（市場、預算、佣金門檻、關鍵字，看不懂的不猜）；預算篩選（價格未知的仍列出並標示）；交給 Copy Studio：每筆產生一份商品文案草稿，只帶有來源的欄位、不向讀者顯示佣金；合成資料的草稿被內容審查擋下，不能核准

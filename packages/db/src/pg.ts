@@ -23,7 +23,16 @@ export interface PgOptions { max?: number; idleTimeoutMillis?: number; connectio
 /** Opens a pooled connection. Neon URLs carry `sslmode=require`; use the pooled host on serverless. */
 export type PgDb = Db & { pool: pg.Pool; connectionString: string };
 
-export function openPgDb(connectionString: string, opts: PgOptions = {}): PgDb {
+/**
+ * Neon URLs carry sslmode=require; node-postgres already treats it as verify-full and warns on every boot. Say
+ * verify-full explicitly (the same behaviour, no warning, and it stays strict when pg changes the alias in v9).
+ */
+export function strictSsl(url: string): string {
+  return url.replace(/([?&])sslmode=(?:prefer|require|verify-ca)(?=&|$)/, '$1sslmode=verify-full');
+}
+
+export function openPgDb(rawConnectionString: string, opts: PgOptions = {}): PgDb {
+  const connectionString = strictSsl(rawConnectionString);
   const pool = new pg.Pool({ connectionString, types, max: opts.max ?? 3, idleTimeoutMillis: opts.idleTimeoutMillis ?? 10_000,
     connectionTimeoutMillis: opts.connectionTimeoutMillis ?? 10_000 });
   pool.on('error', (e) => console.error('[db] idle client error', e.message)); // never crash the process on a dropped idle connection

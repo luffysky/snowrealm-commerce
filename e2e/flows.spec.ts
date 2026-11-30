@@ -919,6 +919,64 @@ test('product radar PR-007: plan a sentence, batch add to a watchlist, evidence-
   await expect(page.getByRole('button', { name: /必須修正/ })).toBeDisabled();
 });
 
+test('product radar PR-UI-03/08/10: offer detail with uncertainties, shipping makes the total exact, comparison names the lowest total; platform desk emergency stop is audited; axe', async ({ page }, info) => {
+  const mark = Date.now().toString(36);
+  const axe = async (label: string) => {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${label} overflow`).toBeLessThanOrEqual(0);
+    const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).exclude('nextjs-portal').analyze();
+    expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${label} ${v.id}: ${v.nodes[0]?.target.join(' ')}`)).toEqual([]);
+  };
+  await page.goto('/dev/login?as=creatorB&next=/admin/product-radar');
+  await page.goto('/admin/product-radar/import?workspace=creator-b', { waitUntil: 'networkidle' });
+  await page.locator('select[name=provider]').selectOption('shopee_tw');
+  await page.locator('textarea[name=csv]').fill(`provider_item_id,title,brand,model,market,price,currency,price_observed_at,stock_status,commission_rate,source_url
+a-${mark},比較燈 A ${mark},北極光,M-${mark},TW,1200,TWD,2026-11-29T00:00:00Z,in_stock,5%,https://shopee.tw/item/a
+b-${mark},比較燈 B ${mark},北極光,M-${mark},TW,1100,TWD,2026-11-29T00:00:00Z,unknown,,https://shopee.tw/item/b`);
+  await page.getByRole('button', { name: '預覽' }).click();
+  await page.getByRole('button', { name: '確認匯入 2 筆' }).click();
+  await expect(page.getByRole('status')).toContainText('已匯入 2 筆');
+
+  await page.goto(`/admin/product-radar?workspace=creator-b&q=${mark}`, { waitUntil: 'networkidle' });
+  await page.getByRole('link', { name: `查看詳情：比較燈 A ${mark}` }).click();
+  await expect(page.getByRole('heading', { name: `比較燈 A ${mark}`, level: 1 })).toBeVisible();
+  await expect(page.locator('#d-unc').locator('..')).toContainText('運費未知，總成本至少是商品價');
+  await expect(page.locator('table.radar-compare')).toContainText(`比較燈`); // same model on the other row
+  await expect(page.locator('table.radar-compare tbody tr')).toHaveCount(2);
+  await axe('detail');
+  await page.locator('input[name=shipping]').fill('0');
+  await page.getByRole('button', { name: '儲存', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('已更新運費與佣金證據');
+  await expect(page.locator('.radar-detail-grid')).toContainText('NT$1,200');
+
+  await page.goto(`/admin/product-radar?workspace=creator-b&q=${mark}`, { waitUntil: 'networkidle' });
+  for (const c of await page.locator('input[name=offers]').all()) await c.check();
+  await page.getByRole('button', { name: /比較勾選的商品/ }).click();
+  await page.waitForURL(/\/admin\/product-radar\/compare/);
+  await expect(page.getByRole('heading', { name: '商品比較', level: 1 })).toBeVisible();
+  await expect(page.locator('.compare-total')).toContainText('至少'); // B: shipping unknown
+  await expect(page.locator('.compare-notes')).toContainText('不到兩筆'); // only A is fully known → no "lowest"
+  await expect(page.locator('.compare-total .tag-gold')).toHaveCount(0);
+  await axe('compare');
+
+  // platform desk: official only; emergency stop needs the code typed + a reason, then lift; both audited
+  const code = info.project.name === 'mobile' ? 'amazon_global' : 'awin_global';
+  await page.goto('/admin/product-radar/providers');
+  await expect(page.getByText('只有官方工作空間能使用')).toBeVisible();
+  await page.goto('/dev/login?as=official&next=/admin/product-radar/providers');
+  await page.goto('/admin/product-radar/providers', { waitUntil: 'networkidle' });
+  const row = page.locator(`#p-${code}`);
+  await row.locator('input[name=reason]').fill('E2E 測試緊急停用');
+  await row.locator('input[name=confirm]').fill(code);
+  await row.getByRole('button', { name: '緊急停用' }).click();
+  await expect(page.getByRole('status')).toContainText(`已緊急停用 ${code}`);
+  await expect(page.locator(`#p-${code}`)).toContainText('緊急停用中');
+  await axe('providers');
+  await page.locator(`#p-${code}`).locator('input[name=reason]').fill('E2E 測試恢復');
+  await page.locator(`#p-${code}`).getByRole('button', { name: '恢復' }).click();
+  await expect(page.getByRole('status')).toContainText(`已恢復 ${code}`);
+  await expect(page.locator('#audit-h').locator('..')).toContainText(`pr_providers/${code}`);
+});
+
 test('studio from Copy Studio: approved social copy becomes a post with exactly the approved words', async ({ page }) => {
   const mark = `copy2studio${Date.now().toString(36)}`;
   await page.goto('/dev/login?as=creatorB&next=/admin/copy');

@@ -460,7 +460,7 @@ export async function seed(db: Db): Promise<boolean> {
       ['radar:edit', '登錄市場觀測與節日'], ['radar:manage', '審核來源授權與觀測'],
       ['privacy:manage', '處理隱私請求'], ['outbox:manage', '檢視事件投遞與重送失敗事件'], ['site:moderate', '平台站點治理（暫停／恢復品牌站）'], ['retention:manage', '資料保存期限與清理'], ['academy:manage', '管理學院課程'], ['social:edit', '編輯社群貼文'], ['social:publish', '核准與排程社群貼文'],
       ['copy:edit', '撰寫文案草稿與使用 AI 輔助'], ['copy:approve', '核准文案'], ['copy:brand', '管理品牌語氣與知識庫'],
-      ['radar:search', '商品探索搜尋'], ['radar:read', '檢視商品探索結果'], ['radar:write', '匯入與管理商品探索資料'],
+      ['radar:search', '商品探索搜尋'], ['radar:read', '檢視商品探索結果'], ['radar:write', '匯入與管理商品探索資料'], ['radar:admin', '平台：管理 Product Radar 平台政策與緊急停用'],
     ];
     await insert(q, 'roles', [
       { role_key: 'owner', description: '租戶擁有者' }, { role_key: 'editor', description: '編輯' }, { role_key: 'analyst', description: '分析員（唯讀報表）' },

@@ -337,6 +337,31 @@ paths:
         '200': { description: 'items, next_cursor' }
         '401': { description: not signed in }
         '403': { description: missing radar:read }
+  /api/v1/product-radar/offers/{id}:
+    get:
+      tags: [internal]
+      summary: Product Radar PR-UI-03 — one of your workspace's offers (radar:read) with total cost (exact | at_least when shipping is unknown | unknown), commission estimate and evidence, uncertainties, and the same brand + model on other providers. Money in minor units as strings; unknown is null, never 0.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: workspace, in: query, required: false, schema: { type: string } }
+      responses:
+        '200': { description: offer detail }
+        '401': { description: not signed in }
+        '403': { description: missing radar:read }
+        '404': { description: not found in this workspace }
+  /api/v1/product-radar/compare:
+    get:
+      tags: [internal]
+      summary: Product Radar PR-UI-08 — compare 2–6 of your workspace's offers in the order given (radar:read). Each row has total cost, commission estimate and uncertainties; "lowest total" only among real offers whose total is fully known in one currency; never ordered by commission; synthetic rows are marked.
+      parameters:
+        - { name: offers, in: query, required: true, style: form, explode: true, schema: { type: array, items: { type: string, format: uuid }, minItems: 2, maxItems: 6 } }
+        - { name: workspace, in: query, required: false, schema: { type: string } }
+      responses:
+        '200': { description: 'rows, currencies, notes' }
+        '400': { description: fewer than 2 or more than 6 offers }
+        '401': { description: not signed in }
+        '403': { description: missing radar:read }
+        '404': { description: an offer is not in this workspace }
   /api/copy/drafts/{id}/export:
     get:
       tags: [internal]

@@ -8,7 +8,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { syncModuleRegistry } from '@sr/core';
 import { listCopyDrafts } from '@sr/copy';
-import { assertRuntimeSetup, IDS, migrate, MIGRATIONS, openPgDb, seed, withMigrationLock, withPublic, withTenant, type Db } from '@sr/db';
+import { assertRuntimeSetup, IDS, migrate, MIGRATIONS, openPgDb, strictSsl, seed, withMigrationLock, withPublic, withTenant, type Db } from '@sr/db';
 import { searchCatalog } from '@sr/catalog';
 import { listOffers } from '@sr/product-radar';
 
@@ -33,6 +33,12 @@ describe('pg adapter over the wire', () => {
     expect(ids).toContain('0029_runtime_membership');
     expect(await migrate(db)).toEqual([]); // idempotent
     await expect(assertRuntimeSetup(db as Db)).resolves.toMatchObject({ owner: 'postgres' });
+  });
+
+  it('says verify-full explicitly for Neon-style sslmode=require URLs (same behaviour, no warning)', () => {
+    expect(strictSsl('postgres://u:p@h/db?sslmode=require&channel_binding=require')).toBe('postgres://u:p@h/db?sslmode=verify-full&channel_binding=require');
+    expect(strictSsl('postgres://u@h/db?x=1&sslmode=prefer')).toBe('postgres://u@h/db?x=1&sslmode=verify-full');
+    expect(strictSsl('postgres://u@h/db')).toBe('postgres://u@h/db');
   });
 
   it('parses types like PGlite: int8 → number, date → UTC midnight, numeric → string, arrays', async () => {

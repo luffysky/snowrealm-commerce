@@ -1293,3 +1293,18 @@ a[aria-disabled="true"] { pointer-events: none; opacity: .6; }
 .score-table th, .score-table td { font-size: 13px; text-align: left; }
 .radar-inline { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; color: var(--text); }
 .radar-inline input { width: 80px; flex: none; }
+.radar-inline input[type='checkbox'] { width: auto; }
+/* product radar: offer detail (PR-UI-03), comparison (PR-UI-08) */
+.radar-detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 12px; margin-top: var(--sp-4); }
+.radar-detail-grid > section { padding: 16px; gap: 10px; min-width: 0; }
+.uncertain-list { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; }
+.uncertain-list li::marker { color: var(--warn); }
+.compare-notes { margin: 12px 0; }
+.radar-compare th, .radar-compare td { font-size: 13px; vertical-align: top; text-align: left; }
+.radar-compare tr[aria-current='true'] { background: var(--sage-2); }
+.compare-matrix thead th { min-width: 170px; }
+.compare-matrix tbody th[scope='row'] { white-space: nowrap; color: var(--muted); font-weight: 600; }
+.compare-total td { border-top: 2px solid var(--line); }
+.radar-facts-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 10px; align-items: end; }
+.radar-facts-form label { display: grid; gap: 4px; min-width: 0; }
+.radar-facts-form button { justify-self: start; }

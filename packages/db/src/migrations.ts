@@ -2196,6 +2196,31 @@ alter table social_posts add constraint social_posts_one_source check (coalesce(
   or (article_id is null and article_version is null and copy_draft_id is not null and copy_version is not null), false));
 `;
 
+const m0031_radar_detail_admin = `
+-- Product Radar PR-UI-03/08 (detail + comparison) and PR-UI-10 (platform provider desk).
+-- Offers gain shipping and the member's own commission evidence (link, checked date, valid until). Shipping needs the
+-- offer currency; evidence never marks a commission "verified" (that stays a platform decision). Unknown stays null.
+alter table pr_offers add column shipping_minor bigint check (shipping_minor is null or shipping_minor >= 0);
+alter table pr_offers add column commission_evidence_url text check (commission_evidence_url is null or commission_evidence_url ~ '^https://');
+alter table pr_offers add column commission_checked_at date;
+alter table pr_offers add column commission_valid_until date;
+alter table pr_offers add constraint pr_offers_shipping_currency check (coalesce(shipping_minor is null or currency is not null, false));
+alter table pr_offers add constraint pr_offers_evidence_dates check (coalesce(commission_valid_until is null or commission_checked_at is null or commission_valid_until >= commission_checked_at, false));
+alter table pr_offers add constraint pr_offers_evidence_needs_link check (coalesce((commission_checked_at is null and commission_valid_until is null) or commission_evidence_url is not null, false));
+grant update (shipping_minor, commission_evidence_url, commission_checked_at, commission_valid_until) on pr_offers to app_runtime;
+
+-- Emergency stop: who/why/when is kept on the provider row and in audit_events (platform desk, owner connection).
+alter table pr_providers add column emergency_reason text check (emergency_reason is null or char_length(emergency_reason) <= 300);
+alter table pr_providers add column emergency_at timestamptz;
+alter table pr_provider_policies add column created_at timestamptz not null default now();
+alter table pr_provider_policies add column note text not null default '' check (char_length(note) <= 300);
+
+insert into permissions (permission_key, description)
+  select 'radar:admin', '平台：管理 Product Radar 平台政策與緊急停用' where exists (select 1 from roles where role_key = 'owner') on conflict do nothing;
+insert into role_permissions (role_key, permission_key)
+  select 'owner', 'radar:admin' where exists (select 1 from roles where role_key = 'owner') on conflict do nothing;
+`;
+
 export const MIGRATIONS: Migration[] = [
   { id: '0001_core', sql: m0001_core },
   { id: '0002_merchandising', sql: m0002_merchandising },
@@ -2227,4 +2252,5 @@ export const MIGRATIONS: Migration[] = [
   { id: '0028_radar_watchlists', sql: m0028_radar_watchlists },
   { id: '0029_runtime_membership', sql: m0029_runtime_membership },
   { id: '0030_social_from_copy', sql: m0030_social_from_copy },
+  { id: '0031_radar_detail_admin', sql: m0031_radar_detail_admin },
 ];

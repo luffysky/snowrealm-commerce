@@ -11,7 +11,11 @@ export function getDb(): Promise<Db> {
   g.__srDb ??= (async () => {
     // Neon / Postgres: explicit opt-in, so linking a database in Vercel never switches a live site by itself.
     // Migrations + registry sync + synthetic seed run under an advisory lock; the role setup is checked (fail closed).
-    if (process.env.DATABASE_URL && process.env.DATABASE_DRIVER === 'neon') {
+    // Never during `next build`: prerendering runs in several workers on the build machine (another region), and a first
+    // migrate + seed over the network would time pages out. Static pages are prerendered from the in-memory synthetic seed
+    // (the same data); requests at runtime use Neon.
+    const building = process.env.NEXT_PHASE === 'phase-production-build';
+    if (process.env.DATABASE_URL && process.env.DATABASE_DRIVER === 'neon' && !building) {
       // Migrations go over the DIRECT (unpooled) connection: a session advisory lock through Neon's transaction-mode
       // pooler could stay held on a pooled server connection and block every later boot. Queries use the pool.
       const migrator = openPgDb(process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL, { max: 2 });
@@ -32,7 +36,7 @@ export function getDb(): Promise<Db> {
       await assertRuntimeSetup(pgdb);
       return pgdb;
     }
-    if (process.env.DATABASE_URL) {
+    if (process.env.DATABASE_URL && !building) {
       console.warn('[db] DATABASE_URL is set but DATABASE_DRIVER is not "neon"; still using the embedded database (PGlite).');
     }
     // Keep the dev database OUTSIDE the project tree: the dev server's file watcher would otherwise
@@ -40,7 +44,6 @@ export function getDb(): Promise<Db> {
     // `next build` prerenders with several worker processes at once. PGlite allows only one process
     // per data directory, so concurrent workers sharing it fail at random ("PGlite failed to
     // initialize"). During the build each worker gets its own in-memory copy (same migrations + seed).
-    const building = process.env.NEXT_PHASE === 'phase-production-build';
     const db = await openDb(building ? undefined : (process.env.PGLITE_DIR ?? join(tmpdir(), 'snowrealm-commerce-dev', 'pglite')));
     await migrate(db);
     await syncModuleRegistry(db);

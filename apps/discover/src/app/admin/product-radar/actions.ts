@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { ProblemError } from '@sr/contracts';
 import { withTenant } from '@sr/db';
 import {
-  addToWatchlist, clearScoreInput, createSearchJob, createWatchlist, deleteWatchlist, draftCopyFromOffers, importOfferCsv, parseOfferCsv, planQuery,
+  addToWatchlist, clearScoreInput, setOfferFacts, createSearchJob, createWatchlist, deleteWatchlist, draftCopyFromOffers, importOfferCsv, parseOfferCsv, planQuery,
   removeFromWatchlist, rollbackImport, setScoreInput, updateWatchlistItem,
 } from '@sr/product-radar';
 import { getDb } from '@/lib/db.ts';
@@ -110,7 +110,13 @@ export async function radarBulk(form: FormData) {
   const offers = form.getAll('offers').map(String);
   let to = back;
   try {
-    if (str(form, 'op') === 'draft') {
+    if (str(form, 'op') === 'compare') {
+      await requireTenant('radar:read', ws || undefined);
+      const ids = [...new Set(offers)];
+      if (ids.length < 2 || ids.length > 6) throw new ProblemError('bad_request', '請勾選 2–6 筆商品來比較');
+      ids.forEach((id) => qs.append('offers', id));
+      to = '/admin/product-radar/compare';
+    } else if (str(form, 'op') === 'draft') {
       const ctx = await requireTenant('copy:edit', ws || undefined);
       const ids = await withTenant(await getDb(), ctx, (q) => draftCopyFromOffers(q, ctx, offers));
       qs.set('ok', `已在 Copy Studio 建立 ${ids.length} 份商品文案草稿`);
@@ -170,4 +176,23 @@ export async function watchlistAction(form: FormData) {
   }
   revalidatePath('/admin/product-radar/watchlists');
   redirect(`${to}?${qs.toString()}`);
+}
+
+/** Detail page: the member records shipping and commission evidence (unknown stays empty, never 0). */
+export async function offerFactsAction(form: FormData) {
+  const ws = str(form, 'workspace');
+  const id = str(form, 'offer');
+  const qs = new URLSearchParams(ws ? { workspace: ws } : {});
+  try {
+    const ctx = await requireTenant('radar:write', ws || undefined);
+    await withTenant(await getDb(), ctx, (q) => setOfferFacts(q, ctx, id, {
+      shipping: str(form, 'shipping'), evidenceUrl: str(form, 'evidence_url'), checkedAt: str(form, 'checked_at'), validUntil: str(form, 'valid_until'),
+    }));
+    qs.set('ok', '已更新運費與佣金證據');
+  } catch (e) {
+    qs.set('error', e instanceof ProblemError ? e.message : '更新失敗');
+    if (!(e instanceof ProblemError)) console.error(e);
+  }
+  revalidatePath(`/admin/product-radar/offers/${id}`);
+  redirect(`/admin/product-radar/offers/${encodeURIComponent(id)}?${qs.toString()}`);
 }
