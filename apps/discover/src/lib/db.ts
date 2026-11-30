@@ -12,12 +12,23 @@ export function getDb(): Promise<Db> {
     // Neon / Postgres: explicit opt-in, so linking a database in Vercel never switches a live site by itself.
     // Migrations + registry sync + synthetic seed run under an advisory lock; the role setup is checked (fail closed).
     if (process.env.DATABASE_URL && process.env.DATABASE_DRIVER === 'neon') {
+      // Migrations go over the DIRECT (unpooled) connection: a session advisory lock through Neon's transaction-mode
+      // pooler could stay held on a pooled server connection and block every later boot. Queries use the pool.
+      const migrator = openPgDb(process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL, { max: 2 });
+      try {
+        await withMigrationLock(migrator, async () => {
+          const applied = await migrate(migrator);
+          const empty = (await migrator.query<{ n: number }>(`select count(*)::int as n from tenants`)).rows[0]!.n === 0;
+          // registry sync + synthetic seed are idempotent but cost many round trips; run them only when needed
+          if (applied.length > 0 || empty || process.env.SR_BOOT_SEED === '1') {
+            await syncModuleRegistry(migrator);
+            await seed(migrator);
+          }
+        });
+      } finally {
+        await migrator.close();
+      }
       const pgdb = openPgDb(process.env.DATABASE_URL, { max: Number(process.env.DATABASE_POOL_MAX ?? 3) });
-      await withMigrationLock(pgdb, async () => {
-        await migrate(pgdb);
-        await syncModuleRegistry(pgdb);
-        await seed(pgdb);
-      });
       await assertRuntimeSetup(pgdb);
       return pgdb;
     }
