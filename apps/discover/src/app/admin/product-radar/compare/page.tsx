@@ -43,8 +43,10 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
     <div className="wrap page-pad radar-detail">
       <span className="tiny muted"><Link href={`/admin?workspace=${ws}`}>Admin</Link> / <Link href={`/admin/product-radar?workspace=${ws}`}>Product Radar</Link> / 商品比較</span>
       <h1 style={{ margin: 0 }}>商品比較</h1>
+      {cmp && <p className="small" style={{ margin: '6px 0 0' }}><b>{cmp.group.kind === 'model' ? `同一件商品：${cmp.group.label}` : `同類別：${cmp.group.label}`}</b>
+        <span className="muted">（{cmp.group.kind === 'model' ? '比較不同賣場的報價' : '比較不同型號的規格與總成本'}）</span></p>}
       <p className="small muted" style={{ marginTop: 6 }}>總成本 = 商品價 + 運費。未知不當 0：運費未知時寫「至少」，價格未知時總成本就是未知。佣金只供參考，不影響順序。</p>
-      {error && <p className="notice err" role="alert">{error} <Link href={`/admin/product-radar?workspace=${ws}`}><u>回到探索結果勾選</u></Link></p>}
+      {error && <p className="notice err" role="alert">{error} 請從商品詳情頁的「和同類商品比較」挑選。<Link href={`/admin/product-radar?workspace=${ws}`}><u>回到探索結果</u></Link></p>}
       {cmp && <>
         <ul className="uncertain-list compare-notes">{cmp.notes.map((n) => <li key={n} className="small">{n}</li>)}</ul>
         <div className="table-scroll" tabIndex={0} role="region" aria-label="商品比較表">
@@ -57,6 +59,9 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
               </th>
             ))}</tr></thead>
             <tbody>
+              {cmp.group.kind === 'category' && cmp.group.spec_dimensions.map((d) => (
+                <tr key={d}>{head(d)}{cmp!.rows.map((r) => <td key={r.id}><span className="unknown">未知</span><span className="tiny muted">（待查證）</span></td>)}</tr>
+              ))}
               <tr>{head('平台')}{cmp.rows.map((r) => <td key={r.id}>{r.provider_name}</td>)}</tr>
               <tr>{head('品牌／型號')}{cmp.rows.map((r) => <td key={r.id}>{r.brand ?? <span className="unknown">未知</span>}／{r.model ?? <span className="unknown">未知</span>}</td>)}</tr>
               <tr>{head('商品價')}{cmp.rows.map((r) => <td key={r.id}>{r.price_minor === null ? <span className="unknown">未知</span> : formatMinor(r.price_minor, r.currency!)}</td>)}</tr>

@@ -1308,3 +1308,6 @@ a[aria-disabled="true"] { pointer-events: none; opacity: .6; }
 .radar-facts-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 10px; align-items: end; }
 .radar-facts-form label { display: grid; gap: 4px; min-width: 0; }
 .radar-facts-form button { justify-self: start; }
+.cmp-pick { border: 1px solid var(--line); border-radius: var(--r-1); padding: 10px 12px; margin: 0; display: grid; gap: 6px; min-width: 0; }
+.cmp-pick legend { padding: 0 4px; }
+.cmp-pick .radar-pick { flex-wrap: wrap; overflow-wrap: anywhere; }

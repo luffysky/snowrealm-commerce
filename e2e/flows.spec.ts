@@ -919,7 +919,7 @@ test('product radar PR-007: plan a sentence, batch add to a watchlist, evidence-
   await expect(page.getByRole('button', { name: /必須修正/ })).toBeDisabled();
 });
 
-test('product radar PR-UI-03/08/10: offer detail with uncertainties, shipping makes the total exact, comparison names the lowest total; platform desk emergency stop is audited; axe', async ({ page }, info) => {
+test('product radar PR-UI-03/08/10: offer detail with uncertainties, shipping makes the total exact, comparison is like-for-like only; platform desk emergency stop is audited; axe', async ({ page }, info) => {
   const mark = Date.now().toString(36);
   const axe = async (label: string) => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${label} overflow`).toBeLessThanOrEqual(0);
@@ -948,11 +948,16 @@ b-${mark},比較燈 B ${mark},北極光,M-${mark},TW,1100,TWD,2026-11-29T00:00:0
   await expect(page.getByRole('status')).toContainText('已更新運費與佣金證據');
   await expect(page.locator('.radar-detail-grid')).toContainText('NT$1,200');
 
-  await page.goto(`/admin/product-radar?workspace=creator-b&q=${mark}`, { waitUntil: 'networkidle' });
-  for (const c of await page.locator('input[name=offers]').all()) await c.check();
-  await page.getByRole('button', { name: /比較勾選的商品/ }).click();
+  // comparison starts from the detail page and only offers like-for-like candidates (same brand + model here)
+  await expect(page.getByRole('button', { name: /比較勾選的商品/ })).toHaveCount(0);
+  const pick = page.locator('fieldset.cmp-pick');
+  await expect(pick).toContainText(`同型號：北極光 M-${mark}`);
+  await expect(pick.locator('input[type=checkbox]')).toHaveCount(1);
+  await pick.locator('input[type=checkbox]').check();
+  await page.getByRole('button', { name: '比較', exact: true }).click();
   await page.waitForURL(/\/admin\/product-radar\/compare/);
   await expect(page.getByRole('heading', { name: '商品比較', level: 1 })).toBeVisible();
+  await expect(page.getByText(`同一件商品：北極光 M-${mark}`)).toBeVisible();
   await expect(page.locator('.compare-total')).toContainText('至少'); // B: shipping unknown
   await expect(page.locator('.compare-notes')).toContainText('不到兩筆'); // only A is fully known → no "lowest"
   await expect(page.locator('.compare-total .tag-gold')).toHaveCount(0);

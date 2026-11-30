@@ -14,7 +14,7 @@ const iso = (v: string | Date | null) => (v ? new Date(v).toISOString() : null);
 const day = (v: string | Date | null) => (v ? new Date(v).toISOString().slice(0, 10) : null);
 
 export interface OfferDetail {
-  id: string; provider_code: string; provider_name: string; provider_item_id: string; title: string; brand: string | null; model: string | null; market: string;
+  id: string; seed_id: string | null; provider_code: string; provider_name: string; provider_item_id: string; title: string; brand: string | null; model: string | null; market: string;
   price_minor: string | null; shipping_minor: string | null; currency: string | null; price_observed_at: string | null; stock_status: string;
   commission_rate: number | null; commission_verified: boolean; commission_evidence_url: string | null; commission_checked_at: string | null; commission_valid_until: string | null;
   source_url: string | null; rights: string; origin: string; synthetic: boolean; fetched_at: string; expires_at: string | null;
@@ -24,7 +24,7 @@ export interface OfferDetail {
 export interface Uncertainty { code: string; text: string }
 export type Total = { kind: 'exact'; minor: bigint; currency: string } | { kind: 'at_least'; minor: bigint; currency: string } | { kind: 'unknown' };
 
-const COLS = `o.id, o.provider_code, p.name as provider_name, o.provider_item_id, o.title, o.brand, o.model, o.market, o.price_minor::text as price_minor,
+const COLS = `o.id, o.seed_id, o.provider_code, p.name as provider_name, o.provider_item_id, o.title, o.brand, o.model, o.market, o.price_minor::text as price_minor,
   o.shipping_minor::text as shipping_minor, o.currency, o.price_observed_at, o.stock_status, o.commission_rate::text as commission_rate, o.commission_verified,
   o.commission_evidence_url, o.commission_checked_at, o.commission_valid_until, o.source_url, o.rights, o.origin, o.synthetic, o.fetched_at, o.expires_at,
   p.emergency_disabled, p.eligibility, p.policy_version, pol.channel_rules, pol.ai_use, pol.cache_ttl_hours, pol.cross_tenant_reuse,
@@ -36,7 +36,7 @@ type Raw = Omit<OfferDetail, 'provider' | 'seed' | 'commission_rate'> & { commis
   channel_rules: string | null; ai_use: string | null; cache_ttl_hours: number | null; cross_tenant_reuse: boolean | null; seed_code: string | null; category: string | null;
   spec_dimensions: string[] | null; content_angles: string[] | null; search_entries: Array<{ label: string; url: string | null; note?: string }> | null };
 const shape = (r: Raw): OfferDetail => ({
-  id: r.id, provider_code: r.provider_code, provider_name: r.provider_name, provider_item_id: r.provider_item_id, title: r.title, brand: r.brand, model: r.model, market: r.market,
+  id: r.id, seed_id: r.seed_id, provider_code: r.provider_code, provider_name: r.provider_name, provider_item_id: r.provider_item_id, title: r.title, brand: r.brand, model: r.model, market: r.market,
   price_minor: r.price_minor, shipping_minor: r.shipping_minor, currency: r.currency, price_observed_at: iso(r.price_observed_at), stock_status: r.stock_status,
   commission_rate: r.commission_rate === null ? null : Number(r.commission_rate), commission_verified: r.commission_verified, commission_evidence_url: r.commission_evidence_url,
   commission_checked_at: day(r.commission_checked_at), commission_valid_until: day(r.commission_valid_until), source_url: r.source_url, rights: r.rights, origin: r.origin,
@@ -87,7 +87,8 @@ export function uncertaintiesOf(o: OfferDetail, now = new Date()): Uncertainty[]
 }
 
 export interface OfferDetailView extends OfferDetail { total: Total; commission_estimate: { minor: bigint; currency: string } | null; uncertainties: Uncertainty[]; score: StoredScore | null;
-  /** the same product on other providers (same seed + brand + model, or same brand + model) */ others: Array<OfferDetail & { total: Total }> }
+  /** the same product on other rows (same brand + model) */ others: Array<OfferDetail & { total: Total }>;
+  /** other products in the same research category (same seed), for a like-for-like comparison */ peers: Array<OfferDetail & { total: Total }> }
 
 export async function getOfferDetail(q: Queryable, id: string, now = new Date()): Promise<OfferDetailView> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw new ProblemError('not_found', 'offer not found');
@@ -98,12 +99,34 @@ export async function getOfferDetail(q: Queryable, id: string, now = new Date())
     ? (await q.query<Raw>(`select ${COLS} ${FROM} where o.id <> $1 and o.model = $2 and o.brand is not distinct from $3 order by p.sort, o.provider_code limit 20`,
       [id, o.model, o.brand])).rows.map(shape).map((x) => ({ ...x, total: totalOf(x) }))
     : [];
+  const peers = o.seed_id
+    ? (await q.query<Raw>(`select ${COLS} ${FROM} where o.id <> $1 and o.seed_id = $2 and not (o.model is not distinct from $3 and o.brand is not distinct from $4 and $3::text is not null)
+         order by o.title, p.sort limit 20`, [id, o.seed_id, o.model, o.brand])).rows.map(shape).map((x) => ({ ...x, total: totalOf(x) }))
+    : [];
   const score = (await getScores(q, [id])).get(id) ?? null;
-  return { ...o, total: totalOf(o), commission_estimate: commissionEstimate(o), uncertainties: uncertaintiesOf(o, now), score, others };
+  return { ...o, total: totalOf(o), commission_estimate: commissionEstimate(o), uncertainties: uncertaintiesOf(o, now), score, others, peers };
 }
 
 export interface CompareRow extends OfferDetail { total: Total; commission_estimate: { minor: bigint; currency: string } | null; uncertainties: Uncertainty[]; lowest_total: boolean }
-export interface Comparison { rows: CompareRow[]; currencies: string[]; notes: string[] }
+/** What the compared offers have in common: the same product (brand + model) or the same research category. */
+export type CompareGroup = { kind: 'model'; label: string } | { kind: 'category'; label: string; spec_dimensions: string[] };
+export interface Comparison { group: CompareGroup; rows: CompareRow[]; currencies: string[]; notes: string[] }
+
+/**
+ * Only like-for-like comparisons: every offer must be the same product (same brand + known model) or belong to the same
+ * research category. Unrelated products are refused instead of being put side by side.
+ */
+export function compareGroupOf(rows: OfferDetail[]): CompareGroup | null {
+  const first = rows[0];
+  if (!first) return null;
+  if (first.model && rows.every((r) => r.model === first.model && r.brand === first.brand)) {
+    return { kind: 'model', label: `${first.brand ?? '品牌未知'} ${first.model}` };
+  }
+  if (first.seed_id && first.seed && rows.every((r) => r.seed_id === first.seed_id)) {
+    return { kind: 'category', label: first.seed.category, spec_dimensions: first.seed.spec_dimensions };
+  }
+  return null;
+}
 export const COMPARE_MIN = 2, COMPARE_MAX = 6;
 
 /** Side-by-side comparison of 2–6 of the workspace's own offers, in the order given (never re-sorted by commission). */
@@ -112,6 +135,8 @@ export async function compareOffers(q: Queryable, ids: string[], now = new Date(
   if (uniq.length < COMPARE_MIN || uniq.length > COMPARE_MAX) throw new ProblemError('bad_request', `請選 ${COMPARE_MIN}–${COMPARE_MAX} 筆來比較`);
   const found = (await q.query<Raw>(`select ${COLS} ${FROM} where o.id = any($1::uuid[])`, [uniq])).rows.map(shape);
   if (found.length !== uniq.length) throw new ProblemError('not_found', '有選取的商品不存在或不屬於這個工作空間');
+  const group = compareGroupOf(found);
+  if (!group) throw new ProblemError('rule_violation', '只能比較同一件商品（同品牌同型號）或同一個研究類別的商品；不相關的商品不放在一起比');
   const rows = uniq.map((id) => found.find((x) => x.id === id)!).map((o) => ({ ...o, total: totalOf(o), commission_estimate: commissionEstimate(o), uncertainties: uncertaintiesOf(o, now), lowest_total: false }));
   const currencies = [...new Set(rows.map((r) => r.currency).filter((c): c is string => !!c))].sort();
   const notes: string[] = [];
@@ -123,8 +148,9 @@ export async function compareOffers(q: Queryable, ids: string[], now = new Date(
   } else notes.push('總成本完整已知（商品價 + 運費）的真實資料不到兩筆，不標示最低總成本');
   if (rows.some((r) => r.total.kind === 'at_least')) notes.push('「至少」表示運費未知，實際總成本只會更高');
   if (rows.some((r) => r.synthetic)) notes.push('含合成測試資料：只用來練習流程，不參與最低總成本');
+  if (group.kind === 'category') notes.push(`同類比較（${group.label}）：規格要逐項查證，沒有可靠來源的規格一律未知，不從標題猜`);
   notes.push('排序依你選取的順序；佣金只作參考，不影響排序或最低總成本');
-  return { rows, currencies, notes };
+  return { group, rows, currencies, notes };
 }
 
 export interface OfferFacts { shipping: string | null; evidenceUrl: string | null; checkedAt: string | null; validUntil: string | null }

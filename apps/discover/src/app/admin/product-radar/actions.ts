@@ -110,13 +110,7 @@ export async function radarBulk(form: FormData) {
   const offers = form.getAll('offers').map(String);
   let to = back;
   try {
-    if (str(form, 'op') === 'compare') {
-      await requireTenant('radar:read', ws || undefined);
-      const ids = [...new Set(offers)];
-      if (ids.length < 2 || ids.length > 6) throw new ProblemError('bad_request', '請勾選 2–6 筆商品來比較');
-      ids.forEach((id) => qs.append('offers', id));
-      to = '/admin/product-radar/compare';
-    } else if (str(form, 'op') === 'draft') {
+    if (str(form, 'op') === 'draft') {
       const ctx = await requireTenant('copy:edit', ws || undefined);
       const ids = await withTenant(await getDb(), ctx, (q) => draftCopyFromOffers(q, ctx, offers));
       qs.set('ok', `已在 Copy Studio 建立 ${ids.length} 份商品文案草稿`);

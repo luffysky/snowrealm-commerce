@@ -57,13 +57,14 @@ describe('product radar detail and comparison', () => {
     expect(audit).toBe(1);
   });
 
-  it('comparison keeps the given order, names the lowest total only among fully known real totals, and flags synthetic rows', async () => {
+  it('comparison is like-for-like only: the same product or the same research category; unrelated offers are refused', async () => {
     await importTwo();
     const [a, b, c] = [await idOf('sp-1'), await idOf('sp-2'), await idOf('sp-3')];
     await expect(withTenant(db, B, (q) => compareOffers(q, [a]))).rejects.toThrow(/2–6/);
-    let cmp = await withTenant(db, B, (q) => compareOffers(q, [a, b, c], NOW));
-    expect(cmp.rows.map((r) => r.id)).toEqual([a, b, c]);
-    expect(cmp.rows.map((r) => r.total.kind)).toEqual(['at_least', 'at_least', 'unknown']);
+    await expect(withTenant(db, B, (q) => compareOffers(q, [a, c]))).rejects.toThrow(/同一件商品/); // different model, no shared category
+    let cmp = await withTenant(db, B, (q) => compareOffers(q, [a, b], NOW));
+    expect(cmp.group).toEqual({ kind: 'model', label: '北極光 LX-1' });
+    expect(cmp.rows.map((r) => r.total.kind)).toEqual(['at_least', 'at_least']);
     expect(cmp.rows.some((r) => r.lowest_total)).toBe(false); // shipping unknown: no "lowest"
     expect(cmp.notes.join(' ')).toMatch(/不到兩筆/);
     await withTenant(db, B, async (q) => { await setOfferFacts(q, B, a, { shipping: '0', evidenceUrl: '', checkedAt: '', validUntil: '' });
@@ -71,12 +72,20 @@ describe('product radar detail and comparison', () => {
     cmp = await withTenant(db, B, (q) => compareOffers(q, [b, a], NOW));
     expect(cmp.rows.map((r) => r.id)).toEqual([b, a]); // never re-sorted (not by price, not by commission)
     expect(cmp.rows.filter((r) => r.lowest_total).map((r) => r.id)).toEqual([a]); // 1200 + 0 < 1100 + 150
-    // synthetic rows never take part in "lowest total"
-    await withTenant(db, B, (q) => createSearchJob(q, B, { market: 'TW', keywords: '螢幕掛燈', providers: ['mock_tw'] }, 'detail-key-01', { mock_tw: mockAdapter() }));
-    const mock = await idOf('mock-light-1');
-    cmp = await withTenant(db, B, (q) => compareOffers(q, [a, mock], NOW));
-    expect(cmp.rows[1]!.uncertainties[0]!.code).toBe('synthetic');
+
+    // same research category (the official workspace's research seeds), different models: spec dimensions to check
+    await withTenant(db, OFF, (q) => createSearchJob(q, OFF, { market: 'TW', keywords: '螢幕掛燈', providers: ['mock_tw'] }, 'detail-key-01', { mock_tw: mockAdapter() }));
+    const offIds = (await withTenant(db, OFF, (q) => listOffers(q))).items;
+    const [m1, m2] = ['mock-light-1', 'mock-light-2'].map((k) => offIds.find((o) => o.provider_item_id === k)!.id);
+    const d = await withTenant(db, OFF, (q) => getOfferDetail(q, m1!, NOW));
+    expect(d.peers.map((x) => x.provider_item_id)).toEqual(expect.arrayContaining(['mock-light-2', 'mock-light-3']));
+    cmp = await withTenant(db, OFF, (q) => compareOffers(q, [m1!, m2!], NOW));
+    expect(cmp.group).toMatchObject({ kind: 'category' });
+    expect(cmp.group.kind === 'category' && cmp.group.spec_dimensions.length).toBeGreaterThan(0);
+    expect(cmp.rows[0]!.uncertainties[0]!.code).toBe('synthetic');
     expect(cmp.notes.join(' ')).toMatch(/合成/);
+    // the creator's own lamps (no category, different model) cannot be compared with each other
+    await expect(withTenant(db, B, (q) => compareOffers(q, [a, c]))).rejects.toThrow(/不相關/);
     // another workspace's offer cannot be compared
     await expect(withTenant(db, OFF, (q) => compareOffers(q, [a, b]))).rejects.toThrow(/不屬於/);
   });

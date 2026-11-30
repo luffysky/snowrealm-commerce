@@ -127,6 +127,31 @@ export default async function OfferDetailPage({ params, searchParams }: { params
         </div>
       </section>
 
+      <section className="panel box stack" aria-labelledby="d-cmp" style={{ marginTop: 'var(--sp-5)' }}>
+        <h2 id="d-cmp" style={{ margin: 0 }}>和同類商品比較</h2>
+        {o.others.length + o.peers.length === 0 ? (
+          <p className="small muted" style={{ margin: 0 }}>{!o.model && !o.seed ? '型號與研究類別都未知，找不到可以公平比較的商品。' : '目前沒有同型號或同類別的其他資料。'}</p>
+        ) : (
+          <form action="/admin/product-radar/compare" method="get" className="stack" style={{ gap: 10 }}>
+            <input type="hidden" name="workspace" value={ws} /><input type="hidden" name="offers" value={o.id} />
+            <p className="tiny muted" style={{ margin: 0 }}>只列出同一件商品（同品牌同型號）或同一研究類別的商品；本頁商品一定在內，再選 1–5 筆。不相關的商品不會出現在這裡。</p>
+            {o.others.length > 0 && (
+              <fieldset className="cmp-pick">
+                <legend className="small"><b>同型號：{o.brand ?? '品牌未知'} {o.model}</b>（不同賣場的報價）</legend>
+                {o.others.map((x) => <label key={x.id} className="radar-pick small"><input type="checkbox" name="offers" value={x.id} />{x.provider_name}・{x.title}・<TotalText t={x.total} /></label>)}
+              </fieldset>
+            )}
+            {o.peers.length > 0 && o.seed && (
+              <fieldset className="cmp-pick">
+                <legend className="small"><b>同類別：{o.seed.category}</b>（不同型號，比較規格與總成本）</legend>
+                {o.peers.map((x) => <label key={x.id} className="radar-pick small"><input type="checkbox" name="offers" value={x.id} />{x.title}{x.synthetic && '（合成）'}・<TotalText t={x.total} /></label>)}
+              </fieldset>
+            )}
+            <button className="btn btn-ink btn-sm" type="submit" style={{ justifySelf: 'start' }}>比較</button>
+          </form>
+        )}
+      </section>
+
       {o.seed && (
         <section className="panel box stack" aria-labelledby="d-spec" style={{ marginTop: 'var(--sp-5)' }}>
           <h2 id="d-spec" style={{ margin: 0 }}>規格比較重點 <span className="tiny muted">（{o.seed.seed_code}・{o.seed.category}）</span></h2>
