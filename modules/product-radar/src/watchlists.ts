@@ -2,6 +2,7 @@ import { ProblemError } from '@sr/contracts';
 import { formatMinor } from '@sr/contracts/money';
 import { createCopyDraft, DISCLOSURE_LINE } from '@sr/copy';
 import type { Queryable } from '@sr/db';
+import { asDataLine } from './security.ts';
 import { FACTOR_LABEL, RUBRIC_VERSION, scoreOffer, type Factor, type ScoreResult } from './score.ts';
 
 /**
@@ -152,7 +153,10 @@ export async function draftCopyFromOffers(q: Queryable, ctx: Ctx, offerIds: stri
        from pr_offers o join pr_providers p on p.code = o.provider_code where o.id = any($1::uuid[])`, [offerIds])).rows;
   if (offers.length !== new Set(offerIds).size) throw new ProblemError('not_found', '找不到商品');
   const ids: string[] = [];
-  for (const o of offers) {
+  for (const raw of offers) {
+    // external text: one line, no tags, no forged headings (see security.ts)
+    const o = { ...raw, title: asDataLine(raw.title, 200) || '（無標題）', brand: raw.brand === null ? null : asDataLine(raw.brand, 60),
+      model: raw.model === null ? null : asDataLine(raw.model, 80), source_url: raw.source_url === null ? null : asDataLine(raw.source_url, 500) };
     const src = `${o.provider_name}・${o.synthetic ? '合成測試資料' : o.rights === 'user_provided' ? '本人匯入' : o.rights}`;
     const price = o.price_minor === null ? '未知' : `${formatMinor(o.price_minor, o.currency!)}（${new Date(o.price_observed_at!).toISOString().slice(0, 10)} 觀測，價格會變動，以商品頁為準）`;
     const body = [

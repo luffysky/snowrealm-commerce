@@ -2292,6 +2292,25 @@ insert into retention_policies (key, days, min_days, max_days, description) valu
 on conflict (key) do nothing;
 `;
 
+const m0033_radar_launch_review = `
+-- Product Radar PR-010: per-provider launch review. A real provider's capability (or the provider itself) can only be
+-- enabled when every item passes. Most items are derived from data (eligibility + evidence, a non-v0 policy with
+-- evidence, an explicit AI-use decision, a cache time, a rate limit, an emergency stop + lift drill in the last 90 days);
+-- the rest are recorded here by the platform desk with a note (terms reviewed, credential kept in the Vault, security
+-- review). Platform data: the runtime role has no access at all.
+alter table pr_providers add column eligibility_evidence_url text check (eligibility_evidence_url is null or eligibility_evidence_url ~ '^https://');
+create table pr_launch_checks (
+  provider_code text not null references pr_providers(code),
+  item text not null check (item in ('terms','credential','security_review')),
+  evidence_url text check (evidence_url is null or evidence_url ~ '^https://'),
+  note text not null check (char_length(note) between 5 and 300),
+  checked_by uuid not null references users(id),
+  checked_at timestamptz not null default now(),
+  primary key (provider_code, item),
+  check (coalesce(item <> 'terms' or evidence_url is not null, false))
+);
+`;
+
 export const MIGRATIONS: Migration[] = [
   { id: '0001_core', sql: m0001_core },
   { id: '0002_merchandising', sql: m0002_merchandising },
@@ -2325,4 +2344,5 @@ export const MIGRATIONS: Migration[] = [
   { id: '0030_social_from_copy', sql: m0030_social_from_copy },
   { id: '0031_radar_detail_admin', sql: m0031_radar_detail_admin },
   { id: '0032_radar_schedules', sql: m0032_radar_schedules },
+  { id: '0033_radar_launch_review', sql: m0033_radar_launch_review },
 ];

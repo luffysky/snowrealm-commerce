@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { ProblemError } from '@sr/contracts';
-import { addPolicyVersion, setCapabilityStatus, setProviderEmergency, setProviderLimits, type Capability } from '@sr/product-radar';
+import { addPolicyVersion, setCapabilityStatus, setEligibility, setLaunchCheck, setProviderEmergency, setProviderEnabled, setProviderLimits, type Capability, type ManualItem } from '@sr/product-radar';
 import { getDb, OFFICIAL_TENANT_SLUG } from '@/lib/db.ts';
 import { requireTenant } from '@/lib/session.ts';
 
@@ -33,6 +33,16 @@ export async function providerDeskAction(form: FormData) {
         evidence_url: str(form, 'evidence_url') || null, effective_at: str(form, 'effective_at') || null, note: str(form, 'note'),
       });
       ok = `已新增 ${code} 的政策版本 ${str(form, 'version')}`;
+    } else if (op === 'launch_check') {
+      const done = str(form, 'done') === '1';
+      await setLaunchCheck(db, staff, code, str(form, 'item') as ManualItem, done, str(form, 'note'), str(form, 'evidence_url') || null);
+      ok = done ? `已記錄 ${code} 的上線審批項目` : `已撤銷 ${code} 的上線審批項目`;
+    } else if (op === 'eligibility') {
+      await setEligibility(db, staff, code, str(form, 'eligibility'), str(form, 'note'), str(form, 'evidence_url') || null);
+      ok = `已更新 ${code} 的資格狀態`;
+    } else if (op === 'provider_on' || op === 'provider_off') {
+      await setProviderEnabled(db, staff, code, op === 'provider_on');
+      ok = op === 'provider_on' ? `已啟用 ${code}` : `已停用 ${code}`;
     } else if (op === 'limits') {
       await setProviderLimits(db, staff, code, Number(str(form, 'hourly')), Number(str(form, 'daily')));
       ok = `已更新 ${code} 的請求上限`;

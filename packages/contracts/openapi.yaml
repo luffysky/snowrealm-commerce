@@ -344,6 +344,17 @@ paths:
         '200': { description: 'items, next_cursor' }
         '401': { description: not signed in }
         '403': { description: missing radar:read }
+  /api/v1/product-radar/offers/export:
+    get:
+      tags: [internal]
+      summary: Product Radar — your workspace's discovered offers as CSV (radar:read, at most 1000 rows, audited). The first columns match the import mapping; cells a spreadsheet would run as a formula (= + - @ tab) are prefixed with a quote; unknown values are empty cells, never 0.
+      parameters:
+        - { name: q, in: query, required: false, schema: { type: string } }
+        - { name: workspace, in: query, required: false, schema: { type: string } }
+      responses:
+        '200': { description: text/csv attachment }
+        '401': { description: not signed in }
+        '403': { description: missing radar:read }
   /api/v1/product-radar/offers/{id}:
     get:
       tags: [internal]

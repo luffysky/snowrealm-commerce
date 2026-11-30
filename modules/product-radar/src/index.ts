@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { parseCsv } from '@sr/affiliate';
 import { ProblemError } from '@sr/contracts';
-import { parseDecimalToMinor } from '@sr/contracts/money';
+import { minorToDecimal, parseDecimalToMinor } from '@sr/contracts/money';
 import type { Queryable } from '@sr/db';
 import { ProviderError, type AffiliateAdapter, type ProductQuery, type ProviderErrorCode, type RawOffer } from './adapter.ts';
 
@@ -12,6 +12,9 @@ export * from './watchlists.ts';
 export * from './detail.ts';
 export * from './admin.ts';
 export * from './schedules.ts';
+export * from './security.ts';
+export * from './launch.ts';
+import { isSafeExternalUrl, toCsv } from './security.ts';
 import { recomputeScores } from './watchlists.ts';
 import { RUBRIC_VERSION } from './score.ts';
 
@@ -257,6 +260,10 @@ export function parseOfferCsv(text: string): CsvPreview {
     if (!/^[A-Za-z0-9._:-]{1,80}$/.test(r.provider_item_id)) return bad('provider_item_id 只能是英數與 . _ : -（最多 80 字）');
     if (seen.has(r.provider_item_id)) { dup++; return bad('同一個檔案裡重複的 provider_item_id'); }
     if (!r.title || Array.from(r.title).length > 200 || /[<>]/.test(r.title)) return bad('title 必填、最多 200 字、不能含 < >');
+    // one line only: a newline or a bidi/control character in a title, brand or model could forge headings in a draft
+    const ctrl = (['title', 'brand', 'model'] as const).find((h) => /[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069]/.test(r[h]));
+    if (ctrl) return bad(`${ctrl} 不能含換行或隱藏的控制字元`);
+    if (Array.from(r.brand).length > 60 || Array.from(r.model).length > 80) return bad('brand 最多 60 字、model 最多 80 字');
     if (!['TW', 'CN', 'GLOBAL'].includes(r.market)) return bad('market 要是 TW、CN 或 GLOBAL');
     let price: bigint | null = null, currency: string | null = null, observed: string | null = null;
     if (r.price) {
@@ -277,7 +284,7 @@ export function parseOfferCsv(text: string): CsvPreview {
       rate = pct ? n / 100 : n;
       if (rate < 0 || rate > 1) return bad('commission_rate 要介於 0–1（或 0%–100%）');
     }
-    if (r.source_url && !/^https:\/\/[^\s/@]+\/?[^\s]*$/.test(r.source_url)) return bad('source_url 只接受 https 網址，且不能含帳號密碼');
+    if (r.source_url && !isSafeExternalUrl(r.source_url)) return bad('source_url 只接受公開的 https 網址（不能有帳號密碼、IP 位址、內部主機或非 443 埠）');
     seen.add(r.provider_item_id);
     valid.push({ provider_item_id: r.provider_item_id, title: r.title, brand: r.brand || null, model: r.model || null, market: r.market, price_minor: price, currency,
       price_observed_at: observed, stock_status: stock as RawOffer['stock_status'], commission_rate: rate, source_url: r.source_url || null });
@@ -321,4 +328,25 @@ export async function listImports(q: Queryable) {
   return (await q.query<{ id: string; provider_code: string; state: string; imported_count: number; rejected_count: number; duplicate_count: number; rejected: Array<{ line: number; reason: string }>; created_at: string }>(
     `select id, provider_code, state, imported_count, rejected_count, duplicate_count, rejected, created_at from pr_imports order by created_at desc limit 20`)).rows
     .map((r) => ({ ...r, created_at: iso(r.created_at)! }));
+}
+
+// ── CSV export (PR-010: formula cells are neutralised; unknown stays an empty cell, never 0) ──
+export const EXPORT_MAX_ROWS = 1000;
+/** The workspace's own offers as CSV. The first columns match the import mapping, so a file can be re-imported. */
+export async function exportOffersCsv(q: Queryable, ctx: Ctx, f: Pick<OfferFilter, 'keywords' | 'provider'> = {}): Promise<{ csv: string; rows: number }> {
+  const all: OfferRow[] = [];
+  let cursor: string | null = null;
+  do {
+    const page = await listOffers(q, { ...f, cursor, limit: 100 });
+    all.push(...page.items);
+    cursor = page.next_cursor;
+  } while (cursor && all.length < EXPORT_MAX_ROWS);
+  const rows = all.slice(0, EXPORT_MAX_ROWS).map((o) => [
+    o.provider_item_id, o.title, o.brand ?? '', o.model ?? '', o.market,
+    o.price_minor === null ? '' : minorToDecimal(o.price_minor, o.currency!), o.currency ?? '', o.price_observed_at ?? '', o.stock_status,
+    o.commission_rate === null ? '' : String(o.commission_rate), o.source_url ?? '',
+    o.provider_code, o.synthetic ? 'synthetic' : o.rights, o.commission_verified ? 'verified' : 'unverified', o.fetched_at,
+  ]);
+  await audit(q, ctx, 'product_radar.export', `pr_offers:${rows.length}`);
+  return { csv: toCsv([...CSV_HEADERS, 'provider', 'rights', 'commission_status', 'fetched_at'], rows), rows: rows.length };
 }

@@ -46,6 +46,7 @@ export default async function ProductRadar({ searchParams }: { searchParams: Pro
         <span className="mod-actions">
           <Link className="btn btn-outline btn-sm" href={`/admin/product-radar/watchlists?workspace=${ws}`}>候選清單（{lists.length}）</Link>
           <Link className="btn btn-outline btn-sm" href={`/admin/product-radar/schedules?workspace=${ws}`}>定時搜尋</Link>
+          <a className="btn btn-outline btn-sm" href={`/api/v1/product-radar/offers/export?${new URLSearchParams({ workspace: ws, ...(sp.q ? { q: sp.q } : {}) })}`} download>匯出 CSV</a>
           {perms.has('radar:write') && <Link className="btn btn-outline btn-sm" href={`/admin/product-radar/import?workspace=${ws}`}>手動 CSV 匯入</Link>}
           {m.kind === 'official' && perms.has('radar:admin') && <Link className="btn btn-outline btn-sm" href="/admin/product-radar/providers">平台管理（官方）</Link>}
           {m.kind === 'official' && perms.has('radar:admin') && <Link className="btn btn-outline btn-sm" href="/admin/product-radar/ops">營運總覽（官方）</Link>}

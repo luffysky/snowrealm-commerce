@@ -15,6 +15,8 @@ const ACTION: Record<string, string> = {
   'product_radar.schedule_create': '建立定時搜尋', 'product_radar.schedule_pause': '暫停定時搜尋', 'product_radar.schedule_resume': '恢復定時搜尋',
   'product_radar.schedule_delete': '刪除定時搜尋', 'product_radar.provider_emergency_disable': '緊急停用', 'product_radar.provider_emergency_lift': '恢復平台',
   'product_radar.capability_set': '能力變更', 'product_radar.policy_version': '新增政策版本', 'product_radar.limits_set': '調整請求上限',
+  'product_radar.launch_check': '上線審批確認', 'product_radar.launch_uncheck': '撤銷上線審批', 'product_radar.eligibility_set': '更新資格',
+  'product_radar.provider_enable': '啟用平台', 'product_radar.provider_disable': '停用平台', 'product_radar.export': '匯出 CSV',
 };
 
 /** PR-UI-11 + PR-008 monitoring: official workspace only; counts and resource codes only (no names, queries or free text). */

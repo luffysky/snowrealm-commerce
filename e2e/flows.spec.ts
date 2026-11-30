@@ -266,6 +266,7 @@ test('creator site: disclosure, creator\'s own link, honest no-link state; draft
   await page.goto('/admin/site?workspace=creator-b');
   await page.getByLabel('一句話介紹').fill('<b>好物</b> https://evil.example/x');
   await page.getByRole('button', { name: '儲存並發布' }).click();
+  await expect(page.getByRole('status')).toContainText('已儲存並發布'); // wait for the publish before leaving the page
   await page.goto('/c/creator-b');
   await expect(page.locator('.band-sub')).toHaveText('好物');
 });
@@ -1021,6 +1022,39 @@ test('product radar PR-008/PR-UI-05/11: schedule a search from the results, run 
   await expect(page.locator('#ops-audit').locator('..')).toContainText('product_radar.schedule_create');
   await expect(page.locator('#ops-audit').locator('..')).toContainText('creator-b');
   await axe('ops');
+});
+
+test('product radar PR-010: launch review blocks enabling a real provider; CSV export is a quoted attachment; axe', async ({ page }) => {
+  await page.goto('/dev/login?as=official&next=/admin/product-radar/providers');
+  await page.goto('/admin/product-radar/providers', { waitUntil: 'networkidle' });
+  const shopee = page.locator('#p-shopee_tw');
+  await shopee.locator('summary', { hasText: '上線審批' }).click();
+  await expect(shopee.locator('summary', { hasText: '上線審批' })).toContainText('未完成，不能啟用');
+  await expect(shopee.locator('.launch-list li.is-missing')).not.toHaveCount(0);
+  await expect(shopee.getByRole('button', { name: '啟用這個平台' })).toBeDisabled();
+  // a manual item needs a note; the terms item an https link
+  const terms = shopee.locator('.launch-list li', { hasText: '已逐條閱讀官方條款' });
+  await terms.locator('input[name=note]').fill('E2E 已讀條款');
+  await terms.locator('input[name=evidence_url]').fill('https://shopee.tw/m/affiliate-terms');
+  await terms.getByRole('button', { name: '確認' }).click();
+  await expect(page.getByRole('status')).toContainText('已記錄 shopee_tw 的上線審批項目');
+  const row = page.locator('#p-shopee_tw');
+  await row.locator('summary', { hasText: '上線審批' }).click();
+  await expect(row.locator('.launch-list li.is-ok', { hasText: '已逐條閱讀官方條款' })).toBeVisible();
+  await row.locator('.launch-list li', { hasText: '已逐條閱讀官方條款' }).getByRole('button', { name: '撤銷確認' }).click();
+  await expect(page.getByRole('status')).toContainText('已撤銷');
+  await expect(page).toHaveTitle(/\S/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).exclude('nextjs-portal').analyze();
+  expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes[0]?.target.join(' ')}`)).toEqual([]);
+
+  const res = await page.request.get('/api/v1/product-radar/offers/export?workspace=snowrealm-official');
+  expect(res.status()).toBe(200);
+  expect(res.headers()['content-type']).toContain('text/csv');
+  expect(res.headers()['content-disposition']).toContain('attachment');
+  expect((await res.text()).startsWith('﻿"provider_item_id"')).toBe(true);
+  await page.goto('/dev/logout');
+  expect((await page.request.get('/api/v1/product-radar/offers/export')).status()).toBe(401);
 });
 
 test('studio from Copy Studio: approved social copy becomes a post with exactly the approved words', async ({ page }) => {

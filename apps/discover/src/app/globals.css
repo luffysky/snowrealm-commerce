@@ -1310,4 +1310,9 @@ a[aria-disabled="true"] { pointer-events: none; opacity: .6; }
 .radar-facts-form button { justify-self: start; }
 .cmp-pick { border: 1px solid var(--line); border-radius: var(--r-1); padding: 10px 12px; margin: 0; display: grid; gap: 6px; min-width: 0; }
 .cmp-pick legend { padding: 0 4px; }
+.launch-review { display: grid; gap: 8px; }
+.launch-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.launch-list li { display: grid; gap: 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-1); }
+.launch-list li.is-ok b { color: var(--ok); margin-right: 6px; }
+.launch-list li.is-missing b { color: var(--danger); margin-right: 6px; }
 .cmp-pick .radar-pick { flex-wrap: wrap; overflow-wrap: anywhere; }

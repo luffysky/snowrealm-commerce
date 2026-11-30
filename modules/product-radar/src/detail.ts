@@ -2,6 +2,7 @@ import { ProblemError } from '@sr/contracts';
 import { parseDecimalToMinor } from '@sr/contracts/money';
 import type { Queryable } from '@sr/db';
 import { getScores, type StoredScore } from './watchlists.ts';
+import { safeUrlOrNull } from './security.ts';
 
 /**
  * PR-UI-03 offer detail and PR-UI-08 multi-offer comparison (runs inside withTenant). Unknown is never zero: a missing
@@ -168,8 +169,7 @@ export async function setOfferFacts(q: Queryable, ctx: Ctx, id: string, f: Offer
     try { shipping = parseDecimalToMinor(s, o.currency); } catch { throw new ProblemError('bad_request', '運費不是有效金額'); }
     if (shipping < 0n) throw new ProblemError('bad_request', '運費不能是負數');
   }
-  const url = (f.evidenceUrl ?? '').trim() || null;
-  if (url && (!/^https:\/\/[^\s/@]+\/?[^\s]*$/.test(url) || url.length > 500)) throw new ProblemError('bad_request', '證據連結只接受 https 網址，且不能含帳號密碼');
+  const url = safeUrlOrNull(f.evidenceUrl, '證據連結');
   const date = (v: string | null, what: string) => {
     const t = (v ?? '').trim();
     if (!t) return null;

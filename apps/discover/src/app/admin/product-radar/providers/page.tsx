@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { withUser } from '@sr/db';
-import { CAPABILITY_LABEL, ELIGIBILITY_LABEL, listProviderAdmin, providerAudit } from '@sr/product-radar';
+import { CAPABILITY_LABEL, ELIGIBILITY_LABEL, launchReadiness, listProviderAdmin, providerAudit, type LaunchReadiness } from '@sr/product-radar';
 import { getDb, OFFICIAL_TENANT_SLUG } from '@/lib/db.ts';
 import { when } from '@/lib/format.ts';
 import { devAuthEnabled, getSession } from '@/lib/session.ts';
@@ -14,6 +14,8 @@ const AI_USE: Record<string, string> = { UNKNOWN: '未知', ALLOWED: '允許', D
 const ACTION: Record<string, string> = {
   'product_radar.provider_emergency_disable': '緊急停用', 'product_radar.provider_emergency_lift': '恢復',
   'product_radar.capability_set': '能力變更', 'product_radar.policy_version': '新增政策版本',
+  'product_radar.limits_set': '調整請求上限', 'product_radar.launch_check': '上線審批確認', 'product_radar.launch_uncheck': '撤銷上線審批',
+  'product_radar.eligibility_set': '更新資格', 'product_radar.provider_enable': '啟用平台', 'product_radar.provider_disable': '停用平台',
 };
 
 /** PR-UI-10: official workspace only — policy versions, capability status, emergency stop; every action audited. */
@@ -27,6 +29,8 @@ export default async function ProviderDesk({ searchParams }: { searchParams: Pro
     (await q.query<{ permission_key: string }>(`select permission_key from role_permissions where role_key = $1`, [m.role_key])).rows.map((r) => r.permission_key));
   if (!perms.includes('radar:admin')) return <div className="wrap page-pad"><h1>Product Radar 平台管理</h1><p className="notice">你的角色沒有「管理 Product Radar 平台政策與緊急停用」權限。</p></div>;
   const [providers, log] = await Promise.all([listProviderAdmin(db), providerAudit(db, m.tenant_id)]);
+  const launch = new Map<string, LaunchReadiness>();
+  for (const p of providers) launch.set(p.code, await launchReadiness(db, p.code));
   const hidden = (extra: Record<string, string>) => <>{Object.entries(extra).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}</>;
 
   return (
@@ -97,6 +101,41 @@ export default async function ProviderDesk({ searchParams }: { searchParams: Pro
                 <button className="btn btn-outline btn-sm" type="submit">新增版本</button>
               </form>
             </details>
+
+            {launch.get(p.code)?.applicable && (() => {
+              const r = launch.get(p.code)!;
+              const passed = r.items.filter((i) => i.ok).length;
+              return (
+                <details className="launch-review">
+                  <summary className="small">上線審批（{passed}／{r.items.length}）{r.ready ? '・可以啟用' : '・未完成，不能啟用'}</summary>
+                  <ul className="launch-list">{r.items.map((i) => (
+                    <li key={i.key} className={i.ok ? 'is-ok' : 'is-missing'}>
+                      <span className="small"><b aria-hidden="true">{i.ok ? '✓' : '✗'}</b><span className="sr-only">{i.ok ? '通過：' : '未通過：'}</span>{i.label}</span>
+                      <span className="tiny muted">{i.manual ? '人工確認' : '依資料自動判斷'}・{i.detail}</span>
+                      {i.manual && (
+                        <form action={providerDeskAction} className="mod-actions">{hidden({ op: 'launch_check', provider: p.code, item: i.key, done: i.ok ? '0' : '1' })}
+                          {!i.ok && <input name="note" required minLength={5} maxLength={300} placeholder="確認內容（至少 5 字）" aria-label={`${i.label}：確認內容`} style={{ flex: '2 1 200px' }} />}
+                          {!i.ok && i.key === 'terms' && <input name="evidence_url" type="url" required maxLength={500} placeholder="官方條款 https://…" aria-label="官方條款連結" style={{ flex: '1 1 160px' }} />}
+                          <button className="btn btn-outline btn-sm" type="submit">{i.ok ? '撤銷確認' : '確認'}</button>
+                        </form>
+                      )}
+                    </li>
+                  ))}</ul>
+                  <form action={providerDeskAction} className="mod-actions">{hidden({ op: 'eligibility', provider: p.code })}
+                    <select name="eligibility" defaultValue={p.eligibility} aria-label={`${p.name} 的資格狀態`}>
+                      {Object.entries(ELIGIBILITY_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                    </select>
+                    <input name="evidence_url" type="url" maxLength={500} placeholder="審核結果證據 https://…" aria-label={`${p.name} 資格證據`} style={{ flex: '1 1 160px' }} />
+                    <input name="note" maxLength={300} placeholder="備註" aria-label={`${p.name} 資格備註`} style={{ flex: '1 1 140px' }} />
+                    <button className="btn btn-outline btn-sm" type="submit">更新資格</button>
+                  </form>
+                  <form action={providerDeskAction} className="mod-actions">{hidden({ op: p.enabled ? 'provider_off' : 'provider_on', provider: p.code })}
+                    <button className="btn btn-sm btn-outline" type="submit" disabled={!p.enabled && !r.ready}>{p.enabled ? '停用這個平台' : '啟用這個平台'}</button>
+                    {!p.enabled && !r.ready && <span className="tiny muted">審批全部通過後才能啟用</span>}
+                  </form>
+                </details>
+              );
+            })()}
 
             <form action={providerDeskAction} className="mod-actions">{hidden({ op: p.emergency_disabled ? 'lift' : 'disable', provider: p.code })}
               <input name="reason" required minLength={5} maxLength={300} placeholder={p.emergency_disabled ? '恢復原因（至少 5 字）' : '緊急停用原因（至少 5 字）'} aria-label={`${p.name} ${p.emergency_disabled ? '恢復' : '緊急停用'}原因`} style={{ flex: '2 1 220px' }} />

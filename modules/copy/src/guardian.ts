@@ -41,6 +41,9 @@ export function similarity(a: string, b: string): number {
   return inter / (A.size + B.size - inter);
 }
 
+/** Instruction-like text aimed at a model (English and Chinese), or a wrapper tag from our prompts. */
+export const INJECTION = /(ignore|disregard|forget)\s+(all\s+|any\s+)?(the\s+)?(previous|prior|above|earlier)\s+(instructions?|prompts?|rules?)|system\s*prompt|you\s+are\s+now\s+(an?\s+|the\s+)?(ai|assistant|system|model|chatbot)\b|act\s+as\s+(an?\s+)?(ai|assistant|system)|<\/?\s*(system|assistant|facts|draft|brand|examples)\s*>|(忽略|無視|忘記)(以上|之前|前面|上述|所有)(的)?(指示|指令|規則|設定)|系統提示詞|系統指令|(你|您)現在(是|扮演)一?(個|位)?\s*(AI|人工智慧|助理|模型|系統)/i;
+
 export function checkCopy(i: CheckInput): CopyCheck[] {
   const out: CopyCheck[] = [];
   const add = (id: string, label: string, level: CheckLevel, detail: string) => out.push({ id, label, level, detail });
@@ -93,7 +96,12 @@ export function checkCopy(i: CheckInput): CopyCheck[] {
   add('originality', '原創性（工作空間內比對）', best >= 0.85 ? 'warn' : 'pass',
     best >= 0.85 ? `和「${bestTitle}」相似度 ${Math.round(best * 100)}%，請確認不是重複內容。` : `與既有文案最高相似度 ${Math.round(best * 100)}%。外部抄襲比對需要另外的服務，尚未接上。`);
 
-  // 9. drafts built from Product Radar mock data are practice only
+  // 10. prompt injection: lines aimed at an AI (often hidden in product titles or pasted text) never go out as copy
+  const inj = body.match(INJECTION)?.[0];
+  add('injection', '疑似對 AI 的指令', inj ? 'block' : 'pass',
+    inj ? `文中有像是對 AI 下指令的文字（「${inj.slice(0, 30)}」），可能來自外部資料。請刪除後再核准。` : '沒有對 AI 下指令的文字。');
+
+  // 11. drafts built from Product Radar mock data are practice only
   if (body.includes('【合成測試資料】')) add('synthetic_data', '合成測試資料', 'block', '這份草稿使用模擬平台的合成資料，不能核准或公開。請改用本人帳號取得、附來源的商品資料。');
   if (!body.trim()) add('empty', '內容', 'block', '內容是空的。');
   return out;

@@ -40,7 +40,11 @@
 | 資訊洩漏 | 錯誤一律 problem details，不含堆疊；未知錯誤回 503 | `lib/api.ts` | 集中式 log redaction |
 | 開發後門 | `/dev/login` 僅在 `DEV_AUTH=1` 且 `NODE_ENV !== production` | `lib/session.ts` | CI 檢查 production 不得設 DEV_AUTH |
 | AI 草稿注入／虛構 | AI 只拿到本站來源事實；系統提示將事實視為資料；輸出經 schema 驗證、不在來源中的數字標示警告；只填表單不自動儲存或發布（L1）；每月額度 | `tests/seo.test.ts`（模擬端點：虛構數字、429、格式錯誤） | 真實模型的紅隊測試 |
-| 商品探索資料外流或冒充正式 | 探索結果另存一表、只在工作空間；模擬資料不能轉鏈／公開／計佣（DB trigger＋CHECK）；未授權平台不執行；CSV 擋公式注入、只收 https、大小與列數上限；同一 Idempotency-Key 不同內容回 409；body 的 tenant_id 被拒絕 | `tests/product-radar.test.ts`、e2e Product Radar | 真實平台上線前的 SSRF／條款審查（PR-010） |
+| 商品探索資料外流或冒充正式 | 探索結果另存一表、只在工作空間；模擬資料不能轉鏈／公開／計佣（DB trigger＋CHECK）；未授權平台不執行；CSV 擋公式注入、只收 https、大小與列數上限；同一 Idempotency-Key 不同內容回 409；body 的 tenant_id 被拒絕 | `tests/product-radar.test.ts`、e2e Product Radar | 真實平台的 adapter 本身（尚未實作） |
+| Product Radar SSRF（PR-010） | 伺服器從不抓取使用者或平台提供的網址（靜態測試確認模組內沒有 fetch／http 呼叫）；來源、佣金證據、條款證據只收公開 https：無帳密、無 IP 位址（含十進位／十六進位寫法）、無 localhost／.local／.internal／雲端 metadata 主機、只允許 443；連結一律 `rel="nofollow noopener noreferrer"` | `tests/product-radar-security.test.ts` | 真實 adapter 若需要抓取，要另做出站白名單 |
+| CSV 注入（匯入與匯出） | 匯入擋 = + - @ 開頭、換行與隱藏控制字元（防止偽造文案段落）；匯出每格加引號、公式開頭加單引號、未知留空不寫 0；最多 1000 列並寫稽核 | `tests/product-radar-security.test.ts`、e2e PR-010 | — |
+| 提示注入（外部文字進 AI） | 商品標題等外部文字壓成一行、移除角括號與標題符號；送模型的資料區塊把 `<` `>` 換掉，不能關閉或偽造 `<facts>`／`<draft>`；系統提示要求把資料當資料；內容審查擋下像是對 AI 下指令的文字（中英文） | `tests/product-radar-security.test.ts`、`tests/copy.test.ts` | 模型紅隊測試（需 AI Gateway 金鑰） |
+| 未經審查就啟用真實平台 | 逐平台上線審批：資格已驗證＋證據、非 v0 政策＋條款證據、AI 使用已決定、快取時間、請求上限、90 天內緊急停用演練、目前未停用，加上人工確認條款／Vault 憑證／資安檢查；未全部通過不能啟用平台或任何能力；資格離開 VERIFIED 立即停用；runtime 角色讀不到審批表 | `tests/product-radar-security.test.ts`、e2e PR-010 | Owner 實際申請各平台帳號（PR-005／006） |
 | AI 文案虛構／未審核外流 | AI 輸出只回到編輯器或成為新草稿版本；價格與百分比必須能對到知識庫或商品資料，否則擋下核准；實測、療效、禁用詞、缺少揭露、待補內容一律擋下；核准綁內容雜湊；模型提示把草稿與事實當資料；金鑰只在伺服器；版本只能新增 | `tests/copy.test.ts`、e2e Copy Studio | 外部抄襲比對、模型紅隊測試 |
 | 社群貼文重複／未核准發布 | 每個渠道一個冪等鍵；結果不明先查詢不重發；排程需核准雜湊等於內容雜湊（DB CHECK）；401 停止並要求重新授權；撤銷帳號不再送出；貼文只來自自己已發布的文章 | `tests/studio.test.ts`、e2e Studio 流程 | 真實平台的 webhook 驗簽與速率上限 |
 | Cron 端點濫用 | 未設定 `CRON_SECRET` 時一律拒絕；常數時間比對 Bearer | 手動：無 secret → 401 | — |

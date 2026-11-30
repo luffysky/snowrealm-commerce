@@ -1,6 +1,8 @@
 import { ProblemError } from '@sr/contracts';
 import type { Db, Queryable } from '@sr/db';
 import type { Capability } from './index.ts';
+import { isSafeExternalUrl } from './security.ts';
+import { assertLaunchReady } from './launch.ts';
 
 /**
  * PR-UI-10 platform provider desk (owner connection, official workspace + radar:admin checked by the caller).
@@ -12,7 +14,6 @@ import type { Capability } from './index.ts';
 export interface Staff { officialTenantId: string; userId: string }
 const CODE = /^[a-z][a-z0-9_]{2,40}$/;
 const CAPS: Capability[] = ['search', 'get_offer', 'create_link', 'import_feed', 'fetch_conversions', 'manual_csv'];
-const HTTPS = /^https:\/\/[^\s/@]+\/?[^\s]*$/;
 const clean = (s: string, max: number) => String(s ?? '').normalize('NFC').replace(/[\u0000-\u001F\u007F<>​-‏‪-‮⁦-⁩]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 const audit = (q: Queryable, s: Staff, action: string, ref: string) =>
   q.query(`insert into audit_events (tenant_id, actor_id, action, resource_ref, result) values ($1,$2,$3,$4,'succeeded')`, [s.officialTenantId, s.userId, action, ref]);
@@ -63,12 +64,12 @@ export async function setCapabilityStatus(db: Db, s: Staff, code: string, capabi
   if (!CODE.test(code) || !CAPS.includes(capability)) throw new ProblemError('bad_request', 'unknown provider or capability');
   if (!['unsupported', 'auth_required', 'enabled'].includes(status)) throw new ProblemError('bad_request', 'unknown status');
   const url = (evidenceUrl ?? '').trim() || null;
-  if (url && (!HTTPS.test(url) || url.length > 500)) throw new ProblemError('bad_request', '證據連結只接受 https 網址');
+  if (url && !isSafeExternalUrl(url)) throw new ProblemError('bad_request', '證據連結只接受公開的 https 網址（不能有帳號密碼、IP 位址、內部主機或非 443 埠）');
   await db.transaction(async (tx) => {
     const p = (await tx.query<{ kind: string; eligibility: string }>(`select kind, eligibility from pr_providers where code = $1 for update`, [code])).rows[0];
     if (!p) throw new ProblemError('not_found', 'provider not found');
     if (status === 'enabled' && p.kind !== 'mock') {
-      if (p.eligibility !== 'VERIFIED') throw new ProblemError('rule_violation', '平台資格尚未驗證（VERIFIED），不能啟用能力');
+      await assertLaunchReady(tx, code); // PR-010: every launch-review item must pass first
       if (!url) throw new ProblemError('rule_violation', '啟用能力要附上官方文件或授權的證據連結');
     }
     try {
@@ -93,7 +94,7 @@ export async function addPolicyVersion(db: Db, s: Staff, code: string, i: Policy
   const ttl = i.cache_ttl_hours === null || Number.isNaN(i.cache_ttl_hours) ? null : Math.round(i.cache_ttl_hours);
   if (ttl !== null && (ttl < 1 || ttl > 8760)) throw new ProblemError('bad_request', '快取時間要介於 1–8760 小時');
   const url = (i.evidence_url ?? '').trim() || null;
-  if (url && (!HTTPS.test(url) || url.length > 500)) throw new ProblemError('bad_request', '證據連結只接受 https 網址');
+  if (url && !isSafeExternalUrl(url)) throw new ProblemError('bad_request', '證據連結只接受公開的 https 網址（不能有帳號密碼、IP 位址、內部主機或非 443 埠）');
   if ((i.ai_use === 'ALLOWED' || i.cross_tenant_reuse) && !url) throw new ProblemError('rule_violation', '允許 AI 使用或跨工作空間重用，必須附上條款證據連結');
   const eff = (i.effective_at ?? '').trim() || null;
   if (eff && !/^\d{4}-\d{2}-\d{2}$/.test(eff)) throw new ProblemError('bad_request', '生效日要是 YYYY-MM-DD');
@@ -115,7 +116,8 @@ export async function addPolicyVersion(db: Db, s: Staff, code: string, i: Policy
 export async function providerAudit(db: Queryable, officialTenantId: string, limit = 30) {
   return (await db.query<{ action: string; resource_ref: string; actor_id: string; created_at: string }>(
     `select action, resource_ref, actor_id, created_at from audit_events
-      where tenant_id = $1 and action in ('product_radar.provider_emergency_disable','product_radar.provider_emergency_lift','product_radar.capability_set','product_radar.policy_version','product_radar.limits_set')
+      where tenant_id = $1 and action in ('product_radar.provider_emergency_disable','product_radar.provider_emergency_lift','product_radar.capability_set','product_radar.policy_version','product_radar.limits_set',
+                       'product_radar.launch_check','product_radar.launch_uncheck','product_radar.eligibility_set','product_radar.provider_enable','product_radar.provider_disable')
       order by created_at desc limit $2`, [officialTenantId, limit])).rows.map((r) => ({ ...r, created_at: new Date(r.created_at).toISOString() }));
 }
 
