@@ -2221,6 +2221,77 @@ insert into role_permissions (role_key, permission_key)
   select 'owner', 'radar:admin' where exists (select 1 from roles where role_key = 'owner') on conflict do nothing;
 `;
 
+const m0032_radar_schedules = `
+-- Product Radar PR-008 + PR-UI-05: scheduled searches, per-provider rate limits and usage, retries and pausing.
+-- A schedule belongs to the workspace (FORCE RLS). Limits and usage are platform data: the runtime can read the limits
+-- and can only take quota through pr_take_quota(), which counts one request atomically and refuses (fail closed) when the
+-- hourly or 24-hour limit is reached or no limit is configured.
+create table pr_scheduled_searches (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  name text not null check (char_length(name) between 1 and 60),
+  query jsonb not null check (jsonb_typeof(query) = 'object' and length(query::text) <= 2000),
+  cadence text not null check (cadence in ('daily','weekly')),
+  status text not null default 'active' check (status in ('active','paused')),
+  paused_reason text check (paused_reason is null or paused_reason in ('manual','too_many_failures')),
+  next_run_at timestamptz not null,
+  last_run_at timestamptz,
+  last_job_id uuid,
+  last_state text check (last_state is null or last_state in ('succeeded','partial_success','failed','rate_limited','budget_exceeded')),
+  consecutive_failures int not null default 0 check (consecutive_failures between 0 and 20),
+  created_by uuid not null references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (tenant_id, id),
+  unique (tenant_id, name),
+  check (coalesce((status = 'paused') = (paused_reason is not null), false))
+);
+create index pr_scheduled_due on pr_scheduled_searches (next_run_at) where status = 'active';
+alter table pr_scheduled_searches enable row level security;
+alter table pr_scheduled_searches force row level security;
+create policy pr_scheduled_searches_tenant on pr_scheduled_searches using (tenant_id = app_tenant_id()) with check (tenant_id = app_tenant_id());
+grant select, insert, delete on pr_scheduled_searches to app_runtime;
+grant update (name, cadence, status, paused_reason, next_run_at, consecutive_failures, updated_at) on pr_scheduled_searches to app_runtime;
+
+create table pr_provider_limits (
+  provider_code text primary key references pr_providers(code),
+  hourly_requests int not null check (hourly_requests between 1 and 100000),
+  daily_requests int not null check (daily_requests between 1 and 1000000),
+  updated_at timestamptz not null default now(),
+  check (daily_requests >= hourly_requests)
+);
+insert into pr_provider_limits (provider_code, hourly_requests, daily_requests)
+  select code, case when kind = 'mock' then 600 else 60 end, case when kind = 'mock' then 5000 else 1000 end from pr_providers
+on conflict do nothing;
+create table pr_provider_usage (
+  provider_code text not null references pr_providers(code),
+  hour timestamptz not null,
+  requests int not null default 0 check (requests >= 0),
+  primary key (provider_code, hour)
+);
+grant select on pr_provider_limits to app_runtime;
+
+create or replace function pr_take_quota(p_provider text) returns boolean
+language plpgsql volatile security definer set search_path = public as $$
+declare v_hourly int; v_daily int; v_hour timestamptz := date_trunc('hour', now()); v_used_h int; v_used_d int;
+begin
+  select hourly_requests, daily_requests into v_hourly, v_daily from pr_provider_limits where provider_code = p_provider;
+  if not found then return false; end if;
+  insert into pr_provider_usage (provider_code, hour, requests) values (p_provider, v_hour, 0) on conflict do nothing;
+  select requests into v_used_h from pr_provider_usage where provider_code = p_provider and hour = v_hour for update;
+  select coalesce(sum(requests), 0) into v_used_d from pr_provider_usage where provider_code = p_provider and hour > v_hour - interval '24 hours';
+  if v_used_h >= v_hourly or v_used_d >= v_daily then return false; end if;
+  update pr_provider_usage set requests = requests + 1 where provider_code = p_provider and hour = v_hour;
+  return true;
+end $$;
+revoke all on function pr_take_quota(text) from public;
+grant execute on function pr_take_quota(text) to app_runtime;
+
+insert into retention_policies (key, days, min_days, max_days, description) values
+  ('pr_provider_usage', 30, 7, 365, 'Product Radar 平台請求用量（每小時計數）')
+on conflict (key) do nothing;
+`;
+
 export const MIGRATIONS: Migration[] = [
   { id: '0001_core', sql: m0001_core },
   { id: '0002_merchandising', sql: m0002_merchandising },
@@ -2253,4 +2324,5 @@ export const MIGRATIONS: Migration[] = [
   { id: '0029_runtime_membership', sql: m0029_runtime_membership },
   { id: '0030_social_from_copy', sql: m0030_social_from_copy },
   { id: '0031_radar_detail_admin', sql: m0031_radar_detail_admin },
+  { id: '0032_radar_schedules', sql: m0032_radar_schedules },
 ];

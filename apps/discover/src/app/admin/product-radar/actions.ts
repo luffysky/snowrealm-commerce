@@ -5,11 +5,12 @@ import { redirect } from 'next/navigation';
 import { ProblemError } from '@sr/contracts';
 import { withTenant } from '@sr/db';
 import {
-  addToWatchlist, clearScoreInput, setOfferFacts, createSearchJob, createWatchlist, deleteWatchlist, draftCopyFromOffers, importOfferCsv, parseOfferCsv, planQuery,
+  addToWatchlist, clearScoreInput, setOfferFacts, createSchedule, deleteSchedule, runScheduledSearches, setScheduleStatus, createSearchJob, createWatchlist, deleteWatchlist, draftCopyFromOffers, importOfferCsv, parseOfferCsv, planQuery,
   removeFromWatchlist, rollbackImport, setScoreInput, updateWatchlistItem,
 } from '@sr/product-radar';
 import { getDb } from '@/lib/db.ts';
 import { radarAdapters } from '@/lib/product-radar.ts';
+import { dispatchNow } from '@/lib/outbox.ts';
 import { requireTenant } from '@/lib/session.ts';
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? '').trim();
@@ -189,4 +190,45 @@ export async function offerFactsAction(form: FormData) {
   }
   revalidatePath(`/admin/product-radar/offers/${id}`);
   redirect(`/admin/product-radar/offers/${encodeURIComponent(id)}?${qs.toString()}`);
+}
+
+/** PR-UI-05 scheduled searches: managing needs radar:write; the dev-only run jumps the clock to the next due schedule. */
+export async function scheduleAction(form: FormData) {
+  const ws = str(form, 'workspace');
+  const op = str(form, 'op');
+  const qs = new URLSearchParams(ws ? { workspace: ws } : {});
+  try {
+    const ctx = await requireTenant('radar:write', ws || undefined);
+    const db = await getDb();
+    if (op === 'run') {
+      if (process.env.NODE_ENV === 'production') throw new ProblemError('forbidden', '正式環境由排程執行');
+      const next = (await db.query<{ t: string | null }>(`select min(next_run_at) as t from pr_scheduled_searches where status = 'active'`)).rows[0]?.t;
+      const now = new Date(Math.max(Date.now(), next ? new Date(next).getTime() : 0));
+      const r = await runScheduledSearches(db, radarAdapters(), now);
+      await dispatchNow(db);
+      qs.set('ok', `已執行 ${r.claimed} 個到期的定時搜尋：完成 ${r.succeeded}、額度已滿 ${r.rate_limited}、今日次數已滿 ${r.budget_exceeded}、失敗 ${r.failed}、自動暫停 ${r.paused}`);
+    } else {
+      await withTenant(db, ctx, async (q) => {
+        const id = str(form, 'schedule');
+        if (op === 'create') {
+          const min = str(form, 'min');
+          await createSchedule(q, ctx, { name: str(form, 'name'), cadence: str(form, 'cadence'), query: {
+            market: str(form, 'market') || 'TW', keywords: str(form, 'keywords'), providers: form.getAll('providers').map(String),
+            minCommissionRate: min ? Number(min) / 100 : null, includeUnknownCommission: form.get('unknown') === 'on' } });
+          qs.set('ok', '已建立定時搜尋，第一次會在 5 分鐘後執行');
+        } else if (op === 'pause' || op === 'resume') {
+          await setScheduleStatus(q, ctx, id, op === 'resume');
+          qs.set('ok', op === 'resume' ? '已恢復，5 分鐘後執行' : '已暫停');
+        } else if (op === 'delete') {
+          await deleteSchedule(q, ctx, id);
+          qs.set('ok', '已刪除');
+        } else throw new ProblemError('bad_request', 'unknown operation');
+      });
+    }
+  } catch (e) {
+    qs.set('error', e instanceof ProblemError ? e.message : '操作失敗');
+    if (!(e instanceof ProblemError)) console.error(e);
+  }
+  revalidatePath('/admin/product-radar/schedules');
+  redirect(`/admin/product-radar/schedules?${qs.toString()}`);
 }

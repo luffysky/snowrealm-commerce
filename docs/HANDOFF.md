@@ -57,10 +57,13 @@
 | 30 | Product Radar PR-007＋候選清單：商機評分（六項權重、coverage 未達 60% 只列研究候選、需求與競爭附證據手填、佣金未驗證不估）、規則式一句話查詢、預算篩選、候選清單（批次加入、標籤、備註、依分數排序）、交給 Copy Studio（合成資料草稿被擋） |
 | 31 | Neon adapter（`pg` 連線池、opt-in `DATABASE_DRIVER=neon`、advisory lock 下 migration＋種子、開機檢查 BYPASSRLS／SET ROLE、`pnpm db:check`、透過真實連線協定測試）；Studio 可用 Copy Studio 已核准文案建立貼文（綁核准版本、改過就暫停） |
 | 32 | Neon 上線（Preview 驗證後開 Production；`next build` 用記憶體資料庫預渲染；`sslmode` 明確為 verify-full）；Product Radar 商品詳情（總成本、佣金證據與有效期、不確定清單、各平台報價）、多筆比較（只在完整已知時標最低總成本）、官方平台管理後台（能力、政策版本、緊急停用，全程稽核）；migration 0031 |
+| 33 | Product Radar PR-008：平台請求額度（`pr_take_quota()`，每小時＋24 小時，互動與定時共用）、定時搜尋（每天／每週、固定時段 Idempotency-Key、錯過時段不補跑、額度滿與每日次數滿不算失敗、失敗退避、連續 5 次自動暫停並通知）、Cron 每 15 分鐘、價格過期標「待更新」；PR-UI-05 定時搜尋頁、PR-UI-11 官方營運總覽（只顯示計數）；migration 0032 |
 
 ## 建議接下來的順序（不需要外部授權，可以直接做）
 
-**下一輪（第 33 輪）：Product Radar 定時任務與營運（PR-008＋PR-UI-05／11）。** 工作空間可排定重新搜尋（每日／每週，綁原查詢與 Idempotency-Key 規則）；cron 依平台限流與每日預算執行、失敗退避重試、超過上限停下並通知；價格超過平台政策快取時間的資料標成待更新；官方的稽核總覽（PR-UI-11）列出 Product Radar 所有平台與工作空間操作（只顯示計數與資源代碼，不顯示自由文字）。
+**下一輪（第 34 輪）：Product Radar 資安與上線審批（PR-010）。** 針對 Product Radar 的攻擊面補測試與防護：來源網址與證據連結的 SSRF（只收 https、擋內網／metadata 位址、伺服器永不主動抓取）、CSV 注入（匯出時也要跳脫）、提示注入（商品標題等外部文字進 Copy Studio／AI 時當資料不當指令）、跨工作空間存取；再做「逐平台上線審批」清單（資格、條款、AI 使用、資料保存、緊急停用演練都打勾才可啟用），寫進平台管理後台。PR-009（成效匯入、退佣、匯率快照）排在第 35 輪。
+
+- ~~第 33 輪：Product Radar 定時搜尋與營運~~ **完成**：`pr_take_quota()` 平台限流、`/admin/product-radar/schedules`、`/admin/product-radar/ops`、Cron `/api/cron/product-radar`（每 15 分鐘）、連續失敗自動暫停並通知，migration 0032。
 
 - ~~第 32 輪：Neon 上線＋Product Radar 商品詳情／比較／平台管理~~ **完成**：Preview 與 Production 都改用 Neon（`next build` 仍用記憶體資料庫預渲染）；`/admin/product-radar/offers/[id]`、`/compare`、`/providers`，migration 0031。
 

@@ -32,7 +32,10 @@ export default async function ProviderDesk({ searchParams }: { searchParams: Pro
   return (
     <div className="wrap page-pad radar-desk">
       <span className="tiny muted"><Link href="/admin">Admin</Link> / <Link href={`/admin/product-radar?workspace=${OFFICIAL_TENANT_SLUG}`}>Product Radar</Link> / 平台管理</span>
-      <h1 style={{ margin: 0 }}>Product Radar 平台管理</h1>
+      <div className="row spread" style={{ flexWrap: 'wrap', gap: 8, alignItems: 'end' }}>
+        <h1 style={{ margin: 0 }}>Product Radar 平台管理</h1>
+        <Link className="btn btn-outline btn-sm" href="/admin/product-radar/ops">營運總覽（額度、定時搜尋、稽核）</Link>
+      </div>
       <p className="small muted" style={{ marginTop: 6 }}>
         只有官方工作空間能用。緊急停用會讓該平台的所有能力立即停止（搜尋、匯入都會被政策閘門拒絕）。
         真實平台要等資格「已驗證」並附上官方證據才能啟用能力；模擬平台永遠不能轉鏈或讀取成交報表。政策版本只能新增、不能覆寫。所有操作都寫入稽核紀錄。

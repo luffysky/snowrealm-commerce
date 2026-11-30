@@ -115,6 +115,19 @@ export async function addPolicyVersion(db: Db, s: Staff, code: string, i: Policy
 export async function providerAudit(db: Queryable, officialTenantId: string, limit = 30) {
   return (await db.query<{ action: string; resource_ref: string; actor_id: string; created_at: string }>(
     `select action, resource_ref, actor_id, created_at from audit_events
-      where tenant_id = $1 and action in ('product_radar.provider_emergency_disable','product_radar.provider_emergency_lift','product_radar.capability_set','product_radar.policy_version')
+      where tenant_id = $1 and action in ('product_radar.provider_emergency_disable','product_radar.provider_emergency_lift','product_radar.capability_set','product_radar.policy_version','product_radar.limits_set')
       order by created_at desc limit $2`, [officialTenantId, limit])).rows.map((r) => ({ ...r, created_at: new Date(r.created_at).toISOString() }));
+}
+
+/** PR-008 rate limits per provider (requests per hour and per 24 hours). Audited; the quota function reads them at once. */
+export async function setProviderLimits(db: Db, s: Staff, code: string, hourly: number, daily: number): Promise<void> {
+  if (!CODE.test(code)) throw new ProblemError('bad_request', 'unknown provider');
+  const h = Math.round(Number(hourly)), d = Math.round(Number(daily));
+  if (!Number.isFinite(h) || !Number.isFinite(d) || h < 1 || h > 100_000 || d < 1 || d > 1_000_000) throw new ProblemError('bad_request', '每小時 1–100000、每 24 小時 1–1000000');
+  if (d < h) throw new ProblemError('bad_request', '24 小時上限不能小於每小時上限');
+  await db.transaction(async (tx) => {
+    const r = await tx.query(`update pr_provider_limits set hourly_requests = $2, daily_requests = $3, updated_at = now() where provider_code = $1 returning 1`, [code, h, d]);
+    if (!r.rows.length) throw new ProblemError('not_found', 'provider not found');
+    await audit(tx, s, 'product_radar.limits_set', `pr_provider_limits/${code}=${h}/h,${d}/24h`);
+  });
 }

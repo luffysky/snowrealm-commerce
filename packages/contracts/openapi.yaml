@@ -278,6 +278,13 @@ paths:
       responses:
         '200': { description: 'run id and per-policy counts (cutoff, deleted, rolled_up, skipped) — never row contents' }
         '401': { description: missing or wrong secret }
+  /api/cron/product-radar:
+    get:
+      tags: [internal]
+      summary: Product Radar scheduled searches (Vercel Cron, every 15 minutes). Runs due schedules under each provider's rate limit and each workspace's daily budget; rate-limited runs retry next hour, failures back off and pause after 5 in a row (notice to the workspace). Requires Authorization Bearer CRON_SECRET; fails closed when unset.
+      responses:
+        '200': { description: 'claimed, succeeded, rate_limited, budget_exceeded, failed, paused (counts only)' }
+        '401': { description: missing or wrong secret }
   /api/v1/product-radar/search-jobs:
     post:
       tags: [internal]

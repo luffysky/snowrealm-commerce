@@ -923,6 +923,7 @@ test('product radar PR-UI-03/08/10: offer detail with uncertainties, shipping ma
   const mark = Date.now().toString(36);
   const axe = async (label: string) => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${label} overflow`).toBeLessThanOrEqual(0);
+    await expect(page).toHaveTitle(/\S/); // Next streams metadata for dynamic pages: wait for <title> before axe
     const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).exclude('nextjs-portal').analyze();
     expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${label} ${v.id}: ${v.nodes[0]?.target.join(' ')}`)).toEqual([]);
   };
@@ -980,6 +981,46 @@ b-${mark},比較燈 B ${mark},北極光,M-${mark},TW,1100,TWD,2026-11-29T00:00:0
   await page.locator(`#p-${code}`).getByRole('button', { name: '恢復' }).click();
   await expect(page.getByRole('status')).toContainText(`已恢復 ${code}`);
   await expect(page.locator('#audit-h').locator('..')).toContainText(`pr_providers/${code}`);
+});
+
+test('product radar PR-008/PR-UI-05/11: schedule a search from the results, run it, pause/resume/delete; official ops overview with quota and audit counts; axe', async ({ page }) => {
+  const mark = Date.now().toString(36);
+  const axe = async (label: string) => {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${label} overflow`).toBeLessThanOrEqual(0);
+    await expect(page).toHaveTitle(/\S/); // Next streams metadata for dynamic pages: wait for <title> before axe
+    const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).exclude('nextjs-portal').analyze();
+    expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${label} ${v.id}: ${v.nodes[0]?.target.join(' ')}`)).toEqual([]);
+  };
+  await page.goto('/dev/login?as=creatorB&next=/admin/product-radar');
+  await page.goto('/admin/product-radar?workspace=creator-b&q=%E5%85%85%E9%9B%BB%E5%99%A8', { waitUntil: 'networkidle' });
+  await page.getByRole('link', { name: '把「充電器」設成定時搜尋' }).click();
+  await expect(page.getByRole('heading', { name: '定時搜尋', level: 1 })).toBeVisible();
+  await expect(page.locator('input[name=keywords]')).toHaveValue('充電器');
+  await page.locator('input[name=name]').fill(`充電器 ${mark}`);
+  await page.getByRole('button', { name: '建立', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('已建立定時搜尋');
+  const item = page.locator('.mod-item', { hasText: `充電器 ${mark}` });
+  await expect(item).toContainText('還沒執行');
+  await axe('schedules');
+  await page.getByRole('button', { name: '執行到期的定時搜尋（開發用）' }).click();
+  await expect(page.getByRole('status')).toContainText(/已執行 \d+ 個到期的定時搜尋：完成 [1-9]/);
+  await expect(page.locator('.mod-item', { hasText: `充電器 ${mark}` })).toContainText('完成');
+  await page.getByRole('button', { name: `暫停：充電器 ${mark}` }).click();
+  await expect(page.locator('.mod-item', { hasText: `充電器 ${mark}` })).toContainText('已暫停（手動暫停）');
+  await page.getByRole('button', { name: `恢復：充電器 ${mark}` }).click();
+  await expect(page.getByRole('status')).toContainText('已恢復');
+  await page.getByRole('button', { name: `刪除：充電器 ${mark}` }).click();
+  await expect(page.locator('.mod-item', { hasText: `充電器 ${mark}` })).toHaveCount(0);
+
+  await page.goto('/admin/product-radar/ops');
+  await expect(page.getByText('只有官方工作空間能使用')).toBeVisible();
+  await page.goto('/dev/login?as=official&next=/admin/product-radar/ops');
+  await page.goto('/admin/product-radar/ops', { waitUntil: 'networkidle' });
+  await expect(page.getByRole('heading', { name: 'Product Radar 營運總覽', level: 1 })).toBeVisible();
+  await expect(page.locator('table').first()).toContainText('mock_tw');
+  await expect(page.locator('#ops-audit').locator('..')).toContainText('product_radar.schedule_create');
+  await expect(page.locator('#ops-audit').locator('..')).toContainText('creator-b');
+  await axe('ops');
 });
 
 test('studio from Copy Studio: approved social copy becomes a post with exactly the approved words', async ({ page }) => {

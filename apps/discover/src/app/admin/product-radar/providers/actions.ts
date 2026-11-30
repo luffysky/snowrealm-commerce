@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { ProblemError } from '@sr/contracts';
-import { addPolicyVersion, setCapabilityStatus, setProviderEmergency, type Capability } from '@sr/product-radar';
+import { addPolicyVersion, setCapabilityStatus, setProviderEmergency, setProviderLimits, type Capability } from '@sr/product-radar';
 import { getDb, OFFICIAL_TENANT_SLUG } from '@/lib/db.ts';
 import { requireTenant } from '@/lib/session.ts';
 
@@ -33,11 +33,16 @@ export async function providerDeskAction(form: FormData) {
         evidence_url: str(form, 'evidence_url') || null, effective_at: str(form, 'effective_at') || null, note: str(form, 'note'),
       });
       ok = `已新增 ${code} 的政策版本 ${str(form, 'version')}`;
+    } else if (op === 'limits') {
+      await setProviderLimits(db, staff, code, Number(str(form, 'hourly')), Number(str(form, 'daily')));
+      ok = `已更新 ${code} 的請求上限`;
     } else throw new ProblemError('bad_request', 'unknown operation');
   } catch (e) {
     msg = e instanceof ProblemError ? e.message : '操作失敗';
     if (!(e instanceof ProblemError)) console.error(e);
   }
   revalidatePath('/admin/product-radar/providers');
-  redirect(`/admin/product-radar/providers?${msg ? `error=${encodeURIComponent(msg)}` : `ok=${encodeURIComponent(ok)}`}${code ? `#p-${code}` : ''}`);
+  const back = str(form, 'back') === 'ops' ? '/admin/product-radar/ops' : '/admin/product-radar/providers';
+  revalidatePath(back);
+  redirect(`${back}?${msg ? `error=${encodeURIComponent(msg)}` : `ok=${encodeURIComponent(ok)}`}${code ? `#p-${code}` : ''}`);
 }

@@ -12,6 +12,7 @@ export const NOTIFICATION_EVENT_TYPES = [
   'site.review_decided.v1', 'site.suspended.v1', 'site.suspension_lifted.v1', 'site.scheduled_published.v1', 'site.schedule_dropped.v1',
   'content.review_decided.v1', 'content.published.v1', 'content.official_feature_decided.v1',
   'academy.course_published.v1', 'academy.lesson_added.v1', 'social.publication_completed.v1', 'social.publication_held.v1',
+  'product_radar.schedule_paused.v1',
 ] as const;
 
 interface Notice { kind: string; title: string; body: string; link: string | null }
@@ -76,6 +77,13 @@ async function articleNotice(q: Queryable, e: OutboxEvent): Promise<Notice | nul
   }
 }
 
+async function radarNotice(q: Queryable, e: OutboxEvent): Promise<Notice | null> {
+  if (e.type !== 'product_radar.schedule_paused.v1') return null;
+  const s = (await q.query<{ name: string }>(`select name from pr_scheduled_searches where id = $1`, [String((e.payload as { schedule_id?: unknown }).schedule_id ?? e.aggregate_id)])).rows[0];
+  if (!s) return null;
+  return { kind: 'product_radar.schedule_paused', title: `定時搜尋「${cut(s.name, 30)}」已自動暫停`, body: '連續失敗多次，請到 Product Radar 定時搜尋查看後再恢復。', link: '/admin/product-radar/schedules' };
+}
+
 function socialNotice(e: OutboxEvent): Notice | null {
   if (e.type === 'social.publication_held.v1') {
     return { kind: 'social.publication_held', title: '社群貼文暫停發布：文章有變動，需要重新核准', body: '到 Studio 更新貼文到最新版本後再核准、排程。', link: '/admin/studio' };
@@ -112,7 +120,8 @@ export const notificationsConsumer: OutboxConsumer = {
     let targets: Array<{ tenantId: string; n: Notice }> = [];
     if (e.type.startsWith('academy.')) targets = await academyNotices(q, e);
     else if (e.tenant_id) { // workspace events: notify the workspace the event belongs to
-      const n = e.type.startsWith('site.') ? await siteNotice(q, e) : e.type.startsWith('social.') ? socialNotice(e) : await articleNotice(q, e);
+      const n = e.type.startsWith('site.') ? await siteNotice(q, e) : e.type.startsWith('social.') ? socialNotice(e)
+        : e.type.startsWith('product_radar.') ? await radarNotice(q, e) : await articleNotice(q, e);
       if (n) targets = [{ tenantId: e.tenant_id, n }];
     }
     for (const { tenantId, n } of targets) {

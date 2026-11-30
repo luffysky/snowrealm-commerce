@@ -11,6 +11,7 @@ export * from './planner.ts';
 export * from './watchlists.ts';
 export * from './detail.ts';
 export * from './admin.ts';
+export * from './schedules.ts';
 import { recomputeScores } from './watchlists.ts';
 import { RUBRIC_VERSION } from './score.ts';
 
@@ -100,6 +101,8 @@ function normQuery(i: SearchInput): Required<SearchInput> {
   return { market: i.market, keywords, providers, currency: i.currency ? String(i.currency).toUpperCase().slice(0, 3) : null, minCommissionRate: min,
     includeUnknownCommission: i.includeUnknownCommission !== false, maxResults };
 }
+/** Validates and normalises a search query (also used to store a scheduled search). */
+export const normalizeSearchInput = normQuery;
 const hashOf = (x: unknown) => createHash('sha256').update(JSON.stringify(x)).digest('hex');
 
 export interface JobResult { job_id: string; state: string; provider_errors: Array<{ provider: string; code: string; message: string }>; result_count: number; reused: boolean }
@@ -127,6 +130,11 @@ export async function createSearchJob(q: Queryable, ctx: Ctx, input: SearchInput
     if (!g.ok) { errors.push({ provider, code: g.code, message: g.message }); continue; }
     const adapter = adapters[provider];
     if (!adapter) { errors.push({ provider, code: 'UNSUPPORTED', message: '沒有這個平台的 adapter' }); continue; }
+    // platform rate limit (PR-008): one request per provider call, counted atomically; refused when the hour or 24 h is used up
+    if (!(await q.query<{ ok: boolean }>(`select pr_take_quota($1) as ok`, [provider])).rows[0]?.ok) {
+      errors.push({ provider, code: 'RATE_LIMITED', message: '平台請求額度已用完（每小時或 24 小時上限），稍後再試' });
+      continue;
+    }
     try {
       const rows = await adapter.search({ market: query.market, keywords: query.keywords, currency: query.currency, maxResults: query.maxResults } satisfies ProductQuery);
       for (const r of rows) await upsertOffer(q, ctx, provider, r, { origin: 'mock' });
@@ -182,6 +190,8 @@ export interface OfferRow {
   id: string; provider_code: string; provider_name: string; provider_item_id: string; seed_code: string | null; title: string; brand: string | null; model: string | null;
   market: string; price_minor: string | null; currency: string | null; price_observed_at: string | null; stock_status: string; commission_rate: number | null;
   commission_verified: boolean; source_url: string | null; rights: string; origin: string; synthetic: boolean; fetched_at: string; expires_at: string | null;
+  /** the price is older than the provider policy's cache time: show it as "needs refresh" */
+  stale: boolean;
   /** creator-internal opportunity score (null = research candidate, coverage below 60%) */
   score: number | null; coverage: number | null; score_reason: string | null;
 }
@@ -199,8 +209,10 @@ export async function listOffers(q: Queryable, f: OfferFilter = {}): Promise<{ i
   const rows = (await q.query<OfferRow & { commission_rate: string | null; score: string | null; coverage: string | null }>(
     `select o.id, o.provider_code, p.name as provider_name, o.provider_item_id, s.seed_code, o.title, o.brand, o.model, o.market, o.price_minor::text as price_minor, o.currency,
             o.price_observed_at, o.stock_status, o.commission_rate, o.commission_verified, o.source_url, o.rights, o.origin, o.synthetic, o.fetched_at, o.expires_at,
-            sc.score, sc.coverage, sc.reason as score_reason
+            sc.score, sc.coverage, sc.reason as score_reason,
+            coalesce(o.price_observed_at < now() - make_interval(hours => pol.cache_ttl_hours), false) as stale
        from pr_offers o join pr_providers p on p.code = o.provider_code left join product_research_seeds s on s.id = o.seed_id
+       left join pr_provider_policies pol on pol.provider_code = p.code and pol.version = p.policy_version
        left join pr_opportunity_scores sc on sc.offer_id = o.id and sc.rubric_version = $9
       where ($1::text is null or o.title ilike $1 or o.brand ilike $1 or o.model ilike $1 or s.category ilike $1)
         and ($2::text is null or o.market = $2) and ($3::text is null or o.provider_code = $3)

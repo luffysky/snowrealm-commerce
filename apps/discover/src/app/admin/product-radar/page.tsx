@@ -45,8 +45,10 @@ export default async function ProductRadar({ searchParams }: { searchParams: Pro
         <h1 style={{ margin: 0 }}><Radar size={26} aria-hidden="true" style={{ verticalAlign: '-4px', marginRight: 8 }} />Product Radar 商品探索</h1>
         <span className="mod-actions">
           <Link className="btn btn-outline btn-sm" href={`/admin/product-radar/watchlists?workspace=${ws}`}>候選清單（{lists.length}）</Link>
+          <Link className="btn btn-outline btn-sm" href={`/admin/product-radar/schedules?workspace=${ws}`}>定時搜尋</Link>
           {perms.has('radar:write') && <Link className="btn btn-outline btn-sm" href={`/admin/product-radar/import?workspace=${ws}`}>手動 CSV 匯入</Link>}
           {m.kind === 'official' && perms.has('radar:admin') && <Link className="btn btn-outline btn-sm" href="/admin/product-radar/providers">平台管理（官方）</Link>}
+          {m.kind === 'official' && perms.has('radar:admin') && <Link className="btn btn-outline btn-sm" href="/admin/product-radar/ops">營運總覽（官方）</Link>}
         </span>
       </div>
       <p className="notice" style={{ marginTop: 8 }}>目前只有「模擬平台」能搜尋（固定合成資料，不能轉鏈、不能公開、不計佣金）。真實平台要等你本人的帳號通過各平台審核並取得 API 授權；在那之前資格一律標「未知」。探索結果只在這個工作空間，不會進入公開比價。</p>
@@ -95,6 +97,7 @@ export default async function ProductRadar({ searchParams }: { searchParams: Pro
       )}
 
       <section aria-labelledby="res-h" style={{ marginTop: 'var(--sp-5)' }}>
+        {sp.q && perms.has('radar:write') && <p className="small" style={{ margin: '0 0 8px' }}><Link href={`/admin/product-radar/schedules?workspace=${ws}&q=${encodeURIComponent(sp.q)}`}><u>把「{sp.q}」設成定時搜尋</u></Link></p>}
         <h2 id="res-h">探索結果 <span className="tiny muted">（{sp.q ? `「${sp.q}」` : '全部'}{sp.max ? `、NT$${Number(sp.max).toLocaleString('en-US')} 以內` : ''}；未知的價格、佣金、庫存不會當成 0，也會列出）</span></h2>
         {offers.items.length === 0 ? <div className="empty">還沒有結果。用上面的搜尋或手動 CSV 匯入。</div> : (
           <form action={radarBulk}>
@@ -119,7 +122,7 @@ export default async function ProductRadar({ searchParams }: { searchParams: Pro
                 </div>
                 <dl className="radar-facts">
                   <div><dt>平台</dt><dd>{o.provider_name}</dd></div>
-                  <div><dt>價格</dt><dd>{o.price_minor === null ? <span className="unknown">未知</span> : <>{formatMinor(o.price_minor, o.currency!)}<span className="tiny muted">（{when(o.price_observed_at!)}）</span></>}</dd></div>
+                  <div><dt>價格</dt><dd>{o.price_minor === null ? <span className="unknown">未知</span> : <>{formatMinor(o.price_minor, o.currency!)}<span className="tiny muted">（{when(o.price_observed_at!)}）</span>{o.stale && <span className="tag tag-gold" style={{ marginLeft: 4 }}>待更新</span>}</>}</dd></div>
                   <div><dt>佣金</dt><dd>{o.commission_rate === null ? <span className="unknown">未知</span> : <>{pct(o.commission_rate)}{!o.commission_verified && <span className="tiny muted">（未驗證）</span>}</>}</dd></div>
                   <div><dt>庫存</dt><dd>{o.stock_status === 'unknown' ? <span className="unknown">未知</span> : STOCK[o.stock_status]}</dd></div>
                   <div><dt>候選</dt><dd>{o.seed_code ?? '—'}</dd></div>
