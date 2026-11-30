@@ -55,10 +55,15 @@
 | 28 | Copy Studio 第一階段（`@sr/copy`）：文案草稿與版本（比較、還原）、品牌語氣與私人知識庫、AI 輔助（規則式免費／AI Gateway 扣點，與 SEO 共用點數）、12 平台格式轉換、內容審查（擋下無來源價格、實測與療效宣稱、禁用詞、缺揭露）、方案權益資料化；學院章節頁改版、選單「部落格」、自動隱藏捲軸、修正徽章對比；部落格文章頁改版、深色／淺色模式 |
 | 29 | Product Radar PR-001～PR-004A（`@sr/product-radar`）：平台清單與逐項能力授權（真實平台全部停用、資格未知）、模擬平台、探索搜尋（Idempotency-Key、部分完成附原因、未知不當 0）、手動 CSV 匯入（預覽／回滾／防公式注入）、六筆選品候選、`/api/v1/product-radar/*`；手機漢堡選單與全站 RWD 修正 |
 | 30 | Product Radar PR-007＋候選清單：商機評分（六項權重、coverage 未達 60% 只列研究候選、需求與競爭附證據手填、佣金未驗證不估）、規則式一句話查詢、預算篩選、候選清單（批次加入、標籤、備註、依分數排序）、交給 Copy Studio（合成資料草稿被擋） |
+| 31 | Neon adapter（`pg` 連線池、opt-in `DATABASE_DRIVER=neon`、advisory lock 下 migration＋種子、開機檢查 BYPASSRLS／SET ROLE、`pnpm db:check`、透過真實連線協定測試）；Studio 可用 Copy Studio 已核准文案建立貼文（綁核准版本、改過就暫停） |
 
 ## 建議接下來的順序（不需要外部授權，可以直接做）
 
-**下一輪（第 31 輪）：已核准文案接上 Studio 排程＋Product Radar 商品詳情與比較（PR-UI-03／08）。** Studio 目前只能分享已發布的文章；改成也能用 Copy Studio「已核准」的社群文案建立貼文（綁定核准時的文案雜湊，文案改過就要重新核准，沿用既有的排程、重試、不重複貼文）。Product Radar 加商品詳情頁（規格、來源、各平台 offer、佣金證據與有效期、差異）與多筆比較（總成本與不確定性，未知不當 0）。
+**下一輪（第 32 輪）：Product Radar 商品詳情與比較（PR-UI-03／08）＋平台管理後台（PR-UI-10）。** 商品詳情：規格、來源、各平台 offer、佣金證據與有效期、資料權利；多筆比較：總成本與不確定性（未知不當 0、合成資料標示）；官方工作空間的平台管理後台：各平台政策版本、能力狀態、緊急停用（寫稽核），工作空間仍不能自己改。另外：Owner 在 Vercel 連上 Neon 後，用 Preview 部署驗證 `DATABASE_DRIVER=neon`，確認無誤再開正式環境。
+
+- ~~第 31 輪：Neon adapter＋已核准文案接 Studio~~ **完成**：`packages/db/src/pg.ts`（opt-in、advisory lock、開機檢查、`pnpm db:check`）、migration 0029／0030、Studio 可用 Copy Studio 已核准的文案建立貼文（綁核准版本，改過就到點暫停）。
+
+**接上 Neon 的步驟（Owner）**：1. Vercel → 專案 snowrealm-commerce → Storage → 連結 Neon 的 SnowRealmCommerce 資料庫（會自動加入 `DATABASE_URL` 等變數，先勾 Preview）；2. 在 Preview 環境加 `DATABASE_DRIVER=neon` 並重新部署 Preview，開首頁確認；3. 沒問題再對 Production 做同樣設定。連線字串不要貼到對話或 repo。本機要測：設好 `DATABASE_URL` 後跑 `pnpm db:check`（只顯示計數）。
 
 - ~~第 30 輪：Product Radar PR-007＋候選清單~~ **完成**：商機評分（六項權重、coverage 未達 60% 只列研究候選、需求與競爭可附證據手填）、規則式一句話查詢、預算篩選、候選清單（批次加入、標籤、備註、依分數排序）、一鍵交給 Copy Studio（合成資料的草稿不能核准）。
 

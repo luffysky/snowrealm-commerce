@@ -2,16 +2,27 @@ import 'server-only';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { syncModuleRegistry } from '@sr/core';
-import { migrate, openDb, seed, type Db } from '@sr/db';
+import { assertRuntimeSetup, migrate, openDb, openPgDb, seed, withMigrationLock, type Db } from '@sr/db';
 
 const g = globalThis as unknown as { __srDb?: Promise<Db> };
 
 /** One embedded Postgres per server process; migrated + synthetic-seeded on first use. */
 export function getDb(): Promise<Db> {
   g.__srDb ??= (async () => {
+    // Neon / Postgres: explicit opt-in, so linking a database in Vercel never switches a live site by itself.
+    // Migrations + registry sync + synthetic seed run under an advisory lock; the role setup is checked (fail closed).
+    if (process.env.DATABASE_URL && process.env.DATABASE_DRIVER === 'neon') {
+      const pgdb = openPgDb(process.env.DATABASE_URL, { max: Number(process.env.DATABASE_POOL_MAX ?? 3) });
+      await withMigrationLock(pgdb, async () => {
+        await migrate(pgdb);
+        await syncModuleRegistry(pgdb);
+        await seed(pgdb);
+      });
+      await assertRuntimeSetup(pgdb);
+      return pgdb;
+    }
     if (process.env.DATABASE_URL) {
-      // SR-003: Neon adapter is BLOCKED until the runtime role / definer-owner setup is signed off.
-      throw new Error('DATABASE_URL is set but the Neon adapter is not enabled yet (BLOCKED, see docs/adr/ADR-001).');
+      console.warn('[db] DATABASE_URL is set but DATABASE_DRIVER is not "neon"; still using the embedded database (PGlite).');
     }
     // Keep the dev database OUTSIDE the project tree: the dev server's file watcher would otherwise
     // see PGlite's writes as source changes and refresh the page in a loop.

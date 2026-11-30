@@ -2,7 +2,7 @@
 
 依 SPEC V1.1 §30 路線圖整理。每輪工作結束更新；`[x]` 已完成並驗證、`[ ]` 未完成、`[~]` 部分完成、`[!]` BLOCKED（需外部授權或 Owner 決定）。
 
-最後更新：2026-11-29（第 30 輪）
+最後更新：2026-11-30（第 31 輪）
 
 交接與下一步建議順序：`docs/HANDOFF.md`；工作規則：`CLAUDE.md`。
 
@@ -16,7 +16,8 @@
 - [x] 推送到 GitHub `luffysky/snowrealm-commerce`
 - [x] GitHub Actions CI 實際通過（check + e2e，dfe1dfb）
 - [x] 修正：CI build 偶發失敗（build 時多個處理程序共用 PGlite 資料夾，改為各自用記憶體資料庫）
-- [!] Neon 正式資料庫 adapter + `app_definer` 角色（Owner：後端 DB 稍後做）
+- [x] Neon 正式資料庫 adapter（`packages/db/src/pg.ts`，node-postgres 連線池、與 PGlite 相同的介面與型別解析；advisory lock 下 migration＋種子；開機檢查擁有者 BYPASSRLS 與 `app_runtime` 不能繞過 RLS，不符就拒絕啟動；migration 0029 讓擁有者能 SET ROLE；透過真實 Postgres 連線協定測試；`pnpm db:check`）
+- [!] 連上 Owner 的 Neon `SnowRealmCommerce`：在 Vercel 把 Neon 資料庫連到專案（Preview 先試），再設 `DATABASE_DRIVER=neon`；連線字串只放在 Vercel 環境變數，不進對話或 repo
 - [!] SnowRealm Identity OIDC 正式登入（SR-002，需盤點既有 Identity）
 - [~] SR-002 盤點：Insight／AI島 部落格已完成（`docs/blog-reference-insight-ai-island.md`）；Identity、Games 未盤點
 - [x] Vault 介面（`@sr/vault`）：`vault://t/<租戶>/<類型>/<id>` 參照解析、本機 AES-256-GCM（每次新 nonce、AAD 綁參照與金鑰版本、金鑰輪替＋重新加密、撤銷）、讀取需用途並比對租戶、`SecretValue` 一律顯示 `[redacted]`；聯盟帳號憑證改走 Vault（DB CHECK 要求參照屬於同一租戶）；正式環境沒設定 adapter 一律拒絕
@@ -138,7 +139,7 @@
 - [x] 16. 多版本比較（逐行差異）
 - [ ] 17. 文案 A/B Testing（Pro；需要導購成效資料與事前登記，沿用 Market Radar 實驗規則）
 - [x] 18. 內容審查（Content Guardian 規則式）：未附來源的價格／折扣、實測宣稱、療效宣稱、品牌禁用詞、缺少揭露、待補內容、平台字數擋下核准；誇大用語、來源外數字、工作空間內相似度提醒；外部抄襲比對尚未接
-- [~] 19. 社群發布：核准後到 Studio 排程；Studio 目前只能分享已發布的文章，直接排程已核准的文案尚未做
+- [x] 19. 社群發布：Studio 可用 Copy Studio 已核准的文案建立貼文（文字照核准版本，只移除 Markdown 符號；超過渠道字數會拒絕、不會自動截斷；綁定核准版本，排程後文案被修改或取消核准會到點暫停並通知；之後沿用排程、重試、不重複貼文）
 - [ ] 20. 導購與文案成效分析（需要依版位／文案彙整點擊，沿用 `affiliateSummary`）
 - [ ] 21. 專業文案 Agent（P5 Intelligence；目前只有單一操作，不是自主 Agent）
 - [~] 22. AI 點數與成本：每月點數依方案（與 SEO 草稿共用）、記錄 token；模型沒回報價格時成本顯示「未知」；BYOK（自備金鑰存 Vault）與多模型路由尚未做
@@ -166,9 +167,9 @@
 - [ ] 自有品牌、企業 SaaS（P9）
 
 ## 品質
-- [x] 單元與整合測試（358 項）
+- [x] 單元與整合測試（363 項）
 - [x] 手機 375px／桌面 1440px 無橫向捲動
-- [x] Playwright E2E + axe 無障礙檢查（QA-11）：14 個公開頁面＋買家中心、Market Radar、隱私後台 × 桌面／手機（128 項通過，含 Product Radar 與候選清單、含 RWD 漢堡選單、含深色模式、含 Copy Studio、含 Studio 社群排程與行事曆、含拖曳排序、含學院測驗、含站內通知、含預覽切換與排程發布、含創作者學院、站點審核流程、含事件投遞後台、AI 購物顧問、商品頁證據區、創作者品牌站、Page Builder 與站點治理、資料保存後台），WCAG 2.1 AA 無嚴重問題；CI 已加 e2e job
+- [x] Playwright E2E + axe 無障礙檢查（QA-11）：14 個公開頁面＋買家中心、Market Radar、隱私後台 × 桌面／手機（130 項通過，含文案接 Studio、含 Product Radar 與候選清單、含 RWD 漢堡選單、含深色模式、含 Copy Studio、含 Studio 社群排程與行事曆、含拖曳排序、含學院測驗、含站內通知、含預覽切換與排程發布、含創作者學院、站點審核流程、含事件投遞後台、AI 購物顧問、商品頁證據區、創作者品牌站、Page Builder 與站點治理、資料保存後台），WCAG 2.1 AA 無嚴重問題；CI 已加 e2e job
 - [x] 負載與 CWV 量測（`scripts/perf.mjs`、`docs/perf.md`）：所有頁面 LCP／CLS 達標；首頁手機 LCP 9.3 s → 2.3 s、HTML 947 → 237 KB、吞吐量 49 → 61 req/s
 - [x] 手機 TBT：找到主因是版面計算（字型 fallback），不是 JS；內文改通用字型＋首屏以下延後排版，達標頁面 1／8 → 6／8
 - [ ] `/journal`、文章頁手機 TBT 245／332 ms：剩下的是標題襯線字＋粗體的字型成本；上線後先看 field INP 再決定是否改設計

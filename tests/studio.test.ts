@@ -260,4 +260,41 @@ describe('studio', () => {
     expect(await asB(db, (q) => socialCalendar(q, later(60), later(120)))).toEqual([]);
     expect(await withTenant(db, OFF, (q) => socialCalendar(q, NOW, later(60)))).toEqual([]);
   });
+
+  it('Copy Studio item 19: an approved copy draft becomes a post bound to its approved version; later edits hold it', async () => {
+    const { createCopyDraft, approveCopy, saveCopyVersion, DISCLOSURE_LINE } = await import('@sr/copy');
+    const { createSocialPostFromCopy, HOLD_COPY_CHANGED, shareableCopy } = await import('@sr/social');
+    const a = await asB(db, (q) => connectMockAccount(q, B, '文案渠道', 'ok'));
+    const body = `## 桌面好物\n**三個重點**：尺寸、材質、固定方式。\n\n${DISCLOSURE_LINE}`;
+    const c = await asB(db, (q) => createCopyDraft(q, B, { kind: 'social', title: '桌面好物貼文', body }));
+    await expect(asB(db, (q) => createSocialPostFromCopy(q, B, { copyDraftId: c, accountIds: [a] }))).rejects.toMatchObject({ code: 'rule_violation' }); // not approved
+    await asB(db, (q) => approveCopy(q, B, c, 1));
+    expect((await asB(db, (q) => shareableCopy(q))).map((x) => x.id)).toContain(c);
+    const id = await asB(db, (q) => createSocialPostFromCopy(q, B, { copyDraftId: c, accountIds: [a] }));
+    let p = (await posts(db)).find((x) => x.id === id)!;
+    expect(p).toMatchObject({ source: 'copy', copy_draft_id: c, article_id: null, article_title: '桌面好物貼文', article_version: 1, stale: false });
+    expect(p.targets[0]!.text).toBe(`桌面好物\n三個重點：尺寸、材質、固定方式。\n\n${DISCLOSURE_LINE}`); // markdown marks removed, words unchanged
+    await expect(asB(db, (q) => refreshSocialPost(q, B, id))).rejects.toMatchObject({ code: 'conflict' });
+    await asB(db, (q) => approveSocialPost(q, B, id, 1));
+    await asB(db, (q) => scheduleSocialPost(q, B, id, later(10), 'Asia/Taipei', NOW));
+    // the copy is edited after scheduling → the post is held at its time, nothing is sent
+    await asB(db, (q) => saveCopyVersion(q, B, c, { body: body + '\n補一句', baseVersion: 1 }));
+    expect((await runSocialPublishing(db, adapters, later(11))).held).toBe(1);
+    p = (await posts(db)).find((x) => x.id === id)!;
+    expect(p).toMatchObject({ status: 'draft', hold_reason: HOLD_COPY_CHANGED });
+    expect(await mockCount(db)).toBe(0);
+    expect((await asB(db, (q) => shareableCopy(q))).map((x) => x.id)).not.toContain(c);
+    // re-approved copy → a new post goes out normally
+    await asB(db, (q) => approveCopy(q, B, c, 2));
+    const id2 = await asB(db, (q) => createSocialPostFromCopy(q, B, { copyDraftId: c, accountIds: [a] }));
+    await asB(db, (q) => approveSocialPost(q, B, id2, 1));
+    await asB(db, (q) => scheduleSocialPost(q, B, id2, later(20), 'Asia/Taipei', NOW));
+    expect((await runSocialPublishing(db, adapters, later(21))).published).toBe(1);
+    // too long for the channel → refused, never cut
+    const long = await asB(db, (q) => createCopyDraft(q, B, { kind: 'social', title: '長文', body: '桌面收納重點說明。'.repeat(40) + DISCLOSURE_LINE }));
+    await asB(db, (q) => approveCopy(q, B, long, 1));
+    await expect(asB(db, (q) => createSocialPostFromCopy(q, B, { copyDraftId: long, accountIds: [a] }))).rejects.toMatchObject({ message: expect.stringContaining('超過這個渠道的 280 字上限') });
+    // the DB refuses a post with two sources or none
+    await expect(db.query(`insert into social_posts (tenant_id, content_hash, created_by) values ($1, repeat('a',64), $2)`, [B.tenantId, B.userId])).rejects.toThrow(/check constraint/);
+  });
 });

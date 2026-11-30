@@ -27,8 +27,8 @@
 
 | 項目 | 狀態 | 說明 |
 |---|---|---|
-| Neon adapter | BLOCKED | 需要 `pg` 驅動、連線池、與 PGlite 相同的 `Db` 介面 |
-| Definer 函式擁有者 | BLOCKED | 在 Neon 上表擁有者不是 superuser，FORCE RLS 會擋住 definer 函式；需建立具 BYPASSRLS 的專用 `app_definer` 角色擁有所有 SECURITY DEFINER 函式（含第 16 輪新增的 `public_site_picks`）|
+| Neon adapter | 完成（第 31 輪）；連線待 Owner | `packages/db/src/pg.ts`：`pg` 連線池、與 PGlite 相同的 `Db` 介面與型別解析；開機在 advisory lock 下跑 migration／registry／種子資料；`DATABASE_URL`＋`DATABASE_DRIVER=neon` 才啟用；`pnpm db:check` 驗證 |
+| Definer 函式擁有者 | 改為開機檢查（第 31 輪） | Neon 建立的擁有者角色具 BYPASSRLS，definer 函式與 FORCE RLS 的表可正常運作；`assertRuntimeSetup` 開機時檢查擁有者是否 BYPASSRLS、`app_runtime` 是否不能繞過 RLS、擁有者能否 SET ROLE（migration 0029 授權），不符合就拒絕啟動。若日後改用沒有 BYPASSRLS 的角色，再建立專用 `app_definer` |
 | Identity OIDC | BLOCKED (SR-002) | 目前 `/admin` 為開發用合成身分（`DEV_AUTH=1` 且非 production 才啟用） |
 | Outbox dispatcher | 完成（第 12 輪） | 指數退避、DLQ、人工 replay、inbox 去重；目前尚無訂閱者（Studio 等模組未建） |
 | Vault | 介面完成（第 13 輪）；正式 adapter BLOCKED | `@sr/vault`：`vault://` 參照、本機 AES-256-GCM（AAD 綁參照與金鑰版本、金鑰版本輪替、撤銷）；DB CHECK 要求參照屬於同一租戶；正式環境需接 KMS／託管 Vault，未設定時一律拒絕 |

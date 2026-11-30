@@ -2167,6 +2167,35 @@ grant update (value, evidence, set_by, set_at) on pr_score_inputs to app_runtime
 grant update (factors, coverage, score, reason, calculated_at) on pr_opportunity_scores to app_runtime;
 `;
 
+const m0029_runtime_membership = `
+-- Neon / managed Postgres: the owner is not a superuser, and since PG16 creating a role does not let the creator
+-- SET ROLE to it. Grant app_runtime to the migrating owner so withTenant/withUser/withPublic can switch to it.
+-- (A superuser, as in PGlite, needs nothing.)
+do $$
+begin
+  if not (select rolsuper from pg_roles where rolname = current_user) then
+    begin
+      execute format('grant app_runtime to %I with set true, inherit false', current_user);
+    exception when others then
+      execute format('grant app_runtime to %I', current_user);
+    end;
+  end if;
+end $$;
+`;
+
+const m0030_social_from_copy = `
+-- Copy Studio item 19: a social post's source is EITHER a published journal article OR an approved Copy Studio draft,
+-- never both. A copy-based post is bound to the approved copy version; the runner holds it if that changes.
+alter table social_posts alter column article_id drop not null;
+alter table social_posts alter column article_version drop not null;
+alter table social_posts add column copy_draft_id uuid;
+alter table social_posts add column copy_version int check (copy_version is null or copy_version > 0);
+alter table social_posts add constraint social_posts_copy_fk foreign key (tenant_id, copy_draft_id) references copy_drafts(tenant_id, id);
+alter table social_posts add constraint social_posts_one_source check (coalesce(
+  (article_id is not null and article_version is not null and copy_draft_id is null and copy_version is null)
+  or (article_id is null and article_version is null and copy_draft_id is not null and copy_version is not null), false));
+`;
+
 export const MIGRATIONS: Migration[] = [
   { id: '0001_core', sql: m0001_core },
   { id: '0002_merchandising', sql: m0002_merchandising },
@@ -2196,4 +2225,6 @@ export const MIGRATIONS: Migration[] = [
   { id: '0026_copy_studio', sql: m0026_copy_studio },
   { id: '0027_product_radar', sql: m0027_product_radar },
   { id: '0028_radar_watchlists', sql: m0028_radar_watchlists },
+  { id: '0029_runtime_membership', sql: m0029_runtime_membership },
+  { id: '0030_social_from_copy', sql: m0030_social_from_copy },
 ];

@@ -16,10 +16,13 @@
     "e2e": "playwright test",
     "scan:secrets": "node scripts/scan-secrets.mjs",
     "db:export": "node --experimental-strip-types packages/db/scripts/export-sql.ts",
-    "check:modules": "node --experimental-strip-types modules/core/scripts/check-manifests.ts"
+    "check:modules": "node --experimental-strip-types modules/core/scripts/check-manifests.ts",
+    "db:check": "node --experimental-transform-types --no-warnings packages/db/scripts/db-check.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.11.0",
+    "@electric-sql/pglite": "0.6.1",
+    "@electric-sql/pglite-socket": "0.3.1",
     "@playwright/test": "1.58.2",
     "@sr/academy": "workspace:*",
     "@sr/affiliate": "workspace:*",

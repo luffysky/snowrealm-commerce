@@ -653,10 +653,10 @@ test('studio: draft → approve → schedule; one channel publishes, the rate-li
   await page.goto('/admin/studio?workspace=creator-b', { waitUntil: 'networkidle' });
   await expect(page.getByRole('heading', { name: 'Studio 社群排程', level: 1 })).toBeVisible();
   await expect(page.getByText('不會連到任何真實社群平台')).toBeVisible();
-  const create = page.locator('form', { has: page.getByRole('button', { name: '建立草稿' }) });
+  const create = page.locator('form', { has: page.getByRole('button', { name: '建立草稿', exact: true }) });
   await pickChannels(create, /^模擬渠道 [AB]/);
   await create.locator('textarea[name=text]').fill(`合成貼文 ${mark}`);
-  await create.getByRole('button', { name: '建立草稿' }).click();
+  await create.getByRole('button', { name: '建立草稿', exact: true }).click();
   await expect(page.getByRole('status')).toContainText('已更新');
   const post = page.locator('.mod-item', { hasText: mark });
   await expect(post).toContainText('草稿');
@@ -688,10 +688,10 @@ test('studio: a 401 channel fails and asks for re-authorisation; it can be retri
   await page.getByRole('button', { name: '連結模擬帳號' }).click();
   const acct = page.getByRole('region', { name: '渠道帳號' }).locator('li', { hasText: `會 401 的渠道 ${mark}` });
   await expect(acct).toContainText('憑證存在 Vault');
-  const create = page.locator('form', { has: page.getByRole('button', { name: '建立草稿' }) });
+  const create = page.locator('form', { has: page.getByRole('button', { name: '建立草稿', exact: true }) });
   await pickChannels(create, new RegExp(mark));
   await create.locator('textarea[name=text]').fill(`合成貼文 ${mark}`);
-  await create.getByRole('button', { name: '建立草稿' }).click();
+  await create.getByRole('button', { name: '建立草稿', exact: true }).click();
   const post = page.locator('.mod-item', { hasText: `合成貼文 ${mark}` });
   await post.getByRole('button', { name: '核准這個版本' }).click();
   await expect(post).toContainText('已核准');
@@ -706,7 +706,7 @@ test('studio: a 401 channel fails and asks for re-authorisation; it can be retri
     await page.goto(`/admin/studio/calendar?workspace=creator-b&view=${view}&d=${day.toISOString().slice(0, 10)}`, { waitUntil: 'networkidle' });
     await expect(page.getByRole('heading', { name: '發布行事曆', level: 1 })).toBeVisible();
     if (view === 'week') await expect(page.locator(`a[href$="#post-${postId}"]`)).toBeVisible();
-    else await expect(page.locator(`a[href$="#post-${postId}"]`)).toHaveCount(1);
+    else await expect(page.locator('.cal-month .cal-count').first()).toBeVisible(); // a busy day shows the first 3 and "還有 N 則"
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
     const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).exclude('nextjs-portal').analyze();
     expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${view} ${v.id}: ${v.nodes[0]?.target.join(' ')}`)).toEqual([]);
@@ -917,4 +917,35 @@ test('product radar PR-007: plan a sentence, batch add to a watchlist, evidence-
   await expect(page.locator('textarea[name=body]')).toHaveValue(/【合成測試資料】/);
   await expect(page.locator('.copy-checks li.is-err', { hasText: '合成測試資料' })).toBeVisible();
   await expect(page.getByRole('button', { name: /必須修正/ })).toBeDisabled();
+});
+
+test('studio from Copy Studio: approved social copy becomes a post with exactly the approved words', async ({ page }) => {
+  const mark = `copy2studio${Date.now().toString(36)}`;
+  await page.goto('/dev/login?as=creatorB&next=/admin/copy');
+  await page.goto('/admin/copy?workspace=creator-b', { waitUntil: 'networkidle' });
+  await page.getByRole('button', { name: '社群貼文' }).click();
+  await page.waitForURL(/\/admin\/copy\/[0-9a-f-]{36}/);
+  await page.locator('input[name=title]').fill(`桌面貼文 ${mark}`);
+  await page.locator('textarea[name=body]').fill(`桌面收納三個重點：尺寸、材質、固定方式。\n\n本文含聯盟連結：透過連結購買，我可能獲得分潤，不影響你的價格；推薦依需求與規格，不依佣金高低。`);
+  await page.getByRole('button', { name: '儲存為新版本' }).click();
+  await expect(page.getByRole('status')).toContainText('已儲存新版本');
+  await page.getByRole('button', { name: /^核准 v2/ }).click();
+  await expect(page.getByRole('status')).toContainText('已核准');
+  await page.goto('/admin/studio?workspace=creator-b', { waitUntil: 'networkidle' });
+  const form = page.locator('form', { has: page.getByRole('button', { name: '用這份文案建立草稿' }) });
+  await form.locator('select[name=copy]').selectOption({ label: new RegExp(mark) as unknown as string }).catch(async () => {
+    const value = await form.locator('select[name=copy] option', { hasText: mark }).getAttribute('value');
+    await form.locator('select[name=copy]').selectOption(value!);
+  });
+  for (const box of await form.getByRole('checkbox').all()) {
+    const label = (await box.evaluate((el) => el.parentElement?.textContent ?? '')).trim();
+    await box.setChecked(/^模擬渠道 A/.test(label));
+  }
+  await form.getByRole('button', { name: '用這份文案建立草稿' }).click();
+  await expect(page.getByRole('status')).toContainText('已更新');
+  const post = page.locator('.mod-item', { hasText: `桌面貼文 ${mark}` });
+  await expect(post).toContainText('草稿');
+  await expect(post.locator('textarea').first()).toHaveValue(/桌面收納三個重點：尺寸、材質、固定方式。/);
+  await post.getByRole('button', { name: '核准這個版本' }).click();
+  await expect(post).toContainText('已核准');
 });

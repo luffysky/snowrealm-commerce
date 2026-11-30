@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { withTenant, withUser } from '@sr/db';
-import { listSocialAccounts, listSocialPosts, MOCK_MODES, shareableArticles, TARGET_STATE_LABEL } from '@sr/social';
+import { listSocialAccounts, listSocialPosts, MOCK_MODES, shareableArticles, shareableCopy, TARGET_STATE_LABEL } from '@sr/social';
 import { getDb } from '@/lib/db.ts';
 import { when } from '@/lib/format.ts';
 import { devAuthEnabled, getSession } from '@/lib/session.ts';
@@ -22,8 +22,8 @@ export default async function Studio({ searchParams }: { searchParams: Promise<R
     (await q.query<{ permission_key: string }>(`select permission_key from role_permissions where role_key = $1`, [m.role_key])).rows.map((r) => r.permission_key));
   if (!perms.includes('social:edit')) return <div className="wrap page-pad"><h1>Studio 社群排程</h1><p className="notice">你的角色沒有「編輯社群貼文」權限。</p></div>;
   const canPublish = perms.includes('social:publish');
-  const { accounts, posts, articles } = await withTenant(db, { tenantId: m.tenant_id, userId: session.user.id }, async (q) => ({
-    accounts: await listSocialAccounts(q), posts: await listSocialPosts(q), articles: await shareableArticles(q),
+  const { accounts, posts, articles, copies } = await withTenant(db, { tenantId: m.tenant_id, userId: session.user.id }, async (q) => ({
+    accounts: await listSocialAccounts(q), posts: await listSocialPosts(q), articles: await shareableArticles(q), copies: await shareableCopy(q),
   }));
   const active = accounts.filter((a) => a.state === 'active');
   const hidden = (extra: Record<string, string>) => <>{Object.entries({ workspace: m.tenant_slug, ...extra }).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}</>;
@@ -71,6 +71,19 @@ export default async function Studio({ searchParams }: { searchParams: Promise<R
             <button className="btn btn-ink btn-sm" type="submit" style={{ justifySelf: 'start' }}>建立草稿</button>
           </form>
         )}
+        {active.length > 0 && (
+          <form action={studioAction} className="stack" style={{ borderTop: '1px solid var(--line)', paddingTop: 12 }}>{hidden({ op: 'create_copy' })}
+            <b className="small">或使用 Copy Studio 已核准的文案（文字照核准的版本，不能在這裡改；要改請回 Copy Studio 重新核准）</b>
+            {copies.length === 0 ? <p className="small muted" style={{ margin: 0 }}>還沒有已核准的文案。<Link href={`/admin/copy?workspace=${m.tenant_slug}`}><u>到 Copy Studio</u></Link></p> : <>
+              <select name="copy" aria-label="已核准的文案">{copies.map((c) => <option key={c.id} value={c.id}>{c.title}（v{c.version}，{c.chars} 字）</option>)}</select>
+              <fieldset className="chip-field"><legend className="small"><b>渠道</b></legend>
+                {active.map((a) => <label key={a.id} className="small" style={{ display: 'inline-flex', flexDirection: 'row', gap: 6, alignItems: 'center', color: 'var(--text)', marginRight: 12 }}>
+                  <input type="checkbox" name="accounts" value={a.id} defaultChecked style={{ flex: 'none' }} />{a.display_name}</label>)}
+              </fieldset>
+              <button className="btn btn-outline btn-sm" type="submit" style={{ justifySelf: 'start' }}>用這份文案建立草稿</button>
+            </>}
+          </form>
+        )}
       </section>
 
       <section style={{ marginTop: 24 }} aria-labelledby="posts-h">
@@ -93,8 +106,8 @@ export default async function Studio({ searchParams }: { searchParams: Promise<R
                 {p.hold_reason && <p className="notice err small" style={{ margin: '6px 0 0' }}>{p.hold_reason}</p>}
                 {p.stale && (p.status === 'draft' || p.status === 'approved') && (
                   <div className="mod-actions" style={{ marginTop: 6 }}>
-                    <span className="small unknown">{p.current_article_version === null ? '文章已下架，不能分享' : `文章已有新版本（v${p.current_article_version}），要更新貼文後才能核准`}</span>
-                    {p.current_article_version !== null && <form action={studioAction}>{hidden({ op: 'refresh', post: p.id })}<button className="btn btn-outline btn-sm" type="submit">更新到最新版本</button></form>}
+                    <span className="small unknown">{p.source === 'copy' ? '文案在核准後被修改或取消核准；請在 Copy Studio 重新核准後建立新的貼文' : p.current_article_version === null ? '文章已下架，不能分享' : `文章已有新版本（v${p.current_article_version}），要更新貼文後才能核准`}</span>
+                    {p.source === 'article' && p.current_article_version !== null && <form action={studioAction}>{hidden({ op: 'refresh', post: p.id })}<button className="btn btn-outline btn-sm" type="submit">更新到最新版本</button></form>}
                   </div>
                 )}
                 <ul className="cost-list">

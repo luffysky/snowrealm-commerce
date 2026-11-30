@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { ProblemError } from '@sr/contracts';
 import { withTenant } from '@sr/db';
 import {
-  approveSocialPost, cancelSocialPost, connectMockAccount, createSocialPost, refreshSocialPost, retrySocialTarget, runSocialPublishing, scheduleSocialPost,
+  approveSocialPost, cancelSocialPost, connectMockAccount, createSocialPost, createSocialPostFromCopy, refreshSocialPost, retrySocialTarget, runSocialPublishing, scheduleSocialPost,
   setSocialAccountState, updateSocialTarget, type MockMode,
 } from '@sr/social';
 import { getDb } from '@/lib/db.ts';
@@ -44,6 +44,8 @@ export async function studioAction(form: FormData) {
         else if (op === 'create') {
           const accounts = form.getAll('accounts').map(String);
           await createSocialPost(q, ctx, { articleId: str(form, 'article'), targets: accounts.map((a) => ({ accountId: a, text: str(form, 'text') })) });
+        } else if (op === 'create_copy') {
+          await createSocialPostFromCopy(q, ctx, { copyDraftId: str(form, 'copy'), accountIds: form.getAll('accounts').map(String) });
         } else if (op === 'edit') await updateSocialTarget(q, ctx, post, str(form, 'account'), str(form, 'text'));
         else if (op === 'approve') await approveSocialPost(q, ctx, post, Number(str(form, 'version')));
         else if (op === 'schedule') {

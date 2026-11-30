@@ -42,7 +42,7 @@ function wrap(pg: PGlite): Db {
 
 /**
  * Local/dev/test database: embedded Postgres (PGlite) — real SQL, real RLS.
- * `dataDir` undefined → in-memory (tests). Production (Neon) adapter is BLOCKED until SR-003 sign-off.
+ * `dataDir` undefined → in-memory (tests). Production uses `openPgDb` (./pg.ts) when DATABASE_DRIVER=neon.
  */
 export async function openDb(dataDir?: string): Promise<Db> {
   if (dataDir) mkdirSync(dataDir, { recursive: true });
