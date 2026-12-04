@@ -12,6 +12,7 @@ export function proxy(req: NextRequest) {
     res.headers.set('Cache-Control','private, no-store');
     res.headers.set('X-Robots-Tag','noindex, nofollow');
     res.headers.set('Referrer-Policy','no-referrer');
+    if (decision.path === '/admin/site/preview/frame') res.headers.set('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'" + (development ? " 'unsafe-eval'" : '') + "; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'");
     return res;
   }
   return NextResponse.next();

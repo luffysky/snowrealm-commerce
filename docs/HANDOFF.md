@@ -63,7 +63,9 @@
 
 ## 建議接下來的順序（不需要外部授權，可以直接做）
 
-**下一輪（第 38 輪）：Email OTP 正式註冊／登入（P0，Owner 指定 Resend）。** 建立資料庫驗證碼、限流、一次性消耗與 session，買家預設最小權限，正式寄信須安全驗收。Production ENV 已存在，寄件者由 Owner 設為 service@snowrealm.pet；不解密金鑰。
+**下一輪：完成第 38A 輪管理路由驗收後，將 Email OTP 分支同步最新 main 並完成正式登入與權限。**
+
+第 38A 輪：管理入口由 server-only ADMIN_ROUTER 設定。Proxy 將有效入口的子路徑轉到既有內部頁，正式直接存取 /admin 拒絕；所有管理導覽與跳轉使用 adminPath/adminRoot，舊通知資料以內部路徑保存並於呈現時轉換。公開學院不顯示管理入口。預覽框 CSP 保留，管理路徑 noindex/no-store。開發無 ENV 時維持 /admin。路由不是身分驗證，既有正式登入閘門保持關閉。尚待 CI／部署驗收。
 
 第 37 輪：靈感收藏 Migration 0035、租戶 RLS、收藏／移除／轉草稿、UI、單元與 E2E 測試已提交，待 CI 與正式部署。第 36 輪 main 728a0c9 CI 全綠、Vercel READY。
 

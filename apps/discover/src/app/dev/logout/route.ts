@@ -1,8 +1,10 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { DEV_COOKIE } from '@/lib/session.ts';
+import { adminPath } from '@/lib/admin-router.ts';
+import { DEV_COOKIE, devAuthEnabled } from '@/lib/session.ts';
 
 export async function GET(req: NextRequest) {
-  const res = NextResponse.redirect(new URL('/admin', req.url), 303);
+  if (!devAuthEnabled()) return new NextResponse('Not found', { status: 404 });
+  const res = NextResponse.redirect(new URL(adminPath('/admin'), req.url), 303);
   res.cookies.delete(DEV_COOKIE);
   return res;
 }

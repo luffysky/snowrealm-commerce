@@ -13,7 +13,7 @@ export function routeAdminPath(path: string, root: string | null): string {
 export function classifyAdminRequest(path: string, root: string | null, development: boolean): { kind: 'pass' | 'deny' } | { kind: 'rewrite'; path: string } {
   let decoded: string;
   try { decoded = decodeURIComponent(path); } catch { return {kind:'deny'}; }
-  if (/^\/admin(?:\/|$)/i.test(decoded)) return development && root === '/admin' && path === decoded ? {kind:'pass'} : {kind:'deny'};
+  if (/^\/admin(?:[\/\\;]|$)/i.test(decoded)) return development && root === '/admin' && path === decoded ? {kind:'pass'} : {kind:'deny'};
   if (root && root !== '/admin' && (path === root || path.startsWith(root+'/'))) {
     if (decoded !== path || /[\\;]/.test(path) || path.split('/').some(s => s === '.' || s === '..')) return {kind:'deny'};
     return {kind:'rewrite',path:'/admin'+path.slice(root.length)};
