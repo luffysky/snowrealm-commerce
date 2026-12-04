@@ -1,5 +1,7 @@
 'use server';
 
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
+
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { ProblemError } from '@sr/contracts';
@@ -31,6 +33,6 @@ export async function outboxDeskAction(form: FormData) {
     msg = e instanceof ProblemError ? e.message : '操作失敗';
     if (!(e instanceof ProblemError)) console.error(e);
   }
-  revalidatePath('/admin/outbox');
-  redirect(`/admin/outbox?tab=${tab}&${msg ? `error=${encodeURIComponent(msg)}` : `ok=${encodeURIComponent(ok)}`}`);
+  revalidatePath(adminPath('/admin/outbox'));
+  redirect(`${adminRoot()}/outbox?tab=${tab}&${msg ? `error=${encodeURIComponent(msg)}` : `ok=${encodeURIComponent(ok)}`}`);
 }

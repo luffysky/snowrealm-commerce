@@ -1,3 +1,5 @@
+
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
 import Link from 'next/link';
 import { COPY_KINDS, listCopyIdeas } from '@sr/copy';
 import { withTenant } from '@sr/db';
@@ -14,9 +16,9 @@ export default async function IdeasPage({ searchParams }: { searchParams: Promis
   const ws = await copyWorkspace(sp.workspace, '靈感收藏');
   if (!isWorkspace(ws)) return ws;
   const ideas = await withTenant(await getDb(), { tenantId: ws.tenantId, userId: ws.userId }, listCopyIdeas);
-  const hidden = (op: string, id?: string) => <><input type="hidden" name="workspace" value={ws.slug}/><input type="hidden" name="op" value={op}/><input type="hidden" name="back" value="/admin/copy/ideas"/>{id && <input type="hidden" name="id" value={id}/>}</>;
+  const hidden = (op: string, id?: string) => <><input type="hidden" name="workspace" value={ws.slug}/><input type="hidden" name="op" value={op}/><input type="hidden" name="back" value={adminPath("/admin/copy/ideas")}/>{id && <input type="hidden" name="id" value={id}/>}</>;
   return <div className="wrap page-pad copy-page">
-    <span className="tiny muted"><Link href={`/admin/copy?workspace=${ws.slug}`}>Copy Studio</Link> / 靈感收藏</span>
+    <span className="tiny muted"><Link href={`${adminRoot()}/copy?workspace=${ws.slug}`}>Copy Studio</Link> / 靈感收藏</span>
     <h1>靈感收藏</h1>
     <p className="small muted">保存工作空間的創作想法。收藏不會公開，也不會自動送到 AI 或發布。</p>
     {sp.error && <p className="notice err" role="alert">{sp.error}</p>}

@@ -1,3 +1,5 @@
+
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
 import Link from 'next/link';
 import { Lock } from 'lucide-react';
 import { COPY_KINDS, copyEntitlements, templatesFor } from '@sr/copy';
@@ -29,7 +31,7 @@ export default async function TemplatesPage({ searchParams }: { searchParams: Pr
   const cell = (v: number, kind: 'bool' | 'count' | 'tier') => kind === 'bool' ? (v ? '✓' : '—') : kind === 'tier' ? TIER[v] ?? '—' : v >= 100000 ? '不限' : String(v);
   return (
     <div className="wrap page-pad copy-page">
-      <span className="tiny muted"><Link href={`/admin/copy?workspace=${ws.slug}`}>Copy Studio</Link> / 模板與方案</span>
+      <span className="tiny muted"><Link href={`${adminRoot()}/copy?workspace=${ws.slug}`}>Copy Studio</Link> / 模板與方案</span>
       <h1 style={{ margin: 0 }}>文案模板與方案權益</h1>
       <div className="copy-shell">
         <CopyNav ws={ws} active="templates" />

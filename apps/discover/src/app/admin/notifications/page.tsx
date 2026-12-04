@@ -1,3 +1,5 @@
+
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
 import Link from 'next/link';
 import { listNotifications } from '@sr/core';
 import { withTenant } from '@sr/db';
@@ -13,12 +15,12 @@ export default async function Notifications({ searchParams }: { searchParams: Pr
   const sp = await searchParams;
   const session = devAuthEnabled() ? await getSession() : null;
   const m = session && ((sp.workspace && session.memberships.find((x) => x.tenant_slug === sp.workspace)) || session.memberships[0]);
-  if (!session || !m) return <div className="wrap page-pad"><h1>通知</h1><p className="notice">需要工作空間的權限。請先到 <Link href="/admin"><u>Admin</u></Link> 登入。</p></div>;
+  if (!session || !m) return <div className="wrap page-pad"><h1>通知</h1><p className="notice">需要工作空間的權限。請先到 <Link href={adminPath("/admin")}><u>Admin</u></Link> 登入。</p></div>;
   const items = await withTenant(await getDb(), { tenantId: m.tenant_id, userId: session.user.id }, (q) => listNotifications(q, 100));
   const unread = items.filter((n) => !n.read_at).length;
   return (
     <div className="wrap page-pad">
-      <span className="tiny muted"><Link href={`/admin?workspace=${m.tenant_slug}`}>Admin</Link> / 通知</span>
+      <span className="tiny muted"><Link href={`${adminRoot()}?workspace=${m.tenant_slug}`}>Admin</Link> / 通知</span>
       <div className="row spread" style={{ flexWrap: 'wrap', gap: 8 }}>
         <h1 style={{ margin: 0 }}>通知{unread > 0 && <span className="badge-count">{unread}</span>}</h1>
         {unread > 0 && (
@@ -40,7 +42,7 @@ export default async function Notifications({ searchParams }: { searchParams: Pr
               </div>
               {n.body && <p className="small">{n.body}</p>}
               <div className="mod-actions">
-                {n.link && <Link className="btn btn-outline btn-sm" href={n.link.startsWith('/admin') ? `${n.link}?workspace=${m.tenant_slug}` : n.link}>查看</Link>}
+                {n.link && <Link className="btn btn-outline btn-sm" href={/^\/admin(?:\/|$)/.test(n.link) ? `${adminPath(n.link)}?workspace=${encodeURIComponent(m.tenant_slug)}` : n.link}>查看</Link>}
                 {!n.read_at && (
                   <form action={notificationsAction}>
                     <input type="hidden" name="workspace" value={m.tenant_slug} /><input type="hidden" name="id" value={n.id} />

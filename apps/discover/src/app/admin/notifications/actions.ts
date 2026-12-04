@@ -1,5 +1,7 @@
 'use server';
 
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
+
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { markNotificationsRead } from '@sr/core';
@@ -21,6 +23,6 @@ export async function notificationsAction(form: FormData) {
     msg = e instanceof ProblemError ? e.message : '操作失敗';
     if (!(e instanceof ProblemError)) console.error(e);
   }
-  revalidatePath('/admin/notifications');
-  redirect(`/admin/notifications?workspace=${encodeURIComponent(ws)}${msg ? `&error=${encodeURIComponent(msg)}` : ''}`);
+  revalidatePath(adminPath('/admin/notifications'));
+  redirect(`${adminRoot()}/notifications?workspace=${encodeURIComponent(ws)}${msg ? `&error=${encodeURIComponent(msg)}` : ''}`);
 }
