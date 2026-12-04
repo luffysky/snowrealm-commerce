@@ -1,7 +1,7 @@
 /** Copy Studio (Owner request 2026-11-29): drafts + versions, brand voice & knowledge, AI assistance (rules / gateway), Content Guardian, plans as data. */
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  addKnowledge, approveCopy, archiveCopyDraft, checkCopy, convertToPlatforms, copyAiUsage, copyEntitlements, createCopyDraft, DISCLOSURE_LINE, diffLines,
+  addCopyIdea, deleteCopyIdea, draftFromCopyIdea, listCopyIdeas, addKnowledge, approveCopy, archiveCopyDraft, checkCopy, convertToPlatforms, copyAiUsage, copyEntitlements, createCopyDraft, DISCLOSURE_LINE, diffLines,
   getBrandProfile, getCopyDraft, listCopyDrafts, listKnowledge, restoreCopyVersion, reviewCopy, runCopyAi, saveBrandProfile, saveCopyVersion, templatesFor,
 } from '@sr/copy';
 import { recordAiUsage } from '@sr/seo';
@@ -163,5 +163,23 @@ describe('copy studio', () => {
     await asB(db, (q) => saveCopyVersion(q, B, id, { body: CLEAN + '\n補一句。', baseVersion: 2 }));
     expect(await asB(db, (q) => getCopyDraft(q, id))).toMatchObject({ status: 'draft', approved_version: null });
     await expect(asB(db, (q) => q.query(`update copy_drafts set status = 'approved' where id = $1`, [id]))).rejects.toThrow(/check constraint/);
+  });
+});
+
+describe('copy ideas', () => {
+  it('creates private ideas, copies them to unapproved drafts, and isolates tenants', async () => {
+    const db = await freshDb();
+    try {
+      const id = await asB(db, q => addCopyIdea(q, B, '測試靈感', '先寫大綱'));
+      expect((await asB(db, listCopyIdeas)).some(i => i.id === id)).toBe(true);
+      await expect(withTenant(db, OFF, q => draftFromCopyIdea(q, OFF, id, 'blog'))).rejects.toMatchObject({code:'not_found'});
+      expect((await withTenant(db, OFF, listCopyIdeas)).some(i => i.id === id)).toBe(false);
+      const draft = await asB(db, q => draftFromCopyIdea(q, B, id, 'blog'));
+      expect(await asB(db, q => getCopyDraft(q, draft))).toMatchObject({status:'draft', body:'先寫大綱'});
+      await asB(db, q => deleteCopyIdea(q, B, id));
+      expect((await asB(db, listCopyIdeas)).some(i => i.id === id)).toBe(false);
+      expect(await asB(db, q => getCopyDraft(q, draft))).toMatchObject({body:'先寫大綱'});
+      await expect(asB(db, q => addCopyIdea(q, B, '空白', ' '))).rejects.toMatchObject({code:'bad_request'});
+    } finally { await db.close(); }
   });
 });
