@@ -114,7 +114,7 @@ export async function buildExport(q: Queryable, now = new Date()) {
   const requests = (await q.query(`select kind, status, created_at, due_at, completed_at from privacy_requests where subject_id = app_user_id() order by created_at`)).rows;
   return {
     format: 'snowrealm-personal-data', version: 1, generated_at: now.toISOString(), policy_version: POLICY_VERSION,
-    account: me, workspaces: memberships, consent_history: consents, privacy_requests: requests,
+    account: { ...me, email: (await q.query<{email:string}>('select email from email_auth_accounts where user_id = app_user_id()')).rows[0]?.email ?? null }, workspaces: memberships, consent_history: consents, privacy_requests: requests,
     not_stored_on_server: [
       '願望清單與比較清單只存在你的瀏覽器（可在買家中心清除）',
       '文章留言不與帳號連結；不保存 Email 或 IP',
@@ -222,6 +222,8 @@ export async function executeDeletion(db: Db, staffId: string, id: string): Prom
 async function anonymise(q: Queryable, subjectId: string) {
   await q.query(`update users set status = 'deleted', display_name = '已刪除的使用者', identity_subject = 'deleted|' || id::text, updated_at = now() where id = $1`, [subjectId]);
   await q.query(`update memberships set status = 'revoked' where user_id = $1`, [subjectId]);
+  await q.query('delete from email_auth_sessions where user_id=$1',[subjectId]);
+  await q.query('delete from email_auth_accounts where user_id=$1',[subjectId]);
 }
 
 /**

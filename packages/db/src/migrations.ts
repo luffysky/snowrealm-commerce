@@ -2442,6 +2442,7 @@ create table email_auth_challenges (
   email_key text not null,
   code_hash text not null,
   browser_hash text not null,
+  ip_hash text,
   attempts int not null default 0 check (attempts between 0 and 5),
   created_at timestamptz not null default now(),
   expires_at timestamptz not null,
@@ -2464,6 +2465,8 @@ alter table email_auth_challenges force row level security;
 alter table email_auth_sessions enable row level security;
 alter table email_auth_sessions force row level security;
 revoke all on email_auth_accounts, email_auth_challenges, email_auth_sessions from public, app_runtime;
+create policy email_auth_self_read on email_auth_accounts for select to app_runtime using (user_id = app_user_id());
+grant select (user_id,email,verified_at) on email_auth_accounts to app_runtime;
 `;
 
 export const MIGRATIONS: Migration[] = [

@@ -1,5 +1,5 @@
 'use server';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { normalizeEmail, newBrowserToken, reserveEmailCode, invalidateEmailCode, verifyEmailCode, revokeEmailSession } from '@sr/db';
 import { getDb } from '@/lib/db.ts';
@@ -16,7 +16,9 @@ export async function requestCode(form:FormData) {
   let sent = false;
   try {
     const db = await getDb();
-    const challenge = await reserveEmailCode(db,email,browser,process.env.AUTH_OTP_SECRET!);
+    const h = await headers();
+    const ip = process.env.VERCEL === '1' ? h.get('x-vercel-forwarded-for')?.split(',')[0]?.trim() : null;
+    const challenge = await reserveEmailCode(db,email,browser,process.env.AUTH_OTP_SECRET!,ip ?? null);
     if (challenge) {
       try { await sendLoginCode(email,challenge.code,challenge.id); sent=true; }
       catch { await invalidateEmailCode(db,challenge.id); }

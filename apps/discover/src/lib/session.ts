@@ -35,7 +35,7 @@ export async function getSession(): Promise<Session | null> {
   const memberships = await withUser(db, user.id, async (q) => (await q.query<Session['memberships'][number]>(
     `select m.tenant_id, t.name as tenant_name, t.slug as tenant_slug, t.kind, m.role_key
        from memberships m join tenants t on t.id = m.tenant_id
-      where m.status = 'active' and t.status = 'active' order by t.kind, t.name`)).rows);
+      where m.user_id = $1 and m.status = 'active' and t.status = 'active' order by t.kind, t.name`, [user.id])).rows);
   return { user: { ...user, subject }, memberships };
 }
 

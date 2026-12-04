@@ -8,23 +8,24 @@ export const normalizeEmail = (raw: string): string | null => {
 const mac = (secret: string, value: string) => createHmac('sha256', secret).update(value).digest('hex');
 const same = (a: string,b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a),Buffer.from(b));
 export const newBrowserToken = () => randomBytes(32).toString('hex');
-export async function reserveEmailCode(db: Db, email: string, browser: string, secret: string) {
+export async function reserveEmailCode(db: Db, email: string, browser: string, secret: string, ip: string | null = null) {
   const key = mac(secret, 'email:'+email);
   const code = String(randomInt(0,1000000)).padStart(6,'0');
   const id = randomUUID();
   return db.transaction(async q => {
     // Global lock serializes quotas across all instances. Never hold it during network I/O.
     await q.query("select pg_advisory_xact_lock(386001)");
-    const r = (await q.query<{recent:number; daily:number; global_daily:number; global_month:number; browser_daily:number}>(`
+    const r = (await q.query<{recent:number; daily:number; global_daily:number; global_month:number; browser_daily:number;ip_daily:number}>(`
       select count(*) filter (where email_key=$1 and created_at>now()-interval '60 seconds')::int as recent,
       count(*) filter (where email_key=$1 and created_at>now()-interval '24 hours')::int as daily,
       count(*) filter (where created_at>now()-interval '24 hours')::int as global_daily,
       count(*) filter (where created_at>now()-interval '31 days')::int as global_month,
-      count(*) filter (where browser_hash=$2 and created_at>now()-interval '24 hours')::int as browser_daily
-      from email_auth_challenges`,[key,mac(secret,'browser:'+browser)])).rows[0]!;
-    if(r.recent || r.daily>=5 || r.browser_daily>=10 || r.global_daily>=90 || r.global_month>=2700) return null;
+      count(*) filter (where browser_hash=$2 and created_at>now()-interval '24 hours')::int as browser_daily,
+      count(*) filter (where ip_hash=$3 and created_at>now()-interval '24 hours')::int as ip_daily
+      from email_auth_challenges`,[key,mac(secret,'browser:'+browser),ip ? mac(secret,'ip:'+ip) : null])).rows[0]!;
+    if(r.recent || r.daily>=5 || r.browser_daily>=10 || r.ip_daily>=15 || r.global_daily>=90 || r.global_month>=2700) return null;
     await q.query('update email_auth_challenges set consumed_at=now() where email_key=$1 and consumed_at is null',[key]);
-    await q.query("insert into email_auth_challenges(id,email_key,code_hash,browser_hash,expires_at) values($1,$2,$3,$4,now()+interval '10 minutes')",[id,key,mac(secret,'code:'+id+':'+code),mac(secret,'browser:'+browser)]);
+    await q.query("insert into email_auth_challenges(id,email_key,code_hash,browser_hash,ip_hash,expires_at) values($1,$2,$3,$4,$5,now()+interval '10 minutes')",[id,key,mac(secret,'code:'+id+':'+code),mac(secret,'browser:'+browser),ip ? mac(secret,'ip:'+ip) : null]);
     return { id,code };
   });
 }
@@ -35,6 +36,7 @@ export async function verifyEmailCode(db: Db, email: string, browser: string, co
   if(!/^\d{6}$/.test(code)) return null;
   const key = mac(otpSecret,'email:'+email);
   return db.transaction(async q => {
+    await q.query('select pg_advisory_xact_lock(386001)');
     const r=(await q.query<{id:string;code_hash:string}>(`select id,code_hash from email_auth_challenges where email_key=$1 and browser_hash=$2
       and consumed_at is null and expires_at>now() and attempts<5 order by created_at desc limit 1 for update`,[key,mac(otpSecret,'browser:'+browser)])).rows[0];
     if(!r) return null;
@@ -63,4 +65,13 @@ export async function readEmailSession(db:Db,token:string,secret:string) {
 }
 export async function revokeEmailSession(db:Db,token:string,secret:string) {
   await db.query('update email_auth_sessions set revoked_at=now() where token_hash=$1 and revoked_at is null',[mac(secret,'session:'+token)]);
+}
+
+/** Keep quota records for 31 days; purge expired sessions after one day. */
+export async function purgeEmailAuth(db:Db) {
+  return db.transaction(async q=>{
+    const challenges=await q.query("delete from email_auth_challenges where created_at<now()-interval '32 days' returning 1");
+    const sessions=await q.query("delete from email_auth_sessions where expires_at<now()-interval '1 day' or revoked_at<now()-interval '1 day' returning 1");
+    return {challenges:challenges.rows.length,sessions:sessions.rows.length};
+  });
 }
