@@ -63,7 +63,9 @@
 
 ## 建議接下來的順序（不需要外部授權，可以直接做）
 
-**下一輪（第 37 輪）：Copy Studio 靈感收藏（#14）。** 租戶隔離、草稿轉換、權限與測試；版本／點擊歸因另需可驗證的追蹤契約。
+**下一輪（第 38 輪）：Email OTP 正式註冊／登入（P0，Owner 指定 Resend）。** 建立資料庫驗證碼、限流、一次性消耗與 session，買家預設最小權限，正式寄信須安全驗收。Production ENV 已存在，寄件者由 Owner 設為 service@snowrealm.pet；不解密金鑰。
+
+第 37 輪：靈感收藏 Migration 0035、租戶 RLS、收藏／移除／轉草稿、UI、單元與 E2E 測試已提交，待 CI 與正式部署。第 36 輪 main 728a0c9 CI 全綠、Vercel READY。
 
 第 36 輪：Copy Studio SEO 檢查及文案 ID 成效已實作，PR #1 功能提交 CI 通過；版本與點擊歸因未完成。正式部署須確認合併 SHA 的 READY 狀態。
 
