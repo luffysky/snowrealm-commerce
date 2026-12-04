@@ -151,3 +151,6 @@ pnpm exec playwright install chromium && pnpm e2e    # 沒有本機 Chrome 時�
 
 ## 第 38B 輪
 以正式買家 Email OTP 為最小可交付範圍，後台權限不提前解鎖。Resend Production ENV 已查核存在；需 CI 通過後才啟用 AUTH_EMAIL_ENABLED。第 38A PR #3 main d9aacb3 READY。下一步：實寄、雙帳號測試、Owner 安全授權及管理後台啟用。
+
+## 第 38C 輪
+Owner 現有兩組驗證密鑰以 32-byte Base64 生成；舊格式閘門僅支援 Hex，導致登入不可用。相容 Hex/Base64/Base64URL，檢查解碼長度與兩組材料不同，不改原始 HMAC 輸入，無需輪替 ENV。38B PR #4/main CI 全綠，正式部署 bb7a0a6 READY，AUTH_EMAIL_ENABLED 已改 true；待 38C CI 與實際寄信驗證。

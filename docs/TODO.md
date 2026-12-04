@@ -182,4 +182,6 @@
 - [~] ADMIN_ROUTER：Production Sensitive ENV 存在性已查核；伺服器端路由解析、舊 /admin 封鎖、管理子頁、表單、既有通知連結與預覽 iframe 已實作，PR #3 CI 通過，Production d9aacb3 READY，實際新入口待驗證。未將實際路徑寫入公開檔案。
 - [ ] 正式 Owner/Admin 身分及權限、創作者獨立工作台入口：待 Email OTP／角色授權整合；本輪不解除既有權限閘門。
 
-- [~] 第 38B：Email OTP 買家註冊、登入、登出、Resend、限流、Session、個資匯出及清理已實作；CI、正式寄信及雙帳號驗證待完成。管理員與創作者後台仍保持正式環境封鎖。
+- [~] 第 38B：Email OTP 買家註冊、登入、登出、Resend、限流、Session、個資匯出及清理已實作；PR #4／main CI 已全綠，bb7a0a6 已部署；正式寄信及雙帳號驗證待完成。管理員與創作者後台仍保持正式環境封鎖。
+
+- [~] 第 38C：相容既有 32-byte Base64/Base64URL 與 Hex 金鑰，拒絕非正規編碼及相同金鑰材料；待 CI、部署與正式登入驗證。

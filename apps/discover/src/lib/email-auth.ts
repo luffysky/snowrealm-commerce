@@ -1,4 +1,5 @@
 import 'server-only';
+import { validAuthSecrets } from './auth-secret-policy.ts';
 export const AUTH_COOKIE = '__Host-sr_session';
 export const CHALLENGE_COOKIE = '__Host-sr_challenge';
 export function emailAuthConfigured() {
@@ -6,9 +7,7 @@ export function emailAuthConfigured() {
     process.env.DATABASE_DRIVER === 'neon' &&
     !!process.env.DATABASE_URL &&
     !!process.env.RESEND_API_KEY && !!process.env.RESEND_FROM_EMAIL &&
-    /^[a-f0-9]{64}$/i.test(process.env.AUTH_OTP_SECRET ?? '') &&
-    /^[a-f0-9]{64}$/i.test(process.env.AUTH_SESSION_SECRET ?? '') &&
-    process.env.AUTH_OTP_SECRET !== process.env.AUTH_SESSION_SECRET;
+    validAuthSecrets(process.env.AUTH_OTP_SECRET, process.env.AUTH_SESSION_SECRET);
 }
 export async function sendLoginCode(email:string,code:string,id:string) {
   const res = await fetch('https://api.resend.com/emails', {
