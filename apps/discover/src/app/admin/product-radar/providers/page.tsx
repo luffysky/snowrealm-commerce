@@ -1,3 +1,5 @@
+
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
 import Link from 'next/link';
 import { withUser } from '@sr/db';
 import { CAPABILITY_LABEL, ELIGIBILITY_LABEL, launchReadiness, listProviderAdmin, providerAudit, type LaunchReadiness } from '@sr/product-radar';
@@ -23,7 +25,7 @@ export default async function ProviderDesk({ searchParams }: { searchParams: Pro
   const sp = await searchParams;
   const session = devAuthEnabled() ? await getSession() : null;
   const m = session?.memberships.find((x) => x.tenant_slug === OFFICIAL_TENANT_SLUG);
-  if (!session || !m) return <div className="wrap page-pad"><h1>Product Radar 平台管理</h1><p className="notice">只有官方工作空間能使用。請先到 <Link href="/admin"><u>Admin</u></Link> 以「官方營運」登入。</p></div>;
+  if (!session || !m) return <div className="wrap page-pad"><h1>Product Radar 平台管理</h1><p className="notice">只有官方工作空間能使用。請先到 <Link href={adminPath("/admin")}><u>Admin</u></Link> 以「官方營運」登入。</p></div>;
   const db = await getDb();
   const perms = await withUser(db, session.user.id, async (q) =>
     (await q.query<{ permission_key: string }>(`select permission_key from role_permissions where role_key = $1`, [m.role_key])).rows.map((r) => r.permission_key));
@@ -35,10 +37,10 @@ export default async function ProviderDesk({ searchParams }: { searchParams: Pro
 
   return (
     <div className="wrap page-pad radar-desk">
-      <span className="tiny muted"><Link href="/admin">Admin</Link> / <Link href={`/admin/product-radar?workspace=${OFFICIAL_TENANT_SLUG}`}>Product Radar</Link> / 平台管理</span>
+      <span className="tiny muted"><Link href={adminPath("/admin")}>Admin</Link> / <Link href={`${adminRoot()}/product-radar?workspace=${OFFICIAL_TENANT_SLUG}`}>Product Radar</Link> / 平台管理</span>
       <div className="row spread" style={{ flexWrap: 'wrap', gap: 8, alignItems: 'end' }}>
         <h1 style={{ margin: 0 }}>Product Radar 平台管理</h1>
-        <Link className="btn btn-outline btn-sm" href="/admin/product-radar/ops">營運總覽（額度、定時搜尋、稽核）</Link>
+        <Link className="btn btn-outline btn-sm" href={adminPath("/admin/product-radar/ops")}>營運總覽（額度、定時搜尋、稽核）</Link>
       </div>
       <p className="small muted" style={{ marginTop: 6 }}>
         只有官方工作空間能用。緊急停用會讓該平台的所有能力立即停止（搜尋、匯入都會被政策閘門拒絕）。

@@ -1,3 +1,5 @@
+
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
 import Link from 'next/link';
 import { formatMinor } from '@sr/contracts/money';
 import { withTenant, withUser } from '@sr/db';
@@ -48,7 +50,7 @@ export default async function Performance({ searchParams }: { searchParams: Prom
   const sp = await searchParams;
   const session = devAuthEnabled() ? await getSession() : null;
   const m = session && ((sp.workspace && session.memberships.find((x) => x.tenant_slug === sp.workspace)) || session.memberships[0]);
-  if (!session || !m) return <div className="wrap page-pad"><h1>成效</h1><p className="notice">需要工作空間的權限。請先到 <Link href="/admin"><u>Admin</u></Link> 登入。</p></div>;
+  if (!session || !m) return <div className="wrap page-pad"><h1>成效</h1><p className="notice">需要工作空間的權限。請先到 <Link href={adminPath("/admin")}><u>Admin</u></Link> 登入。</p></div>;
   const db = await getDb();
   const perms = new Set(await withUser(db, session.user.id, async (q) =>
     (await q.query<{ permission_key: string }>(`select permission_key from role_permissions where role_key = $1`, [m.role_key])).rows.map((r) => r.permission_key)));
@@ -69,7 +71,7 @@ export default async function Performance({ searchParams }: { searchParams: Prom
 
   return (
     <div className="wrap page-pad radar-desk">
-      <span className="tiny muted"><Link href={`/admin?workspace=${ws}`}>Admin</Link> / <Link href={`/admin/product-radar?workspace=${ws}`}>Product Radar</Link> / 成效</span>
+      <span className="tiny muted"><Link href={`${adminRoot()}?workspace=${ws}`}>Admin</Link> / <Link href={`${adminRoot()}/product-radar?workspace=${ws}`}>Product Radar</Link> / 成效</span>
       <h1 style={{ margin: 0 }}>成效</h1>
       <p className="small muted" style={{ marginTop: 6 }}>
         匯入你從自己的平台後台下載的成交報表。同一筆訂單不會重複計算，退款、取消、佣金追回以調整紀錄表示，不改原始金額。

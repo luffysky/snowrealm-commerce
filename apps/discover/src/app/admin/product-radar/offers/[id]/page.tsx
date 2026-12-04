@@ -1,3 +1,5 @@
+
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ExternalLink, FlaskConical, TriangleAlert } from 'lucide-react';
@@ -26,7 +28,7 @@ export default async function OfferDetailPage({ params, searchParams }: { params
   const sp = await searchParams;
   const session = devAuthEnabled() ? await getSession() : null;
   const m = session && ((sp.workspace && session.memberships.find((x) => x.tenant_slug === sp.workspace)) || session.memberships[0]);
-  if (!session || !m) return <div className="wrap page-pad"><h1>商品詳情</h1><p className="notice">需要工作空間的權限。請先到 <Link href="/admin"><u>Admin</u></Link> 登入。</p></div>;
+  if (!session || !m) return <div className="wrap page-pad"><h1>商品詳情</h1><p className="notice">需要工作空間的權限。請先到 <Link href={adminPath("/admin")}><u>Admin</u></Link> 登入。</p></div>;
   const db = await getDb();
   const perms = new Set(await withUser(db, session.user.id, async (q) =>
     (await q.query<{ permission_key: string }>(`select permission_key from role_permissions where role_key = $1`, [m.role_key])).rows.map((r) => r.permission_key)));
@@ -45,7 +47,7 @@ export default async function OfferDetailPage({ params, searchParams }: { params
 
   return (
     <div className="wrap page-pad radar-detail">
-      <span className="tiny muted"><Link href={`/admin?workspace=${ws}`}>Admin</Link> / <Link href={`/admin/product-radar?workspace=${ws}`}>Product Radar</Link> / 商品詳情</span>
+      <span className="tiny muted"><Link href={`${adminRoot()}?workspace=${ws}`}>Admin</Link> / <Link href={`${adminRoot()}/product-radar?workspace=${ws}`}>Product Radar</Link> / 商品詳情</span>
       <div className="row spread" style={{ flexWrap: 'wrap', gap: 8, alignItems: 'end' }}>
         <h1 style={{ margin: 0 }}>{o.title}</h1>
         {o.synthetic && <span className="tag tag-sage"><FlaskConical size={12} aria-hidden="true" />合成測試資料</span>}
@@ -114,7 +116,7 @@ export default async function OfferDetailPage({ params, searchParams }: { params
             <thead><tr><th scope="col">平台</th><th scope="col">商品價</th><th scope="col">運費</th><th scope="col">總成本</th><th scope="col">佣金</th><th scope="col">庫存</th><th scope="col">觀測時間</th></tr></thead>
             <tbody>{all.map((x) => (
               <tr key={x.id} aria-current={x.current ? 'true' : undefined}>
-                <th scope="row">{x.current ? x.provider_name : <Link href={`/admin/product-radar/offers/${x.id}?workspace=${ws}`}>{x.provider_name}</Link>}{x.current && <span className="tiny muted">（本頁）</span>}{x.synthetic && <span className="tiny muted">・合成</span>}<br /><span className="tiny muted">{x.title}</span></th>
+                <th scope="row">{x.current ? x.provider_name : <Link href={`${adminRoot()}/product-radar/offers/${x.id}?workspace=${ws}`}>{x.provider_name}</Link>}{x.current && <span className="tiny muted">（本頁）</span>}{x.synthetic && <span className="tiny muted">・合成</span>}<br /><span className="tiny muted">{x.title}</span></th>
                 <td>{x.price_minor === null ? <span className="unknown">未知</span> : formatMinor(x.price_minor, x.currency!)}</td>
                 <td>{x.shipping_minor === null ? <span className="unknown">未知</span> : formatMinor(x.shipping_minor, x.currency!)}</td>
                 <td><TotalText t={x.total} /></td>
@@ -132,7 +134,7 @@ export default async function OfferDetailPage({ params, searchParams }: { params
         {o.others.length + o.peers.length === 0 ? (
           <p className="small muted" style={{ margin: 0 }}>{!o.model && !o.seed ? '型號與研究類別都未知，找不到可以公平比較的商品。' : '目前沒有同型號或同類別的其他資料。'}</p>
         ) : (
-          <form action="/admin/product-radar/compare" method="get" className="stack" style={{ gap: 10 }}>
+          <form action={adminPath("/admin/product-radar/compare")} method="get" className="stack" style={{ gap: 10 }}>
             <input type="hidden" name="workspace" value={ws} /><input type="hidden" name="offers" value={o.id} />
             <p className="tiny muted" style={{ margin: 0 }}>只列出同一件商品（同品牌同型號）或同一研究類別的商品；本頁商品一定在內，再選 1–5 筆。不相關的商品不會出現在這裡。</p>
             {o.others.length > 0 && (

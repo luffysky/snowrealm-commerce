@@ -1,3 +1,5 @@
+
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
 import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
 import { ExternalLink, FlaskConical, Radar, Search } from 'lucide-react';
@@ -22,7 +24,7 @@ export default async function ProductRadar({ searchParams }: { searchParams: Pro
   const sp = await searchParams;
   const session = devAuthEnabled() ? await getSession() : null;
   const m = session && ((sp.workspace && session.memberships.find((x) => x.tenant_slug === sp.workspace)) || session.memberships[0]);
-  if (!session || !m) return <div className="wrap page-pad"><h1>Product Radar 商品探索</h1><p className="notice">需要工作空間的權限。請先到 <Link href="/admin"><u>Admin</u></Link> 登入。</p></div>;
+  if (!session || !m) return <div className="wrap page-pad"><h1>Product Radar 商品探索</h1><p className="notice">需要工作空間的權限。請先到 <Link href={adminPath("/admin")}><u>Admin</u></Link> 登入。</p></div>;
   const db = await getDb();
   const perms = new Set(await withUser(db, session.user.id, async (q) =>
     (await q.query<{ permission_key: string }>(`select permission_key from role_permissions where role_key = $1`, [m.role_key])).rows.map((r) => r.permission_key)));
@@ -40,17 +42,17 @@ export default async function ProductRadar({ searchParams }: { searchParams: Pro
 
   return (
     <div className="wrap page-pad radar-desk">
-      <span className="tiny muted"><Link href={`/admin?workspace=${ws}`}>Admin</Link> / Product Radar</span>
+      <span className="tiny muted"><Link href={`${adminRoot()}?workspace=${ws}`}>Admin</Link> / Product Radar</span>
       <div className="row spread" style={{ flexWrap: 'wrap', gap: 8, alignItems: 'end' }}>
         <h1 style={{ margin: 0 }}><Radar size={26} aria-hidden="true" style={{ verticalAlign: '-4px', marginRight: 8 }} />Product Radar 商品探索</h1>
         <span className="mod-actions">
-          <Link className="btn btn-outline btn-sm" href={`/admin/product-radar/watchlists?workspace=${ws}`}>候選清單（{lists.length}）</Link>
-          <Link className="btn btn-outline btn-sm" href={`/admin/product-radar/schedules?workspace=${ws}`}>定時搜尋</Link>
-          <Link className="btn btn-outline btn-sm" href={`/admin/product-radar/performance?workspace=${ws}`}>成效</Link>
+          <Link className="btn btn-outline btn-sm" href={`${adminRoot()}/product-radar/watchlists?workspace=${ws}`}>候選清單（{lists.length}）</Link>
+          <Link className="btn btn-outline btn-sm" href={`${adminRoot()}/product-radar/schedules?workspace=${ws}`}>定時搜尋</Link>
+          <Link className="btn btn-outline btn-sm" href={`${adminRoot()}/product-radar/performance?workspace=${ws}`}>成效</Link>
           <a className="btn btn-outline btn-sm" href={`/api/v1/product-radar/offers/export?${new URLSearchParams({ workspace: ws, ...(sp.q ? { q: sp.q } : {}) })}`} download>匯出 CSV</a>
-          {perms.has('radar:write') && <Link className="btn btn-outline btn-sm" href={`/admin/product-radar/import?workspace=${ws}`}>手動 CSV 匯入</Link>}
-          {m.kind === 'official' && perms.has('radar:admin') && <Link className="btn btn-outline btn-sm" href="/admin/product-radar/providers">平台管理（官方）</Link>}
-          {m.kind === 'official' && perms.has('radar:admin') && <Link className="btn btn-outline btn-sm" href="/admin/product-radar/ops">營運總覽（官方）</Link>}
+          {perms.has('radar:write') && <Link className="btn btn-outline btn-sm" href={`${adminRoot()}/product-radar/import?workspace=${ws}`}>手動 CSV 匯入</Link>}
+          {m.kind === 'official' && perms.has('radar:admin') && <Link className="btn btn-outline btn-sm" href={adminPath("/admin/product-radar/providers")}>平台管理（官方）</Link>}
+          {m.kind === 'official' && perms.has('radar:admin') && <Link className="btn btn-outline btn-sm" href={adminPath("/admin/product-radar/ops")}>營運總覽（官方）</Link>}
         </span>
       </div>
       <p className="notice" style={{ marginTop: 8 }}>目前只有「模擬平台」能搜尋（固定合成資料，不能轉鏈、不能公開、不計佣金）。真實平台要等你本人的帳號通過各平台審核並取得 API 授權；在那之前資格一律標「未知」。探索結果只在這個工作空間，不會進入公開比價。</p>
@@ -99,7 +101,7 @@ export default async function ProductRadar({ searchParams }: { searchParams: Pro
       )}
 
       <section aria-labelledby="res-h" style={{ marginTop: 'var(--sp-5)' }}>
-        {sp.q && perms.has('radar:write') && <p className="small" style={{ margin: '0 0 8px' }}><Link href={`/admin/product-radar/schedules?workspace=${ws}&q=${encodeURIComponent(sp.q)}`}><u>把「{sp.q}」設成定時搜尋</u></Link></p>}
+        {sp.q && perms.has('radar:write') && <p className="small" style={{ margin: '0 0 8px' }}><Link href={`${adminRoot()}/product-radar/schedules?workspace=${ws}&q=${encodeURIComponent(sp.q)}`}><u>把「{sp.q}」設成定時搜尋</u></Link></p>}
         <h2 id="res-h">探索結果 <span className="tiny muted">（{sp.q ? `「${sp.q}」` : '全部'}{sp.max ? `、NT$${Number(sp.max).toLocaleString('en-US')} 以內` : ''}；未知的價格、佣金、庫存不會當成 0，也會列出）</span></h2>
         {offers.items.length === 0 ? <div className="empty">還沒有結果。用上面的搜尋或手動 CSV 匯入。</div> : (
           <form action={radarBulk}>
@@ -131,7 +133,7 @@ export default async function ProductRadar({ searchParams }: { searchParams: Pro
                   <div><dt>商機分數</dt><dd>{o.coverage === null ? <span className="unknown">未計算</span> : o.score === null ? <span className="unknown" title={o.score_reason ?? ''}>研究候選（資料 {o.coverage}%）</span> : <>{o.score}<span className="tiny muted">（資料 {o.coverage}%）</span></>}</dd></div>
                 </dl>
                 <div className="mod-actions">
-                  <Link className="btn btn-outline btn-sm" href={`/admin/product-radar/offers/${o.id}?workspace=${ws}`} aria-label={`查看詳情：${o.title}`}>詳情、報價與同類比較</Link>
+                  <Link className="btn btn-outline btn-sm" href={`${adminRoot()}/product-radar/offers/${o.id}?workspace=${ws}`} aria-label={`查看詳情：${o.title}`}>詳情、報價與同類比較</Link>
                   <button className="btn btn-outline btn-sm" type="button" disabled title={o.synthetic ? '合成測試資料不能轉鏈' : '官方轉鏈需要平台授權'}>轉鏈（{o.synthetic ? '合成資料不可轉鏈' : '需平台授權'}）</button>
                   {o.source_url && <a className="small" href={o.source_url} rel="nofollow noopener noreferrer" target="_blank">來源 <ExternalLink size={12} aria-hidden="true" /></a>}
                   <span className="tiny muted">更新 {when(o.fetched_at)}</span>
@@ -141,7 +143,7 @@ export default async function ProductRadar({ searchParams }: { searchParams: Pro
           </ul>
           </form>
         )}
-        {offers.next_cursor && <p><Link className="btn btn-outline btn-sm" href={`/admin/product-radar?${new URLSearchParams({ workspace: ws, ...(sp.q ? { q: sp.q } : {}), cursor: offers.next_cursor })}`}>下一頁</Link></p>}
+        {offers.next_cursor && <p><Link className="btn btn-outline btn-sm" href={`${adminRoot()}/product-radar?${new URLSearchParams({ workspace: ws, ...(sp.q ? { q: sp.q } : {}), cursor: offers.next_cursor })}`}>下一頁</Link></p>}
       </section>
 
       {seeds.length > 0 && (

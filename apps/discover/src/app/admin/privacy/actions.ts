@@ -1,5 +1,7 @@
 'use server';
 
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
+
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { ProblemError } from '@sr/contracts';
@@ -29,6 +31,6 @@ export async function privacyDeskAction(form: FormData) {
     msg = e instanceof ProblemError ? e.message : '操作失敗';
     if (!(e instanceof ProblemError)) console.error(e);
   }
-  revalidatePath('/admin/privacy');
-  redirect(`/admin/privacy?${msg ? `error=${encodeURIComponent(msg)}` : `ok=${encodeURIComponent('已處理')}`}`);
+  revalidatePath(adminPath('/admin/privacy'));
+  redirect(`${adminRoot()}/privacy?${msg ? `error=${encodeURIComponent(msg)}` : `ok=${encodeURIComponent('已處理')}`}`);
 }

@@ -1,5 +1,7 @@
 'use server';
 
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
+
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { ProblemError } from '@sr/contracts';
@@ -51,8 +53,8 @@ export async function providerDeskAction(form: FormData) {
     msg = e instanceof ProblemError ? e.message : '操作失敗';
     if (!(e instanceof ProblemError)) console.error(e);
   }
-  revalidatePath('/admin/product-radar/providers');
-  const back = str(form, 'back') === 'ops' ? '/admin/product-radar/ops' : '/admin/product-radar/providers';
+  revalidatePath(adminPath('/admin/product-radar/providers'));
+  const back = str(form, 'back') === 'ops' ? adminPath('/admin/product-radar/ops') : adminPath('/admin/product-radar/providers');
   revalidatePath(back);
   redirect(`${back}?${msg ? `error=${encodeURIComponent(msg)}` : `ok=${encodeURIComponent(ok)}`}${code ? `#p-${code}` : ''}`);
 }
