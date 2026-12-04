@@ -1,3 +1,5 @@
+
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
 import Link from 'next/link';
 import { Download, KeyRound, LogOut, MonitorSmartphone, ShieldCheck, SlidersHorizontal, UserRound } from 'lucide-react';
 import { withUser } from '@sr/db';
@@ -52,7 +54,7 @@ export default async function BuyerCenter({ searchParams }: { searchParams: Prom
       <div className="row spread" style={{ flexWrap: 'wrap', gap: 12 }}>
         <div>
           <h1 style={{ margin: 0 }}>買家中心</h1>
-          <p className="muted small" style={{ margin: '4px 0 0' }}>{u.display_name}{session.memberships.length > 0 && <>・<Link href="/admin"><u>工作空間後台</u></Link></>}</p>
+          <p className="muted small" style={{ margin: '4px 0 0' }}>{u.display_name}{session.memberships.length > 0 && <>・<Link href={adminPath("/admin")}><u>工作空間後台</u></Link></>}</p>
         </div>
         {devAuthEnabled() && <Link className="btn btn-outline btn-sm" href="/dev/logout"><LogOut size={15} aria-hidden="true" />登出</Link>}
       </div>

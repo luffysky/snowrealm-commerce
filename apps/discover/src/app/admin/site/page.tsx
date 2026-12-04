@@ -1,3 +1,5 @@
+
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
 import Link from 'next/link';
 import { withTenant, withUser } from '@sr/db';
 import { BLOCK_TYPES, getOwnSite, listSiteVersions, MAX_BLOCKS, SITE_LIMITS, SITE_THEMES } from '@sr/sites';
@@ -16,7 +18,7 @@ export default async function SiteAdmin({ searchParams }: { searchParams: Promis
   const sp = await searchParams;
   const session = devAuthEnabled() ? await getSession() : null;
   const m = session && ((sp.workspace && session.memberships.find((x) => x.tenant_slug === sp.workspace)) || session.memberships[0]);
-  if (!session || !m) return <div className="wrap page-pad"><h1>品牌站</h1><p className="notice">需要工作空間的權限。請先到 <Link href="/admin"><u>Admin</u></Link> 登入。</p></div>;
+  if (!session || !m) return <div className="wrap page-pad"><h1>品牌站</h1><p className="notice">需要工作空間的權限。請先到 <Link href={adminPath("/admin")}><u>Admin</u></Link> 登入。</p></div>;
   const db = await getDb();
   const perms = await withUser(db, session.user.id, async (q) =>
     (await q.query<{ permission_key: string }>(`select permission_key from role_permissions where role_key = $1`, [m.role_key])).rows.map((r) => r.permission_key));
@@ -30,7 +32,7 @@ export default async function SiteAdmin({ searchParams }: { searchParams: Promis
 
   return (
     <div className="wrap page-pad">
-      <span className="tiny muted"><Link href={`/admin?workspace=${m.tenant_slug}`}>Admin</Link> / 品牌站</span>
+      <span className="tiny muted"><Link href={`${adminRoot()}?workspace=${m.tenant_slug}`}>Admin</Link> / 品牌站</span>
       <h1 style={{ margin: 0 }}>品牌站</h1>
       <p className="small muted" style={{ marginTop: 6 }}>公開網址 <code>/c/{v.slug}</code>。編輯的是草稿，按「發布」後讀者才會看到新版本。只接受純文字：網址、HTML 會被移除；商品請用你自己的聯盟連結加入推薦。</p>
       {sp.error && <p className="notice err" role="alert" style={{ marginTop: 12 }}>{sp.error}</p>}
@@ -41,7 +43,7 @@ export default async function SiteAdmin({ searchParams }: { searchParams: Promis
           {site.published_version > 0 && <>・目前公開版本 v{site.published_version}{site.published_at && `（${when(site.published_at)}）`}</>}
           {site.has_unpublished_changes && site.published_version > 0 && <>・<span style={{ color: 'var(--warn)' }}>有尚未發布的修改</span></>}
           {site.status === 'published' && <>・<Link href={`/c/${site.slug}`}><u>查看公開頁</u></Link></>}
-          ・<Link href={`/admin/site/preview?workspace=${m.tenant_slug}`}><u>預覽草稿</u></Link>
+          ・<Link href={`${adminRoot()}/site/preview?workspace=${m.tenant_slug}`}><u>預覽草稿</u></Link>
         </p>
       )}
       {site?.status === 'suspended' && <p className="notice err" style={{ marginTop: 8 }}>平台暫停原因：{site.suspended_reason}</p>}

@@ -1,3 +1,5 @@
+
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
 import Link from 'next/link';
 import { withUser } from '@sr/db';
 import { BLOCK_TYPES, listAllSites } from '@sr/sites';
@@ -15,7 +17,7 @@ export default async function SitesDesk({ searchParams }: { searchParams: Promis
   const sp = await searchParams;
   const session = devAuthEnabled() ? await getSession() : null;
   const m = session?.memberships.find((x) => x.tenant_slug === OFFICIAL_TENANT_SLUG);
-  if (!session || !m) return <div className="wrap page-pad"><h1>品牌站治理</h1><p className="notice">需要官方工作空間的權限。請先到 <Link href="/admin"><u>Admin</u></Link> 以「官方營運」登入。</p></div>;
+  if (!session || !m) return <div className="wrap page-pad"><h1>品牌站治理</h1><p className="notice">需要官方工作空間的權限。請先到 <Link href={adminPath("/admin")}><u>Admin</u></Link> 以「官方營運」登入。</p></div>;
   const db = await getDb();
   const perms = await withUser(db, session.user.id, async (q) =>
     (await q.query<{ permission_key: string }>(`select permission_key from role_permissions where role_key = $1`, [m.role_key])).rows.map((r) => r.permission_key));
@@ -24,7 +26,7 @@ export default async function SitesDesk({ searchParams }: { searchParams: Promis
 
   return (
     <div className="wrap page-pad">
-      <span className="tiny muted"><Link href="/admin">Admin</Link> / 品牌站治理</span>
+      <span className="tiny muted"><Link href={adminPath("/admin")}>Admin</Link> / 品牌站治理</span>
       <h1 style={{ margin: 0 }}>品牌站治理</h1>
       <p className="small muted" style={{ marginTop: 6 }}>創作者第一次公開前需要在這裡審核；核准綁定送審時的內容，之後創作者更新可直接發布。暫停會讓公開頁立即下架，原因會顯示給創作者；創作者不能自行解除。恢復後站點回到草稿，由創作者重新發布。每個動作都寫入稽核紀錄。</p>
       {sp.error && <p className="notice err" role="alert" style={{ marginTop: 12 }}>{sp.error}</p>}

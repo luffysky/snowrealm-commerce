@@ -1,3 +1,5 @@
+
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
 import Link from 'next/link';
 import { withTenant, withUser } from '@sr/db';
 import { listSocialAccounts, listSocialPosts, MOCK_MODES, shareableArticles, shareableCopy, TARGET_STATE_LABEL } from '@sr/social';
@@ -16,7 +18,7 @@ export default async function Studio({ searchParams }: { searchParams: Promise<R
   const sp = await searchParams;
   const session = devAuthEnabled() ? await getSession() : null;
   const m = session && ((sp.workspace && session.memberships.find((x) => x.tenant_slug === sp.workspace)) || session.memberships[0]);
-  if (!session || !m) return <div className="wrap page-pad"><h1>Studio 社群排程</h1><p className="notice">需要工作空間的權限。請先到 <Link href="/admin"><u>Admin</u></Link> 登入。</p></div>;
+  if (!session || !m) return <div className="wrap page-pad"><h1>Studio 社群排程</h1><p className="notice">需要工作空間的權限。請先到 <Link href={adminPath("/admin")}><u>Admin</u></Link> 登入。</p></div>;
   const db = await getDb();
   const perms = await withUser(db, session.user.id, async (q) =>
     (await q.query<{ permission_key: string }>(`select permission_key from role_permissions where role_key = $1`, [m.role_key])).rows.map((r) => r.permission_key));
@@ -30,7 +32,7 @@ export default async function Studio({ searchParams }: { searchParams: Promise<R
 
   return (
     <div className="wrap page-pad">
-      <span className="tiny muted"><Link href={`/admin?workspace=${m.tenant_slug}`}>Admin</Link> / Studio</span>
+      <span className="tiny muted"><Link href={`${adminRoot()}?workspace=${m.tenant_slug}`}>Admin</Link> / Studio</span>
       <h1 style={{ margin: 0 }}>Studio 社群排程</h1>
       <p className="notice" style={{ marginTop: 8 }}>目前只有「模擬渠道」：不會連到任何真實社群平台，也不會真的發文。真實平台要等各平台授權（OAuth）申請通過才能接上。</p>
       {sp.error && <p className="notice err" role="alert" style={{ marginTop: 12 }}>{sp.error}</p>}
@@ -74,7 +76,7 @@ export default async function Studio({ searchParams }: { searchParams: Promise<R
         {active.length > 0 && (
           <form action={studioAction} className="stack" style={{ borderTop: '1px solid var(--line)', paddingTop: 12 }}>{hidden({ op: 'create_copy' })}
             <b className="small">或使用 Copy Studio 已核准的文案（文字照核准的版本，不能在這裡改；要改請回 Copy Studio 重新核准）</b>
-            {copies.length === 0 ? <p className="small muted" style={{ margin: 0 }}>還沒有已核准的文案。<Link href={`/admin/copy?workspace=${m.tenant_slug}`}><u>到 Copy Studio</u></Link></p> : <>
+            {copies.length === 0 ? <p className="small muted" style={{ margin: 0 }}>還沒有已核准的文案。<Link href={`${adminRoot()}/copy?workspace=${m.tenant_slug}`}><u>到 Copy Studio</u></Link></p> : <>
               <select name="copy" aria-label="已核准的文案">{copies.map((c) => <option key={c.id} value={c.id}>{c.title}（v{c.version}，{c.chars} 字）</option>)}</select>
               <fieldset className="chip-field"><legend className="small"><b>渠道</b></legend>
                 {active.map((a) => <label key={a.id} className="small" style={{ display: 'inline-flex', flexDirection: 'row', gap: 6, alignItems: 'center', color: 'var(--text)', marginRight: 12 }}>
@@ -89,7 +91,7 @@ export default async function Studio({ searchParams }: { searchParams: Promise<R
       <section style={{ marginTop: 24 }} aria-labelledby="posts-h">
         <div className="row spread" style={{ flexWrap: 'wrap', gap: 8 }}>
           <h2 id="posts-h" style={{ margin: 0 }}>貼文</h2>
-          <Link className="btn btn-outline btn-sm" href={`/admin/studio/calendar?workspace=${m.tenant_slug}`}>發布行事曆</Link>
+          <Link className="btn btn-outline btn-sm" href={`${adminRoot()}/studio/calendar?workspace=${m.tenant_slug}`}>發布行事曆</Link>
           {canPublish && process.env.NODE_ENV !== 'production' && (
             <form action={studioAction}>{hidden({ op: 'run' })}<button className="btn btn-outline btn-sm" type="submit">執行下一批發布（開發：時間快轉到下一個排程）</button></form>
           )}

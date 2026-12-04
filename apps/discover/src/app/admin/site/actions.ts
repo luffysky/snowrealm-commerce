@@ -1,5 +1,7 @@
 'use server';
 
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
+
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { ProblemError } from '@sr/contracts';
@@ -82,8 +84,8 @@ export async function siteAction(form: FormData) {
     msg = e instanceof ProblemError ? e.message : '操作失敗';
     if (!(e instanceof ProblemError)) console.error(e);
   }
-  revalidatePath('/admin/site');
+  revalidatePath(adminPath('/admin/site'));
   const q = new URLSearchParams(ws ? { workspace: ws } : {});
   q.set(msg ? 'error' : 'ok', msg || ok);
-  redirect(`/admin/site?${q.toString()}`);
+  redirect(`${adminRoot()}/site?${q.toString()}`);
 }
