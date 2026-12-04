@@ -12,6 +12,7 @@ import { devAuthEnabled, getSession } from '@/lib/session.ts';
 import { readStepUp, stepUpAvailable } from '@/lib/stepup.ts';
 import { cancelRequestAction, consentAction, privacyRequestAction, stepUpAction } from './actions.ts';
 import { LocalData } from './LocalData.tsx';
+import { signOut } from '../login/actions.ts';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: '買家中心', robots: { index: false, follow: false } };
@@ -34,7 +35,8 @@ export default async function BuyerCenter({ searchParams }: { searchParams: Prom
         </section>
         <section className="panel box me-card" aria-labelledby="signin-h">
           <h2 id="signin-h"><UserRound size={18} aria-hidden="true" />登入</h2>
-          <p className="small muted">正式登入（SnowRealm Identity）尚未開放。登入後可以管理隱私偏好、下載或刪除你的資料。</p>
+          <p className="small muted">登入後可以管理隱私偏好、下載或刪除你的資料。</p>
+          <Link className="btn btn-ink" href="/login">電子郵件登入／註冊</Link>
           {devAuthEnabled() && <p className="small">開發環境：<Link href="/dev/login?as=buyer&next=/me"><u>以合成買家登入</u></Link></p>}
         </section>
       </div>
@@ -56,7 +58,7 @@ export default async function BuyerCenter({ searchParams }: { searchParams: Prom
           <h1 style={{ margin: 0 }}>買家中心</h1>
           <p className="muted small" style={{ margin: '4px 0 0' }}>{u.display_name}{session.memberships.length > 0 && <>・<Link href={adminPath("/admin")}><u>工作空間後台</u></Link></>}</p>
         </div>
-        {devAuthEnabled() && <Link className="btn btn-outline btn-sm" href="/dev/logout"><LogOut size={15} aria-hidden="true" />登出</Link>}
+        {devAuthEnabled() ? <Link className="btn btn-outline btn-sm" href="/dev/logout"><LogOut size={15} aria-hidden="true" />登出</Link> : <form action={signOut}><button className="btn btn-outline btn-sm" type="submit"><LogOut size={15} aria-hidden="true" />登出</button></form>}
       </div>
       {sp.error && <p className="notice err" role="alert" style={{ marginTop: 12 }}>{sp.error}</p>}
       {sp.ok && <p className="notice ok" role="status" style={{ marginTop: 12 }}>{sp.ok}</p>}

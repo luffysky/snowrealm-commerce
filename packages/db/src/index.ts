@@ -10,3 +10,5 @@ export * from './seed-academy.ts';
 export * from './seed-studio.ts';
 export * from './seed-copy.ts';
 export * from './seed-product-radar.ts';
+
+export * from './email-auth.ts';
