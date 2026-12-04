@@ -2413,6 +2413,42 @@ insert into retention_policies (key, days, min_days, max_days, description) valu
 on conflict (key) do nothing;
 `;
 
+// Authentication records are accessible only to the trusted server connection, never app_runtime.
+const m0036_email_auth = `
+create table email_auth_accounts (
+  user_id uuid primary key references users(id),
+  email text not null unique check (char_length(email) between 3 and 254),
+  verified_at timestamptz not null default now()
+);
+create table email_auth_challenges (
+  id uuid primary key default gen_random_uuid(),
+  email_key text not null,
+  code_hash text not null,
+  browser_hash text not null,
+  attempts int not null default 0 check (attempts between 0 and 5),
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  consumed_at timestamptz
+);
+create index email_auth_challenges_email on email_auth_challenges(email_key, created_at desc);
+create index email_auth_challenges_created on email_auth_challenges(created_at);
+create table email_auth_sessions (
+  token_hash text primary key,
+  user_id uuid not null references users(id),
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  revoked_at timestamptz
+);
+create index email_auth_sessions_user on email_auth_sessions(user_id);
+alter table email_auth_accounts enable row level security;
+alter table email_auth_accounts force row level security;
+alter table email_auth_challenges enable row level security;
+alter table email_auth_challenges force row level security;
+alter table email_auth_sessions enable row level security;
+alter table email_auth_sessions force row level security;
+revoke all on email_auth_accounts, email_auth_challenges, email_auth_sessions from public, app_runtime;
+`;
+
 export const MIGRATIONS: Migration[] = [
   { id: '0001_core', sql: m0001_core },
   { id: '0002_merchandising', sql: m0002_merchandising },
@@ -2448,4 +2484,5 @@ export const MIGRATIONS: Migration[] = [
   { id: '0032_radar_schedules', sql: m0032_radar_schedules },
   { id: '0033_radar_launch_review', sql: m0033_radar_launch_review },
   { id: '0034_radar_conversions', sql: m0034_radar_conversions },
+  { id: '0036_email_auth', sql: m0036_email_auth },
 ];
