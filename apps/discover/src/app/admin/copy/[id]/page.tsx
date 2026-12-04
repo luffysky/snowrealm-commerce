@@ -5,6 +5,10 @@ import { COPY_KINDS, getCopyDraft, PLATFORMS, reviewCopy, type CopyDraftRow } fr
 import { parseDraftText, type Block } from '@sr/content';
 import { ProblemError } from '@sr/contracts';
 import { withTenant } from '@sr/db';
+import { checkCopyDraftSeo } from '@sr/seo';
+import { performanceReport, MIN_GROUP } from '@sr/product-radar';
+import { formatMinor } from '@sr/contracts/money';
+import { reportPeriod } from '@/lib/product-radar.ts';
 import { ArticleBlocks } from '@/components/article/ArticleBlocks.tsx';
 import { CopyEditor } from '@/components/copy/CopyEditor.tsx';
 import { copyAiConfigured } from '@/lib/copy.ts';
@@ -38,11 +42,15 @@ export default async function CopyDraftPage({ params, searchParams }: { params: 
       const d = await getCopyDraft(q, id);
       const children = (await q.query<Pick<CopyDraftRow, 'id' | 'title' | 'platform' | 'status'>>(
         `select id, title, platform, status from copy_drafts where parent_id = $1 and status <> 'archived' order by created_at`, [id])).rows;
-      return { d, review: await reviewCopy(q, id), children };
+      const period = reportPeriod(null, null);
+      const report = ws.perms.has('radar:read') ? await performanceReport(q, { from: period.from, to: period.to }) : null;
+      const performance = report?.by_copy.find(r => r.key === id) ?? null;
+      return { d, review: await reviewCopy(q, id), children, period, performance };
     } catch (e) { if (e instanceof ProblemError && e.code === 'not_found') return null; throw e; }
   });
   if (!data) notFound();
-  const { d, review, children } = data;
+  const { d, review, children, period, performance } = data;
+  const seoChecks = d.kind === 'blog' ? checkCopyDraftSeo(d.title, d.body) : [];
   const canApprove = ws.perms.has('copy:approve');
   const hidden = (extra: Record<string, string>) => <>{Object.entries({ workspace: ws.slug, id, ...extra }).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}</>;
   const blocks = preview(d.body);
@@ -89,6 +97,35 @@ export default async function CopyDraftPage({ params, searchParams }: { params: 
               ) : <p className="tiny muted" style={{ margin: 0 }}>核准需要「核准文案」權限。</p>}
             <p className="tiny muted" style={{ margin: 0 }}>核准不會自動發布。社群發布請到 <Link href={`/admin/studio?workspace=${ws.slug}`}><u>Studio 社群排程</u></Link>。</p>
           </section>
+
+          {seoChecks.length > 0 && (
+            <section className="panel box stack" aria-labelledby="copy-seo-h" style={{ padding: 16, gap: 8 }}>
+              <h2 id="copy-seo-h" className="small" style={{ margin: 0 }}>SEO／GEO／AEO 草稿檢查</h2>
+              <p className="tiny muted">檢查已儲存的 v{d.current_version}，僅供編輯參考，不代表排名或發布資格。</p>
+              <ul className="copy-checks">
+                {seoChecks.map(c => <li key={c.id} className={c.level === 'ok' ? 'is-ok' : 'is-warn'}>
+                  {c.level === 'ok' ? <CircleCheck size={15} aria-hidden="true" /> : <TriangleAlert size={15} aria-hidden="true" />}
+                  <span><b>{c.group}・{c.level === 'ok' ? '通過' : '建議改善'}</b><br /><span className="tiny">{c.message}</span></span>
+                </li>)}
+              </ul>
+            </section>
+          )}
+          {ws.perms.has('radar:read') && (
+            <section className="panel box stack" aria-labelledby="copy-performance-h" style={{ padding: 16, gap: 8 }}>
+              <h2 id="copy-performance-h" className="small" style={{ margin: 0 }}>文案成效</h2>
+              <p className="tiny muted">{period.fromDay}～{period.toDay}（台北時間）・來源：Product Radar 匯入報表</p>
+              <p className="tiny">點擊：未知（尚無文案專屬點擊歸因）</p>
+              {performance ? <>
+                <p className="small">歸因成交項目（待確認＋已確認）：{performance.orders}</p>
+                <ul className="cost-list">{performance.totals.filter(t => t.orders >= MIN_GROUP).map(t => <li key={t.currency}>
+                  <span className="small">{t.currency} 佣金：{t.unknown_commission ? '未知（部分資料缺失）' : formatMinor(t.commission_minor + t.adjustments_minor, t.currency)}</span>
+                </li>)}</ul>
+                {performance.totals.some(t => t.orders < MIN_GROUP) && <p className="tiny muted">部分幣別未達小樣本門檻，不顯示。</p>}
+              </> : <p className="small muted">尚無可顯示的歸因資料（未匯入或少於 {MIN_GROUP} 筆）。</p>}
+              <p className="tiny muted">目前以文案 ID 歸因，無法區分版本；不計算未驗證的轉換率。</p>
+              <Link className="tiny" href={`/admin/product-radar/performance?workspace=${ws.slug}`}>查看完整成效報表</Link>
+            </section>
+          )}
 
           {d.status !== 'archived' && (
             <section className="panel box stack" aria-labelledby="convert-h" style={{ padding: 16, gap: 8 }}>
