@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { ProblemError } from '@sr/contracts';
 import {
-  addKnowledge, approveCopy, archiveCopyDraft, convertToPlatforms, createCopyDraft, deleteKnowledge, restoreCopyVersion, runCopyAi, saveBrandProfile,
+  addCopyIdea, deleteCopyIdea, draftFromCopyIdea, addKnowledge, approveCopy, archiveCopyDraft, convertToPlatforms, createCopyDraft, deleteKnowledge, restoreCopyVersion, runCopyAi, saveBrandProfile,
   saveCopyVersion, type AiRequest, type AiResult,
 } from '@sr/copy';
 import { withTenant } from '@sr/db';
@@ -29,6 +29,15 @@ export async function copyAction(form: FormData) {
       if (op === 'create') {
         const nid = await createCopyDraft(q, ctx, { kind: str(form, 'kind'), title: str(form, 'title') || '未命名文案', body: '' });
         to = `/admin/copy/${nid}`;
+      } else if (op === 'idea_add') {
+        await addCopyIdea(q, ctx, str(form, 'title'), raw(form, 'body'));
+        to = '/admin/copy/ideas'; ok = '已收藏靈感';
+      } else if (op === 'idea_delete') {
+        await deleteCopyIdea(q, ctx, id);
+        to = '/admin/copy/ideas'; ok = '已移除靈感';
+      } else if (op === 'idea_draft') {
+        const nid = await draftFromCopyIdea(q, ctx, id, str(form, 'kind'));
+        to = `/admin/copy/${nid}`; ok = '已建立未核准草稿';
       } else if (op === 'create_ai') {
         const topic = str(form, 'topic');
         if (!topic) throw new ProblemError('bad_request', '請輸入商品、主題或想法');

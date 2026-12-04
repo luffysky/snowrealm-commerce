@@ -1122,3 +1122,23 @@ test('studio from Copy Studio: approved social copy becomes a post with exactly 
   await post.getByRole('button', { name: '核准這個版本' }).click();
   await expect(post).toContainText('已核准');
 });
+
+test('copy ideas: collect, convert to a draft, remove, and axe', async ({ page }, info) => {
+  const title = '靈感 ' + info.project.name + Date.now().toString(36);
+  await page.goto('/dev/login?as=creatorB&next=/admin/copy/ideas');
+  await page.goto('/admin/copy/ideas?workspace=creator-b', {waitUntil:'networkidle'});
+  await page.getByLabel('標題', {exact:true}).fill(title);
+  await page.getByLabel('內容', {exact:true}).fill('桌面收納文章大綱');
+  await page.getByRole('button', {name:'收藏靈感'}).click();
+  await expect(page.getByRole('status')).toContainText('已收藏靈感');
+  const idea = page.locator('article', {hasText:title});
+  await expect(idea).toBeVisible();
+  const r = await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa']).exclude('nextjs-portal').analyze();
+  expect(r.violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => v.id)).toEqual([]);
+  await idea.locator('select[name=kind]').selectOption('blog');
+  await idea.getByRole('button',{name:'建立草稿'}).click();
+  await expect(page.getByRole('status')).toContainText('已建立未核准草稿');
+  await page.goto('/admin/copy/ideas?workspace=creator-b');
+  await page.getByRole('button',{name:'移除靈感：'+title, exact:true}).click();
+  await expect(page.getByRole('status')).toContainText('已移除靈感');
+});

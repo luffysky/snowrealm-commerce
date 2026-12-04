@@ -2,7 +2,7 @@
 
 依 SPEC V1.1 §30 路線圖整理。每輪工作結束更新；`[x]` 已完成並驗證、`[ ]` 未完成、`[~]` 部分完成、`[!]` BLOCKED（需外部授權或 Owner 決定）。
 
-最後更新：2026-12-05（第 36 輪）
+最後更新：2026-12-05（第 37 輪，待 CI）
 
 交接與下一步建議順序：`docs/HANDOFF.md`；工作規則：`CLAUDE.md`。
 
@@ -18,7 +18,7 @@
 - [x] 修正：CI build 偶發失敗（build 時多個處理程序共用 PGlite 資料夾，改為各自用記憶體資料庫）
 - [x] Neon 正式資料庫 adapter（`packages/db/src/pg.ts`，node-postgres 連線池、與 PGlite 相同的介面與型別解析；advisory lock 下 migration＋種子；開機檢查擁有者 BYPASSRLS 與 `app_runtime` 不能繞過 RLS，不符就拒絕啟動；migration 0029 讓擁有者能 SET ROLE；透過真實 Postgres 連線協定測試；`pnpm db:check`）
 - [x] 連上 Owner 的 Neon `SnowRealmCommerce`（Vercel 整合，ap-southeast-1；函式跑 sin1）：Preview 先驗證（migration＋合成種子寫入、開機檢查通過、搜尋頁讀到 45 項商品），再開 Production（`DATABASE_DRIVER=neon`）；`next build` 一律用記憶體資料庫預渲染，執行期才連 Neon；連線字串只在 Vercel 環境變數，不進對話或 repo
-- [!] SnowRealm Identity OIDC 正式登入（SR-002，需盤點既有 Identity）
+- [~] 正式登入（Owner 指定 Email OTP + Resend）：Production 五組 ENV 已確認存在；待實作、資安與實寄驗收。統一 Identity 的帳號連結另列，不以 Email 自動合併。
 - [~] SR-002 盤點：Insight／AI島 部落格已完成（`docs/blog-reference-insight-ai-island.md`）；Identity、Games 未盤點
 - [x] Vault 介面（`@sr/vault`）：`vault://t/<租戶>/<類型>/<id>` 參照解析、本機 AES-256-GCM（每次新 nonce、AAD 綁參照與金鑰版本、金鑰輪替＋重新加密、撤銷）、讀取需用途並比對租戶、`SecretValue` 一律顯示 `[redacted]`；聯盟帳號憑證改走 Vault（DB CHECK 要求參照屬於同一租戶）；正式環境沒設定 adapter 一律拒絕
 - [!] 正式 Vault adapter（KMS／託管 Vault，需選定供應商與帳號）
@@ -134,7 +134,7 @@
 - [x] 11. Copy Studio 部落格草稿接既有 SEO checklist：標題、摘要、小標、問答、來源提醒；獨立 meta description 仍由 SEO 編輯台設定。
 - [x] 12. 品牌語氣與私人知識庫（語氣、受眾、定位、常用詞、禁用詞；範例、備註、需附來源的事實；只在自己的工作空間）
 - [~] 13. 文案模板（依方案分級）；自訂 Skills 尚未做（Pro）
-- [~] 14. 草稿管理（進行中／已核准／封存）；靈感收藏尚未做
+- [~] 14. 草稿管理（進行中／已核准／封存）；靈感收藏已實作（租戶隔離、轉草稿、移除、測試），待 CI 驗收
 - [x] 15. 版本歷史與還原（版本只能新增不能改；還原會產生新版本）
 - [x] 16. 多版本比較（逐行差異）
 - [ ] 17. 文案 A/B Testing（Pro；需要導購成效資料與事前登記，沿用 Market Radar 實驗規則）

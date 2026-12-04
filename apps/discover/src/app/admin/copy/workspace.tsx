@@ -18,9 +18,10 @@ export async function copyWorkspace(workspace: string | undefined, title: string
 }
 export const isWorkspace = (x: unknown): x is CopyWorkspace => !!x && typeof x === 'object' && 'tenantId' in x;
 
-export function CopyNav({ ws, active }: { ws: CopyWorkspace; active: 'home' | 'drafts' | 'brand' | 'templates' }) {
+export function CopyNav({ ws, active }: { ws: CopyWorkspace; active: 'home' | 'drafts' | 'brand' | 'templates' | 'ideas' }) {
   const items = [
     ['home', '創作總覽', `/admin/copy?workspace=${ws.slug}`], ['drafts', '我的草稿', `/admin/copy?workspace=${ws.slug}&view=drafts`],
+    ['ideas', '靈感收藏', `/admin/copy/ideas?workspace=${ws.slug}`],
     ['brand', '品牌與知識庫', `/admin/copy/brand?workspace=${ws.slug}`], ['templates', '模板與方案', `/admin/copy/templates?workspace=${ws.slug}`],
   ] as const;
   return (

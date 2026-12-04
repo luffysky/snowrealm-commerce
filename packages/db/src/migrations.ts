@@ -2413,6 +2413,23 @@ insert into retention_policies (key, days, min_days, max_days, description) valu
 on conflict (key) do nothing;
 `;
 
+// Private, workspace-owned ideas. No publication or external requests.
+const m0035_copy_ideas = `
+create table copy_ideas (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id),
+  title text not null check (char_length(title) between 1 and 120),
+  body text not null check (char_length(body) between 1 and 4000),
+  created_by uuid not null references users(id),
+  created_at timestamptz not null default now()
+);
+create index copy_ideas_tenant_time on copy_ideas (tenant_id, created_at desc);
+alter table copy_ideas enable row level security;
+alter table copy_ideas force row level security;
+create policy copy_ideas_tenant on copy_ideas using (tenant_id = app_tenant_id()) with check (tenant_id = app_tenant_id());
+grant select, insert, delete on copy_ideas to app_runtime;
+`;
+
 export const MIGRATIONS: Migration[] = [
   { id: '0001_core', sql: m0001_core },
   { id: '0002_merchandising', sql: m0002_merchandising },
@@ -2448,4 +2465,5 @@ export const MIGRATIONS: Migration[] = [
   { id: '0032_radar_schedules', sql: m0032_radar_schedules },
   { id: '0033_radar_launch_review', sql: m0033_radar_launch_review },
   { id: '0034_radar_conversions', sql: m0034_radar_conversions },
+  { id: '0035_copy_ideas', sql: m0035_copy_ideas },
 ];
