@@ -1,3 +1,5 @@
+
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
 import Link from 'next/link';
 import { listAccounts, listImports } from '@sr/affiliate';
 import { affiliateSummary } from '@sr/analytics';
@@ -63,29 +65,29 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         </div>
         <div className="row small">
           {session.memberships.length > 1 && session.memberships.map((x) => (
-            <Link key={x.tenant_slug} href={`/admin?workspace=${x.tenant_slug}`} className="chip" aria-current={x.tenant_slug === m.tenant_slug}>{x.tenant_name}</Link>
+            <Link key={x.tenant_slug} href={`${adminRoot()}?workspace=${x.tenant_slug}`} className="chip" aria-current={x.tenant_slug === m.tenant_slug}>{x.tenant_name}</Link>
           ))}
-          <Link className="btn btn-outline btn-sm" href={`/admin/notifications?workspace=${m.tenant_slug}`} aria-label={unread ? `通知（${unread} 則未讀）` : '通知'}>通知{unread > 0 && <span className="badge-count">{unread}</span>}</Link>
-          <Link className="btn btn-ink btn-sm" href={`/admin/content?workspace=${m.tenant_slug}`}>內容管理</Link>
-          {isOwner && <Link className="btn btn-ink btn-sm" href={`/admin/site?workspace=${m.tenant_slug}`}>品牌站</Link>}
-          <Link className="btn btn-ink btn-sm" href={`/admin/academy?workspace=${m.tenant_slug}`}>創作者學院</Link>
-          <Link className="btn btn-ink btn-sm" href={`/admin/studio?workspace=${m.tenant_slug}`}>Studio</Link>
-          <Link className="btn btn-ink btn-sm" href={`/admin/copy?workspace=${m.tenant_slug}`}>Copy Studio 文案</Link>
-          <Link className="btn btn-ink btn-sm" href={`/admin/product-radar?workspace=${m.tenant_slug}`}>Product Radar 商品探索</Link>
-          {m.tenant_slug === 'snowrealm-official' && <Link className="btn btn-ink btn-sm" href="/admin/seo">SEO・GEO・AEO</Link>}
-          {m.tenant_slug === 'snowrealm-official' && <Link className="btn btn-ink btn-sm" href="/admin/radar">Market Radar</Link>}
-          {m.tenant_slug === 'snowrealm-official' && <Link className="btn btn-ink btn-sm" href="/admin/privacy">隱私請求</Link>}
-          {m.tenant_slug === 'snowrealm-official' && <Link className="btn btn-ink btn-sm" href="/admin/outbox">事件投遞</Link>}
-          {m.tenant_slug === 'snowrealm-official' && <Link className="btn btn-ink btn-sm" href="/admin/sites">品牌站治理</Link>}
-          {m.tenant_slug === 'snowrealm-official' && <Link className="btn btn-ink btn-sm" href="/admin/product-radar/providers">商品探索平台管理</Link>}
-          {m.tenant_slug === 'snowrealm-official' && <Link className="btn btn-ink btn-sm" href="/admin/retention">資料保存</Link>}
+          <Link className="btn btn-outline btn-sm" href={`${adminRoot()}/notifications?workspace=${m.tenant_slug}`} aria-label={unread ? `通知（${unread} 則未讀）` : '通知'}>通知{unread > 0 && <span className="badge-count">{unread}</span>}</Link>
+          <Link className="btn btn-ink btn-sm" href={`${adminRoot()}/content?workspace=${m.tenant_slug}`}>內容管理</Link>
+          {isOwner && <Link className="btn btn-ink btn-sm" href={`${adminRoot()}/site?workspace=${m.tenant_slug}`}>品牌站</Link>}
+          <Link className="btn btn-ink btn-sm" href={`${adminRoot()}/academy?workspace=${m.tenant_slug}`}>創作者學院</Link>
+          <Link className="btn btn-ink btn-sm" href={`${adminRoot()}/studio?workspace=${m.tenant_slug}`}>Studio</Link>
+          <Link className="btn btn-ink btn-sm" href={`${adminRoot()}/copy?workspace=${m.tenant_slug}`}>Copy Studio 文案</Link>
+          <Link className="btn btn-ink btn-sm" href={`${adminRoot()}/product-radar?workspace=${m.tenant_slug}`}>Product Radar 商品探索</Link>
+          {m.tenant_slug === 'snowrealm-official' && <Link className="btn btn-ink btn-sm" href={adminPath("/admin/seo")}>SEO・GEO・AEO</Link>}
+          {m.tenant_slug === 'snowrealm-official' && <Link className="btn btn-ink btn-sm" href={adminPath("/admin/radar")}>Market Radar</Link>}
+          {m.tenant_slug === 'snowrealm-official' && <Link className="btn btn-ink btn-sm" href={adminPath("/admin/privacy")}>隱私請求</Link>}
+          {m.tenant_slug === 'snowrealm-official' && <Link className="btn btn-ink btn-sm" href={adminPath("/admin/outbox")}>事件投遞</Link>}
+          {m.tenant_slug === 'snowrealm-official' && <Link className="btn btn-ink btn-sm" href={adminPath("/admin/sites")}>品牌站治理</Link>}
+          {m.tenant_slug === 'snowrealm-official' && <Link className="btn btn-ink btn-sm" href={adminPath("/admin/product-radar/providers")}>商品探索平台管理</Link>}
+          {m.tenant_slug === 'snowrealm-official' && <Link className="btn btn-ink btn-sm" href={adminPath("/admin/retention")}>資料保存</Link>}
           <span className="muted">{session.user.display_name}</span>
           <a className="btn btn-outline btn-sm" href="/dev/logout">登出</a>
         </div>
       </div>
       {deadEvents > 0 && (
         <p className="notice err" role="alert" style={{ marginTop: 12 }}>
-          失敗佇列有 {deadEvents} 筆事件，已停止自動重試，需要人工處理。<Link href="/admin/outbox?tab=dead"><u>前往事件投遞</u></Link>
+          失敗佇列有 {deadEvents} 筆事件，已停止自動重試，需要人工處理。<Link href={adminPath("/admin/outbox?tab=dead")}><u>前往事件投遞</u></Link>
         </p>
       )}
 

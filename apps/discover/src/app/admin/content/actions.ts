@@ -1,5 +1,7 @@
 'use server';
 
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
+
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import {
@@ -44,8 +46,8 @@ export async function saveArticleAction(_prev: FormState, form: FormData): Promi
   } catch (e) {
     return fail(e);
   }
-  revalidatePath('/admin/content');
-  redirect(`/admin/content?workspace=${ws ?? ''}&edit=${target}&saved=${id ? 'version' : 'new'}`);
+  revalidatePath(adminPath('/admin/content'));
+  redirect(`${adminRoot()}/content?workspace=${ws ?? ''}&edit=${target}&saved=${id ? 'version' : 'new'}`);
 }
 
 export async function transitionAction(form: FormData): Promise<void> {
@@ -64,8 +66,8 @@ export async function transitionAction(form: FormData): Promise<void> {
   } catch (e) {
     msg = e instanceof ProblemError ? e.message : '操作失敗';
   }
-  revalidatePath('/admin/content');
-  redirect(`/admin/content?workspace=${ws ?? ''}${msg ? `&error=${encodeURIComponent(msg)}` : ''}`);
+  revalidatePath(adminPath('/admin/content'));
+  redirect(`${adminRoot()}/content?workspace=${ws ?? ''}${msg ? `&error=${encodeURIComponent(msg)}` : ''}`);
 }
 
 /** Platform decision: only owners of the official workspace may review official recommendations. */
@@ -83,9 +85,9 @@ export async function featureAction(form: FormData): Promise<void> {
   } catch (e) {
     msg = e instanceof ProblemError ? e.message : '操作失敗';
   }
-  revalidatePath('/admin/content');
+  revalidatePath(adminPath('/admin/content'));
   revalidatePath('/journal');
-  redirect(`/admin/content?workspace=${OFFICIAL_TENANT_SLUG}${msg ? `&error=${encodeURIComponent(msg)}` : ''}`);
+  redirect(`${adminRoot()}/content?workspace=${OFFICIAL_TENANT_SLUG}${msg ? `&error=${encodeURIComponent(msg)}` : ''}`);
 }
 
 // ── series & preview links ───────────────────────────────────────────────
@@ -99,8 +101,8 @@ export async function createSeriesAction(form: FormData): Promise<void> {
   } catch (e) {
     msg = e instanceof ProblemError ? e.message : '操作失敗';
   }
-  revalidatePath('/admin/content');
-  redirect(`/admin/content?workspace=${ws ?? ''}${msg ? `&error=${encodeURIComponent(msg)}` : ''}`);
+  revalidatePath(adminPath('/admin/content'));
+  redirect(`${adminRoot()}/content?workspace=${ws ?? ''}${msg ? `&error=${encodeURIComponent(msg)}` : ''}`);
 }
 
 export async function setSeriesAction(form: FormData): Promise<void> {
@@ -114,8 +116,8 @@ export async function setSeriesAction(form: FormData): Promise<void> {
   } catch (e) {
     msg = e instanceof ProblemError ? e.message : '操作失敗';
   }
-  revalidatePath('/admin/content');
-  redirect(`/admin/content?workspace=${ws ?? ''}&edit=${id}${msg ? `&error=${encodeURIComponent(msg)}` : ''}`);
+  revalidatePath(adminPath('/admin/content'));
+  redirect(`${adminRoot()}/content?workspace=${ws ?? ''}&edit=${id}${msg ? `&error=${encodeURIComponent(msg)}` : ''}`);
 }
 
 /** Returns the raw token once; it is never stored or shown again (only its hash is kept). */
@@ -146,7 +148,7 @@ export async function moderateCommentAction(form: FormData): Promise<void> {
   } catch (e) {
     msg = e instanceof ProblemError ? e.message : '操作失敗';
   }
-  revalidatePath('/admin/content/comments');
+  revalidatePath(adminPath('/admin/content/comments'));
   revalidatePath('/journal', 'layout');
-  redirect(`/admin/content/comments?workspace=${ws ?? ''}&tab=${tab}${msg ? `&error=${encodeURIComponent(msg)}` : ''}`);
+  redirect(`${adminRoot()}/content/comments?workspace=${ws ?? ''}&tab=${tab}${msg ? `&error=${encodeURIComponent(msg)}` : ''}`);
 }

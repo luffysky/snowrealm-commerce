@@ -1,3 +1,5 @@
+
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
 import Link from 'next/link';
 import { Check, X } from 'lucide-react';
 import { listCommentsForModeration, pendingCommentCount } from '@sr/content';
@@ -16,7 +18,7 @@ type Tab = keyof typeof TABS;
 export default async function CommentModeration({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
   const session = devAuthEnabled() ? await getSession() : null;
-  if (!session) return <div className="wrap page-pad"><h1>留言審核</h1><p className="notice">請先到 <Link href="/admin"><u>Admin</u></Link> 以開發用合成身分登入。</p></div>;
+  if (!session) return <div className="wrap page-pad"><h1>留言審核</h1><p className="notice">請先到 <Link href={adminPath("/admin")}><u>Admin</u></Link> 以開發用合成身分登入。</p></div>;
   const m = (sp.workspace && session.memberships.find((x) => x.tenant_slug === sp.workspace)) || session.memberships[0];
   if (!m) return <div className="wrap page-pad"><h1>留言審核</h1><p className="notice">你沒有任何工作空間的權限。</p></div>;
   const tab: Tab = sp.tab && sp.tab in TABS ? (sp.tab as Tab) : 'pending';
@@ -30,7 +32,7 @@ export default async function CommentModeration({ searchParams }: { searchParams
 
   return (
     <div className="wrap page-pad">
-      <span className="tiny muted"><Link href={`/admin?workspace=${m.tenant_slug}`}>Admin</Link> / <Link href={`/admin/content?workspace=${m.tenant_slug}`}>內容管理</Link> / 留言審核・{m.tenant_name}</span>
+      <span className="tiny muted"><Link href={`${adminRoot()}?workspace=${m.tenant_slug}`}>Admin</Link> / <Link href={`${adminRoot()}/content?workspace=${m.tenant_slug}`}>內容管理</Link> / 留言審核・{m.tenant_name}</span>
       <h1 style={{ margin: 0 }}>留言審核</h1>
       <p className="small muted" style={{ marginTop: 6 }}>讀者留言預設不公開，核准後才會出現在文章頁。每次核准／拒絕都會寫入稽核紀錄。系統不保存留言者的 Email 或 IP。</p>
       {!canModerate && <p className="notice" style={{ marginTop: 12 }}>你的角色（{m.role_key}）可以檢視，但需要「發布內容」權限才能審核。</p>}
@@ -38,7 +40,7 @@ export default async function CommentModeration({ searchParams }: { searchParams
 
       <nav className="row small" aria-label="留言狀態" style={{ margin: '16px 0' }}>
         {(Object.keys(TABS) as Tab[]).map((t) => (
-          <Link key={t} className="chip" aria-current={t === tab ? 'page' : undefined} href={`/admin/content/comments?workspace=${m.tenant_slug}&tab=${t}`}>
+          <Link key={t} className="chip" aria-current={t === tab ? 'page' : undefined} href={`${adminRoot()}/content/comments?workspace=${m.tenant_slug}&tab=${t}`}>
             {TABS[t]}{t === 'pending' && pending > 0 && <span className="badge-count">{pending}</span>}
           </Link>
         ))}

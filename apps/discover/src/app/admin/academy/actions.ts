@@ -1,5 +1,7 @@
 'use server';
 
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
+
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { addLesson, createCourse, moveLesson, removeLesson, reorderLessons, setCertificateOnSite, setCourseStatus, setLessonDone, submitQuiz } from '@sr/academy';
@@ -56,8 +58,8 @@ export async function academyAction(form: FormData) {
     msg = e instanceof ProblemError ? e.message : '操作失敗';
     if (!(e instanceof ProblemError)) console.error(e);
   }
-  revalidatePath('/admin/academy');
+  revalidatePath(adminPath('/admin/academy'));
   const q = new URLSearchParams(ws ? { workspace: ws } : {});
   q.set(msg ? 'error' : 'ok', msg || ok);
-  redirect(`/admin/academy?${q.toString()}`);
+  redirect(`${adminRoot()}/academy?${q.toString()}`);
 }

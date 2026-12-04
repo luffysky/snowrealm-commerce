@@ -1,3 +1,5 @@
+
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
 import Link from 'next/link';
 import { listCategories } from '@sr/catalog';
 import { allowedActions, blocksToDraftText, getArticleForEdit, listSeries, pendingCommentCount, listTenantArticles, type Action, type ArticleStatus } from '@sr/content';
@@ -23,7 +25,7 @@ const FEATURE: Record<string, string> = { candidate: '候選', reviewed: '已初
 export default async function ContentAdmin({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
   const session = devAuthEnabled() ? await getSession() : null;
-  if (!session) return <div className="wrap page-pad"><h1>內容管理</h1><p className="notice">請先到 <Link href="/admin"><u>Admin</u></Link> 以開發用合成身分登入。</p></div>;
+  if (!session) return <div className="wrap page-pad"><h1>內容管理</h1><p className="notice">請先到 <Link href={adminPath("/admin")}><u>Admin</u></Link> 以開發用合成身分登入。</p></div>;
   const m = (sp.workspace && session.memberships.find((x) => x.tenant_slug === sp.workspace)) || session.memberships[0];
   if (!m) return <div className="wrap page-pad"><h1>內容管理</h1><p className="notice">你沒有任何工作空間的權限。</p></div>;
 
@@ -50,15 +52,15 @@ export default async function ContentAdmin({ searchParams }: { searchParams: Pro
     <div className="wrap page-pad">
       <div className="row spread">
         <div>
-          <span className="tiny muted"><Link href={`/admin?workspace=${m.tenant_slug}`}>Admin</Link> / 內容管理・{m.tenant_name}・角色 {m.role_key}</span>
+          <span className="tiny muted"><Link href={`${adminRoot()}?workspace=${m.tenant_slug}`}>Admin</Link> / 內容管理・{m.tenant_name}・角色 {m.role_key}</span>
           <h1 style={{ margin: 0 }}>內容管理</h1>
         </div>
         <div className="row small">
           {session.memberships.length > 1 && session.memberships.map((x) => (
-            <Link key={x.tenant_slug} href={`/admin/content?workspace=${x.tenant_slug}`} className="chip" aria-current={x.tenant_slug === m.tenant_slug}>{x.tenant_name}</Link>
+            <Link key={x.tenant_slug} href={`${adminRoot()}/content?workspace=${x.tenant_slug}`} className="chip" aria-current={x.tenant_slug === m.tenant_slug}>{x.tenant_name}</Link>
           ))}
-          <Link className="btn btn-outline btn-sm" href={`/admin/content/comments?workspace=${m.tenant_slug}`}>留言審核{pendingComments > 0 && <span className="badge-count">{pendingComments}</span>}</Link>
-          <Link className="btn btn-outline btn-sm" href={`/admin/content?workspace=${m.tenant_slug}`}>＋ 新增文章</Link>
+          <Link className="btn btn-outline btn-sm" href={`${adminRoot()}/content/comments?workspace=${m.tenant_slug}`}>留言審核{pendingComments > 0 && <span className="badge-count">{pendingComments}</span>}</Link>
+          <Link className="btn btn-outline btn-sm" href={`${adminRoot()}/content?workspace=${m.tenant_slug}`}>＋ 新增文章</Link>
         </div>
       </div>
       <p className="small muted" style={{ marginTop: 6 }}>流程：草稿 → 送審 → 核准 → 排程／發布 → 封存。核准綁定內容雜湊，核准後再修改需重新審核。發布與「官方推薦」是兩件事。</p>
@@ -82,7 +84,7 @@ export default async function ContentAdmin({ searchParams }: { searchParams: Pro
                     <td className="small">{a.feature_status ? FEATURE[a.feature_status] : '—'}</td>
                     <td>
                       <div className="row" style={{ gap: 6 }}>
-                        {a.status !== 'archived' && <Link className="btn btn-outline btn-sm" href={`/admin/content?workspace=${m.tenant_slug}&edit=${a.id}`}>編輯</Link>}
+                        {a.status !== 'archived' && <Link className="btn btn-outline btn-sm" href={`${adminRoot()}/content?workspace=${m.tenant_slug}&edit=${a.id}`}>編輯</Link>}
                         {actions.map((act) => (
                           <form key={act} action={transitionAction} className="row" style={{ gap: 4 }}>
                             <input type="hidden" name="workspace" value={m.tenant_slug} />
