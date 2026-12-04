@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  aiUsageThisMonth, buildSourceFacts, checkSeo, draftWithRules, EMPTY_FIELDS, factCheck, generateDraft, getPublishedSeo,
+  aiUsageThisMonth, buildSourceFacts, checkCopyDraftSeo, checkSeo, draftWithRules, EMPTY_FIELDS, factCheck, generateDraft, getPublishedSeo,
   publishEntry, recordAiUsage, saveEntry,
 } from '@sr/seo';
 import { IDS, withPublic, withTenant, type Db } from '@sr/db';
@@ -100,5 +100,21 @@ describe('draft → publish', () => {
     await withTenant(db, A, (q) => recordAiUsage(q, A, 'seo/home/home', 'rules'));
     expect(await withTenant(db, A, (q) => aiUsageThisMonth(q))).toBe(1);
     expect(await withTenant(db, B, (q) => aiUsageThisMonth(q))).toBe(0);
+  });
+});
+
+describe('copy draft SEO guidance', () => {
+  it('does not treat empty draft or source labels as verified SEO evidence', () => {
+    const empty = checkCopyDraftSeo('', '');
+    expect(empty.every(c => c.level === 'warn')).toBe(true);
+    const withSource = checkCopyDraftSeo('筆電選購指南', '來源：官方規格表');
+    expect(withSource.find(c => c.id === 'facts')?.level).toBe('warn');
+    expect(withSource.find(c => c.id === 'desc')?.level).toBe('warn');
+  });
+  it('recognizes question headings with answers and structure', () => {
+    const checks = checkCopyDraftSeo('如何選擇適合自己的筆電與工作設備', '先依需求選擇。\n\n## 如何選擇？\n依用途比較。\n\n## 如何比較？\n查看規格。');
+    expect(checks.find(c => c.id === 'structure')?.level).toBe('ok');
+    expect(checks.find(c => c.id === 'faq')?.level).toBe('ok');
+    expect(checkCopyDraftSeo('問題', '## 如何選擇？\n## 如何比較？').find(c => c.id === 'faq')?.level).toBe('warn');
   });
 });
