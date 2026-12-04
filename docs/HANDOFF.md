@@ -148,3 +148,6 @@ pnpm exec playwright install chromium && pnpm e2e    # 沒有本機 Chrome 時�
 開新對話，選 repo `luffysky/snowrealm-commerce`，第一句貼這段：
 
 > 這是 SnowRealm Commerce。先讀 `CLAUDE.md`、`docs/HANDOFF.md`、`docs/TODO.md`。照 HANDOFF 的「建議接下來的順序」從第 1 項開始做。用繁體中文回覆；每輪更新 `docs/TODO.md` 並列出完整 TODO；改完跑 typecheck、test、build、scan:secrets（有改畫面再跑 e2e）；先在本機 commit，問我之後才 push。
+
+## 第 38B 輪
+以正式買家 Email OTP 為最小可交付範圍，後台權限不提前解鎖。Resend Production ENV 已查核存在；需 CI 通過後才啟用 AUTH_EMAIL_ENABLED。第 38A PR #3 main d9aacb3 READY。下一步：實寄、雙帳號測試、Owner 安全授權及管理後台啟用。

@@ -1,8 +1,9 @@
 import 'server-only';
 import { cookies } from 'next/headers';
 import { ProblemError } from '@sr/contracts';
-import { withUser, type TenantContext } from '@sr/db';
+import { readEmailSession, withUser, type TenantContext } from '@sr/db';
 import { getDb } from './db.ts';
+import { AUTH_COOKIE, emailAuthConfigured } from './email-auth.ts';
 
 export const DEV_COOKIE = 'sr_dev_subject';
 
@@ -20,10 +21,13 @@ export interface Session {
  * The tenant is always derived from the verified membership, never from a client header.
  */
 export async function getSession(): Promise<Session | null> {
-  if (!devAuthEnabled()) return null;
-  const subject = (await cookies()).get(DEV_COOKIE)?.value;
-  if (!subject || !subject.startsWith('dev|')) return null;
+  const jar = await cookies();
+  const dev = devAuthEnabled() ? jar.get(DEV_COOKIE)?.value : undefined;
+  const token = emailAuthConfigured() ? jar.get(AUTH_COOKIE)?.value : undefined;
+  if (!token && !dev?.startsWith('dev|')) return null;
   const db = await getDb();
+  const subject = token ? await readEmailSession(db, token, process.env.AUTH_SESSION_SECRET!) : dev;
+  if (!subject || (!token && !subject.startsWith('dev|'))) return null;
   // identity resolution runs on the trusted connection, like an OIDC token verifier would
   const user = (await db.query<{ id: string; display_name: string }>(
     `select id, display_name from users where identity_subject = $1 and status = 'active'`, [subject])).rows[0];
@@ -31,7 +35,7 @@ export async function getSession(): Promise<Session | null> {
   const memberships = await withUser(db, user.id, async (q) => (await q.query<Session['memberships'][number]>(
     `select m.tenant_id, t.name as tenant_name, t.slug as tenant_slug, t.kind, m.role_key
        from memberships m join tenants t on t.id = m.tenant_id
-      where m.status = 'active' and t.status = 'active' order by t.kind, t.name`)).rows);
+      where m.user_id = $1 and m.status = 'active' and t.status = 'active' order by t.kind, t.name`, [user.id])).rows);
   return { user: { ...user, subject }, memberships };
 }
 
