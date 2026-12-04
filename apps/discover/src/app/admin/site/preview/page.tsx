@@ -1,3 +1,5 @@
+
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
 import Link from 'next/link';
 import { SiteView } from '@/components/SiteView.tsx';
 import { loadPreview } from './load.tsx';
@@ -11,11 +13,11 @@ export default async function SitePreview({ searchParams }: { searchParams: Prom
   const r = await loadPreview(sp);
   if (!('s' in r)) return r;
   const view = sp.view === 'mobile' ? 'mobile' : 'desktop';
-  const base = `/admin/site/preview?workspace=${r.workspace}`;
+  const base = `${adminRoot()}/site/preview?workspace=${r.workspace}`;
   return (
     <>
       <div className="wrap row spread" style={{ paddingTop: 'var(--sp-3)', flexWrap: 'wrap', gap: 8 }}>
-        <Link className="small" href={`/admin/site?workspace=${r.workspace}`}>← 回到品牌站設定</Link>
+        <Link className="small" href={`${adminRoot()}/site?workspace=${r.workspace}`}>← 回到品牌站設定</Link>
         <nav className="row small" aria-label="預覽尺寸">
           <Link className="chip" aria-current={view === 'desktop' ? 'page' : undefined} href={`${base}&view=desktop`}>桌面</Link>
           <Link className="chip" aria-current={view === 'mobile' ? 'page' : undefined} href={`${base}&view=mobile`}>手機（390px）</Link>
@@ -23,7 +25,7 @@ export default async function SitePreview({ searchParams }: { searchParams: Prom
       </div>
       {view === 'mobile' ? (
         <div className="wrap preview-phone-wrap">
-          <iframe className="preview-phone" src={`/admin/site/preview/frame?workspace=${r.workspace}`} title="手機版預覽（390px 寬）" />
+          <iframe className="preview-phone" src={`${adminRoot()}/site/preview/frame?workspace=${r.workspace}`} title="手機版預覽（390px 寬）" />
         </div>
       ) : <SiteView s={r.s} preview />}
     </>

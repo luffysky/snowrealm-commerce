@@ -1,3 +1,5 @@
+
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
 import Link from 'next/link';
 import { withTenant, withUser } from '@sr/db';
 import { socialCalendar, TARGET_STATE_LABEL, type SocialCalendarItem } from '@sr/social';
@@ -31,7 +33,7 @@ function Item({ it, ws, compact }: { it: SocialCalendarItem; ws: string; compact
   const summary = it.targets.map((t) => `${t.account_name} ${TARGET_STATE_LABEL[t.state]}`).join('・');
   return (
     <li className={`cal-item cal-${it.status}`}>
-      <Link href={`/admin/studio?workspace=${ws}#post-${it.post_id}`}>
+      <Link href={`${adminRoot()}/studio?workspace=${ws}#post-${it.post_id}`}>
         <b className="tiny">{hm(it.at)}</b> <span className="cal-item-title">{it.article_title}</span>
       </Link>
       {!compact && <div className="tiny muted">{POST_STATUS[it.status] ?? it.status}・{summary}</div>}
@@ -44,7 +46,7 @@ export default async function StudioCalendar({ searchParams }: { searchParams: P
   const sp = await searchParams;
   const session = devAuthEnabled() ? await getSession() : null;
   const m = session && ((sp.workspace && session.memberships.find((x) => x.tenant_slug === sp.workspace)) || session.memberships[0]);
-  if (!session || !m) return <div className="wrap page-pad"><h1>發布行事曆</h1><p className="notice">需要工作空間的權限。請先到 <Link href="/admin"><u>Admin</u></Link> 登入。</p></div>;
+  if (!session || !m) return <div className="wrap page-pad"><h1>發布行事曆</h1><p className="notice">需要工作空間的權限。請先到 <Link href={adminPath("/admin")}><u>Admin</u></Link> 登入。</p></div>;
   const db = await getDb();
   const perms = await withUser(db, session.user.id, async (q) =>
     (await q.query<{ permission_key: string }>(`select permission_key from role_permissions where role_key = $1`, [m.role_key])).rows.map((r) => r.permission_key));
@@ -66,7 +68,7 @@ export default async function StudioCalendar({ searchParams }: { searchParams: P
   const items = await withTenant(db, { tenantId: m.tenant_id, userId: session.user.id }, (q) => socialCalendar(q, from, to));
   const byDay = new Map<string, SocialCalendarItem[]>();
   for (const it of items) { const k = ymd(new Date(it.at)); byDay.set(k, [...(byDay.get(k) ?? []), it]); }
-  const href = (v: string, d: Date) => `/admin/studio/calendar?workspace=${m.tenant_slug}&view=${v}&d=${ymd(d)}`;
+  const href = (v: string, d: Date) => `${adminRoot()}/studio/calendar?workspace=${m.tenant_slug}&view=${v}&d=${ymd(d)}`;
   const today = ymd(new Date());
 
   // month grid: Monday-first weeks covering the month
@@ -76,7 +78,7 @@ export default async function StudioCalendar({ searchParams }: { searchParams: P
 
   return (
     <div className="wrap page-pad">
-      <span className="tiny muted"><Link href={`/admin?workspace=${m.tenant_slug}`}>Admin</Link> / <Link href={`/admin/studio?workspace=${m.tenant_slug}`}>Studio</Link> / 行事曆</span>
+      <span className="tiny muted"><Link href={`${adminRoot()}?workspace=${m.tenant_slug}`}>Admin</Link> / <Link href={`${adminRoot()}/studio?workspace=${m.tenant_slug}`}>Studio</Link> / 行事曆</span>
       <h1 style={{ margin: 0 }}>發布行事曆</h1>
       <p className="small muted" style={{ marginTop: 6 }}>顯示已排程、已完成與已取消的社群貼文，時間為台北時間（UTC+8）；草稿要排程後才會出現在這裡。</p>
       <nav className="row" style={{ flexWrap: 'wrap', gap: 8, marginTop: 12 }} aria-label="行事曆切換">

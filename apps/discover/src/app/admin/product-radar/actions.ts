@@ -1,5 +1,7 @@
 'use server';
 
+import { adminPath, adminRoot, adminReturnPath } from '@/lib/admin-router.ts';
+
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { ProblemError } from '@sr/contracts';
@@ -34,8 +36,8 @@ export async function radarSearch(form: FormData) {
     qs.set('error', e instanceof ProblemError ? e.message : '搜尋失敗');
     if (!(e instanceof ProblemError)) console.error(e);
   }
-  revalidatePath('/admin/product-radar');
-  redirect(`/admin/product-radar?${qs.toString()}`);
+  revalidatePath(adminPath('/admin/product-radar'));
+  redirect(`${adminRoot()}/product-radar?${qs.toString()}`);
 }
 
 export type ImportState = { step: 'idle' } | { step: 'preview'; provider: string; text: string; total: number; valid: number; rejected: Array<{ line: number; reason: string }>; sample: string[] }
@@ -55,7 +57,7 @@ export async function radarImport(_prev: ImportState, form: FormData): Promise<I
     if (str(form, 'op') === 'commit') {
       const ctx = await requireTenant('radar:write', ws || undefined);
       const r = await withTenant(await getDb(), ctx, (q) => importOfferCsv(q, ctx, provider, text));
-      revalidatePath('/admin/product-radar');
+      revalidatePath(adminPath('/admin/product-radar'));
       return { step: 'done', message: `已匯入 ${r.imported} 筆、重複略過 ${r.duplicates} 筆、拒絕 ${r.rejected} 筆` };
     }
     await requireTenant('radar:write', ws || undefined);
@@ -78,8 +80,8 @@ export async function radarRollback(form: FormData) {
   } catch (e) {
     qs.set('error', e instanceof ProblemError ? e.message : '回滾失敗');
   }
-  revalidatePath('/admin/product-radar');
-  redirect(`/admin/product-radar/import?${qs.toString()}`);
+  revalidatePath(adminPath('/admin/product-radar'));
+  redirect(`${adminRoot()}/product-radar/import?${qs.toString()}`);
 }
 
 /** One sentence → a checkable plan → the search runs with it; the plan is shown above the results. */
@@ -101,13 +103,13 @@ export async function radarPlan(form: FormData) {
     qs.set('error', e instanceof ProblemError ? e.message : '搜尋失敗');
     if (!(e instanceof ProblemError)) console.error(e);
   }
-  redirect(`/admin/product-radar?${qs.toString()}`);
+  redirect(`${adminRoot()}/product-radar?${qs.toString()}`);
 }
 
 /** Batch actions on the selected offers: add to a (new or existing) watchlist, or hand them to Copy Studio. */
 export async function radarBulk(form: FormData) {
   const ws = str(form, 'workspace');
-  const back = str(form, 'back') || '/admin/product-radar';
+  const back = adminReturnPath(str(form, 'back'), '/admin/product-radar');
   const qs = new URLSearchParams(ws ? { workspace: ws } : {});
   const offers = form.getAll('offers').map(String);
   let to = back;
@@ -116,7 +118,7 @@ export async function radarBulk(form: FormData) {
       const ctx = await requireTenant('copy:edit', ws || undefined);
       const ids = await withTenant(await getDb(), ctx, (q) => draftCopyFromOffers(q, ctx, offers));
       qs.set('ok', `已在 Copy Studio 建立 ${ids.length} 份商品文案草稿`);
-      to = ids.length === 1 ? `/admin/copy/${ids[0]}` : '/admin/copy';
+      to = ids.length === 1 ? `${adminRoot()}/copy/${ids[0]}` : adminPath('/admin/copy');
     } else {
       const ctx = await requireTenant('radar:write', ws || undefined);
       const tags = str(form, 'tags').split(/[,，、]/).map((x) => x.trim()).filter(Boolean);
@@ -127,14 +129,14 @@ export async function radarBulk(form: FormData) {
         return addToWatchlist(q, ctx, listId, offers, tags);
       });
       qs.set('ok', `已加入 ${n} 筆到候選清單`);
-      to = '/admin/product-radar/watchlists';
+      to = adminPath('/admin/product-radar/watchlists');
     }
   } catch (e) {
     qs.set('error', e instanceof ProblemError ? e.message : '操作失敗');
     if (!(e instanceof ProblemError)) console.error(e);
     to = back;
   }
-  revalidatePath('/admin/product-radar');
+  revalidatePath(adminPath('/admin/product-radar'));
   redirect(`${to}?${qs.toString()}`);
 }
 
@@ -144,13 +146,13 @@ export async function watchlistAction(form: FormData) {
   const op = str(form, 'op');
   const list = str(form, 'list'), offer = str(form, 'offer');
   const qs = new URLSearchParams(ws ? { workspace: ws } : {});
-  let to = '/admin/product-radar/watchlists';
+  let to = adminPath('/admin/product-radar/watchlists');
   try {
     if (op === 'draft') {
       const ctx = await requireTenant('copy:edit', ws || undefined);
       const ids = await withTenant(await getDb(), ctx, (q) => draftCopyFromOffers(q, ctx, form.getAll('offers').map(String)));
       qs.set('ok', `已在 Copy Studio 建立 ${ids.length} 份商品文案草稿`);
-      if (ids.length === 1) to = `/admin/copy/${ids[0]}`;
+      if (ids.length === 1) to = `${adminRoot()}/copy/${ids[0]}`;
     } else {
       const ctx = await requireTenant('radar:write', ws || undefined);
       await withTenant(await getDb(), ctx, async (q) => {
@@ -170,7 +172,7 @@ export async function watchlistAction(form: FormData) {
     qs.set('error', e instanceof ProblemError ? e.message : '操作失敗');
     if (!(e instanceof ProblemError)) console.error(e);
   }
-  revalidatePath('/admin/product-radar/watchlists');
+  revalidatePath(adminPath('/admin/product-radar/watchlists'));
   redirect(`${to}?${qs.toString()}`);
 }
 
@@ -189,8 +191,8 @@ export async function offerFactsAction(form: FormData) {
     qs.set('error', e instanceof ProblemError ? e.message : '更新失敗');
     if (!(e instanceof ProblemError)) console.error(e);
   }
-  revalidatePath(`/admin/product-radar/offers/${id}`);
-  redirect(`/admin/product-radar/offers/${encodeURIComponent(id)}?${qs.toString()}`);
+  revalidatePath(`${adminRoot()}/product-radar/offers/${id}`);
+  redirect(`${adminRoot()}/product-radar/offers/${encodeURIComponent(id)}?${qs.toString()}`);
 }
 
 /** PR-UI-05 scheduled searches: managing needs radar:write; the dev-only run jumps the clock to the next due schedule. */
@@ -230,8 +232,8 @@ export async function scheduleAction(form: FormData) {
     qs.set('error', e instanceof ProblemError ? e.message : '操作失敗');
     if (!(e instanceof ProblemError)) console.error(e);
   }
-  revalidatePath('/admin/product-radar/schedules');
-  redirect(`/admin/product-radar/schedules?${qs.toString()}`);
+  revalidatePath(adminPath('/admin/product-radar/schedules'));
+  redirect(`${adminRoot()}/product-radar/schedules?${qs.toString()}`);
 }
 
 export type ConversionImportState = { step: 'idle' } | { step: 'preview'; provider: string; text: string; total: number; lines: number; adjustments: number;
@@ -251,7 +253,7 @@ export async function conversionImport(_prev: ConversionImportState, form: FormD
     const ctx = await requireTenant('radar:write', ws || undefined);
     if (str(form, 'op') === 'commit') {
       const r = await withTenant(await getDb(), ctx, (q) => importConversions(q, ctx, provider, text));
-      revalidatePath('/admin/product-radar/performance');
+      revalidatePath(adminPath('/admin/product-radar/performance'));
       return { step: 'done', message: `已匯入：新增 ${r.inserted} 筆、狀態更新 ${r.updated} 筆、重複略過 ${r.duplicates} 筆、調整 ${r.adjusted} 筆` };
     }
     const pv = parseConversionCsv(text);
@@ -286,6 +288,6 @@ export async function performanceAction(form: FormData) {
     qs.set('error', e instanceof ProblemError ? e.message : '操作失敗');
     if (!(e instanceof ProblemError)) console.error(e);
   }
-  revalidatePath('/admin/product-radar/performance');
-  redirect(`/admin/product-radar/performance?${qs.toString()}`);
+  revalidatePath(adminPath('/admin/product-radar/performance'));
+  redirect(`${adminRoot()}/product-radar/performance?${qs.toString()}`);
 }

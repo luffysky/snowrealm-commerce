@@ -84,7 +84,7 @@ export default async function LessonPage({ params }: { params: Promise<{ course:
           <div className="panel box lesson-cta">
             <b className="small"><NotebookPen size={16} aria-hidden="true" />記錄學習進度</b>
             <p className="tiny muted" style={{ margin: 0 }}>創作者可以在後台「創作者學院」標記讀完、作答測驗、取得完成證明。本站不追蹤讀者的閱讀紀錄。</p>
-            <Link className="btn btn-outline btn-sm" href="/admin/academy">前往創作者學院後台</Link>
+            <Link className="btn btn-outline btn-sm" href="/me">前往會員中心</Link>
           </div>
         </aside>
       </div>

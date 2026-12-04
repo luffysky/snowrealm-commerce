@@ -1,3 +1,5 @@
+
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
 import Link from 'next/link';
 import { copyEntitlements, getBrandProfile, KNOWLEDGE_KINDS, listKnowledge } from '@sr/copy';
 import { withTenant } from '@sr/db';
@@ -20,7 +22,7 @@ export default async function BrandPage({ searchParams }: { searchParams: Promis
   const hidden = (extra: Record<string, string>) => <>{Object.entries({ workspace: ws.slug, ...extra }).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}</>;
   return (
     <div className="wrap page-pad copy-page">
-      <span className="tiny muted"><Link href={`/admin/copy?workspace=${ws.slug}`}>Copy Studio</Link> / 品牌與知識庫</span>
+      <span className="tiny muted"><Link href={`${adminRoot()}/copy?workspace=${ws.slug}`}>Copy Studio</Link> / 品牌與知識庫</span>
       <h1 style={{ margin: 0 }}>品牌語氣與知識庫</h1>
       <p className="small muted" style={{ marginTop: 6 }}>這些設定只用在「{ws.name}」自己的 AI 輔助，不會和其他創作者共用，也不會用來訓練模型。</p>
       {sp.error && <p className="notice err" role="alert">{sp.error}</p>}
@@ -63,7 +65,7 @@ export default async function BrandPage({ searchParams }: { searchParams: Promis
                   <li key={k.id} className="panel box mod-item">
                     <div className="row spread small" style={{ flexWrap: 'wrap', gap: 6 }}>
                       <span><b>{k.title}</b>・{KNOWLEDGE_KINDS[k.kind]}{k.source_label ? `・來源：${k.source_label}` : ''}</span>
-                      {canEdit && <form action={copyAction}>{hidden({ op: 'knowledge_delete', id: k.id, back: '/admin/copy/brand' })}
+                      {canEdit && <form action={copyAction}>{hidden({ op: 'knowledge_delete', id: k.id, back: adminPath('/admin/copy/brand') })}
                         <button className="btn btn-outline btn-sm" type="submit" aria-label={`刪除：${k.title}`}>刪除</button></form>}
                     </div>
                     <p className="small" style={{ margin: 0, whiteSpace: 'pre-line' }}>{k.body}</p>

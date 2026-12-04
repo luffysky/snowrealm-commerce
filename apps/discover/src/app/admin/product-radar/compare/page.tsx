@@ -1,3 +1,5 @@
+
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
 import Link from 'next/link';
 import { FlaskConical } from 'lucide-react';
 import { ProblemError } from '@sr/contracts';
@@ -24,7 +26,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
   const session = devAuthEnabled() ? await getSession() : null;
   const wsParam = one('workspace');
   const m = session && ((wsParam && session.memberships.find((x) => x.tenant_slug === wsParam)) || session.memberships[0]);
-  if (!session || !m) return <div className="wrap page-pad"><h1>商品比較</h1><p className="notice">需要工作空間的權限。請先到 <Link href="/admin"><u>Admin</u></Link> 登入。</p></div>;
+  if (!session || !m) return <div className="wrap page-pad"><h1>商品比較</h1><p className="notice">需要工作空間的權限。請先到 <Link href={adminPath("/admin")}><u>Admin</u></Link> 登入。</p></div>;
   const db = await getDb();
   const perms = new Set(await withUser(db, session.user.id, async (q) =>
     (await q.query<{ permission_key: string }>(`select permission_key from role_permissions where role_key = $1`, [m.role_key])).rows.map((r) => r.permission_key)));
@@ -41,12 +43,12 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
 
   return (
     <div className="wrap page-pad radar-detail">
-      <span className="tiny muted"><Link href={`/admin?workspace=${ws}`}>Admin</Link> / <Link href={`/admin/product-radar?workspace=${ws}`}>Product Radar</Link> / 商品比較</span>
+      <span className="tiny muted"><Link href={`${adminRoot()}?workspace=${ws}`}>Admin</Link> / <Link href={`${adminRoot()}/product-radar?workspace=${ws}`}>Product Radar</Link> / 商品比較</span>
       <h1 style={{ margin: 0 }}>商品比較</h1>
       {cmp && <p className="small" style={{ margin: '6px 0 0' }}><b>{cmp.group.kind === 'model' ? `同一件商品：${cmp.group.label}` : `同類別：${cmp.group.label}`}</b>
         <span className="muted">（{cmp.group.kind === 'model' ? '比較不同賣場的報價' : '比較不同型號的規格與總成本'}）</span></p>}
       <p className="small muted" style={{ marginTop: 6 }}>總成本 = 商品價 + 運費。未知不當 0：運費未知時寫「至少」，價格未知時總成本就是未知。佣金只供參考，不影響順序。</p>
-      {error && <p className="notice err" role="alert">{error} 請從商品詳情頁的「和同類商品比較」挑選。<Link href={`/admin/product-radar?workspace=${ws}`}><u>回到探索結果</u></Link></p>}
+      {error && <p className="notice err" role="alert">{error} 請從商品詳情頁的「和同類商品比較」挑選。<Link href={`${adminRoot()}/product-radar?workspace=${ws}`}><u>回到探索結果</u></Link></p>}
       {cmp && <>
         <ul className="uncertain-list compare-notes">{cmp.notes.map((n) => <li key={n} className="small">{n}</li>)}</ul>
         <div className="table-scroll" tabIndex={0} role="region" aria-label="商品比較表">
@@ -54,7 +56,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
             <caption className="sr-only">{cmp.rows.length} 筆商品的比較</caption>
             <thead><tr><th scope="col">項目</th>{cmp.rows.map((r) => (
               <th key={r.id} scope="col">
-                <Link href={`/admin/product-radar/offers/${r.id}?workspace=${ws}`}>{r.title}</Link>
+                <Link href={`${adminRoot()}/product-radar/offers/${r.id}?workspace=${ws}`}>{r.title}</Link>
                 {r.synthetic && <><br /><span className="tag tag-sage"><FlaskConical size={11} aria-hidden="true" />合成</span></>}
               </th>
             ))}</tr></thead>

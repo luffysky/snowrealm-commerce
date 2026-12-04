@@ -1,3 +1,5 @@
+
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
 import Link from 'next/link';
 import { ClipboardList, ExternalLink } from 'lucide-react';
 import { SECTION_LABEL, TEMPLATES, type Survey, type SurveyReport } from '@sr/market-radar';
@@ -19,7 +21,7 @@ export function SurveysTab({ items, selected, report, texts, canEdit, canManage 
           <tbody>
             {items.map((s) => (
               <tr key={s.id} aria-current={selected?.id === s.id ? 'true' : undefined}>
-                <td><Link href={`/admin/radar?tab=surveys&survey=${s.id}`}><u>{s.title}</u></Link><div className="tiny muted">{s.key}・{s.template}</div></td>
+                <td><Link href={`${adminRoot()}/radar?tab=surveys&survey=${s.id}`}><u>{s.title}</u></Link><div className="tiny muted">{s.key}・{s.template}</div></td>
                 <td className="small">{s.kind === 'survey' ? '問卷' : '訪談'}</td>
                 <td><span className={`badge ${s.state === 'open' ? 'ok' : s.state === 'draft' ? 'warn' : ''}`}>{STATE[s.state]}</span></td>
                 <td>{s.responses} / {s.target_responses}</td>

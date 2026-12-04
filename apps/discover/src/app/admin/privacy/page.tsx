@@ -1,3 +1,5 @@
+
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
 import Link from 'next/link';
 import { AlertTriangle } from 'lucide-react';
 import { withUser } from '@sr/db';
@@ -14,7 +16,7 @@ export default async function PrivacyDesk({ searchParams }: { searchParams: Prom
   const sp = await searchParams;
   const session = devAuthEnabled() ? await getSession() : null;
   const m = session?.memberships.find((x) => x.tenant_slug === OFFICIAL_TENANT_SLUG);
-  if (!session || !m) return <div className="wrap page-pad"><h1>隱私請求</h1><p className="notice">需要官方工作空間的權限。請先到 <Link href="/admin"><u>Admin</u></Link> 以「官方營運」登入。</p></div>;
+  if (!session || !m) return <div className="wrap page-pad"><h1>隱私請求</h1><p className="notice">需要官方工作空間的權限。請先到 <Link href={adminPath("/admin")}><u>Admin</u></Link> 以「官方營運」登入。</p></div>;
   const db = await getDb();
   const perms = await withUser(db, session.user.id, async (q) =>
     (await q.query<{ permission_key: string }>(`select permission_key from role_permissions where role_key = $1`, [m.role_key])).rows.map((r) => r.permission_key));
@@ -25,7 +27,7 @@ export default async function PrivacyDesk({ searchParams }: { searchParams: Prom
 
   return (
     <div className="wrap page-pad">
-      <span className="tiny muted"><Link href="/admin">Admin</Link> / 隱私請求</span>
+      <span className="tiny muted"><Link href={adminPath("/admin")}>Admin</Link> / 隱私請求</span>
       <h1 style={{ margin: 0 }}>隱私請求</h1>
       <p className="small muted" style={{ marginTop: 6 }}>依期限排序。查詢與下載由系統自動完成；這裡處理更正與刪除。延長只能一次，原因會顯示給請求者；每個動作都寫入稽核紀錄。</p>
       {sp.error && <p className="notice err" role="alert" style={{ marginTop: 12 }}>{sp.error}</p>}
@@ -33,8 +35,8 @@ export default async function PrivacyDesk({ searchParams }: { searchParams: Prom
       {tab === 'open' && overdue > 0 && <p className="notice err" style={{ marginTop: 12 }}><AlertTriangle size={15} aria-hidden="true" style={{ display: 'inline', verticalAlign: '-2px' }} /> {overdue} 件已超過期限</p>}
 
       <nav className="row small" aria-label="狀態" style={{ margin: '16px 0' }}>
-        <Link className="chip" aria-current={tab === 'open' ? 'page' : undefined} href="/admin/privacy">處理中{tab === 'open' && items.length > 0 && <span className="badge-count">{items.length}</span>}</Link>
-        <Link className="chip" aria-current={tab === 'closed' ? 'page' : undefined} href="/admin/privacy?tab=closed">已結案</Link>
+        <Link className="chip" aria-current={tab === 'open' ? 'page' : undefined} href={adminPath("/admin/privacy")}>處理中{tab === 'open' && items.length > 0 && <span className="badge-count">{items.length}</span>}</Link>
+        <Link className="chip" aria-current={tab === 'closed' ? 'page' : undefined} href={adminPath("/admin/privacy?tab=closed")}>已結案</Link>
       </nav>
 
       {items.length === 0 ? <div className="empty">{tab === 'open' ? '目前沒有待處理的請求。' : '沒有已結案的請求。'}</div> : (

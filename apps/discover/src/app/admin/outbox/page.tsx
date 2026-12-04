@@ -1,3 +1,5 @@
+
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
 import Link from 'next/link';
 import { listOutbox, OUTBOX_DEFAULTS, outboxStats, type OutboxState } from '@sr/core';
 import { withUser } from '@sr/db';
@@ -22,7 +24,7 @@ export default async function OutboxDesk({ searchParams }: { searchParams: Promi
   const sp = await searchParams;
   const session = devAuthEnabled() ? await getSession() : null;
   const m = session?.memberships.find((x) => x.tenant_slug === OFFICIAL_TENANT_SLUG);
-  if (!session || !m) return <div className="wrap page-pad"><h1>事件投遞</h1><p className="notice">需要官方工作空間的權限。請先到 <Link href="/admin"><u>Admin</u></Link> 以「官方營運」登入。</p></div>;
+  if (!session || !m) return <div className="wrap page-pad"><h1>事件投遞</h1><p className="notice">需要官方工作空間的權限。請先到 <Link href={adminPath("/admin")}><u>Admin</u></Link> 以「官方營運」登入。</p></div>;
   const db = await getDb();
   const perms = await withUser(db, session.user.id, async (q) =>
     (await q.query<{ permission_key: string }>(`select permission_key from role_permissions where role_key = $1`, [m.role_key])).rows.map((r) => r.permission_key));
@@ -34,7 +36,7 @@ export default async function OutboxDesk({ searchParams }: { searchParams: Promi
 
   return (
     <div className="wrap page-pad">
-      <span className="tiny muted"><Link href="/admin">Admin</Link> / 事件投遞</span>
+      <span className="tiny muted"><Link href={adminPath("/admin")}>Admin</Link> / 事件投遞</span>
       <h1 style={{ margin: 0 }}>事件投遞</h1>
       <p className="small muted" style={{ marginTop: 6 }}>
         系統事件至少投遞一次。失敗會自動重試（間隔逐次加倍），連續失敗 {OUTBOX_DEFAULTS.maxAttempts} 次後移到失敗佇列，需要人工重送。
@@ -54,7 +56,7 @@ export default async function OutboxDesk({ searchParams }: { searchParams: Promi
       <div className="row spread" style={{ margin: '16px 0', flexWrap: 'wrap', gap: 8 }}>
         <nav className="row small" aria-label="狀態">
           {TABS.map((t) => (
-            <Link key={t.key} className="chip" aria-current={t.key === tab.key ? 'page' : undefined} href={`/admin/outbox?tab=${t.key}`}>
+            <Link key={t.key} className="chip" aria-current={t.key === tab.key ? 'page' : undefined} href={`${adminRoot()}/outbox?tab=${t.key}`}>
               {t.label}{count[t.key] > 0 && <span className="badge-count">{count[t.key]}</span>}
             </Link>
           ))}

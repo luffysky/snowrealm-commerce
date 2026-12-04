@@ -1,3 +1,5 @@
+
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
 import Link from 'next/link';
 import { Check } from 'lucide-react';
 import { lessonCandidates, listOwnCourses, myCertificates, myProgress } from '@sr/academy';
@@ -15,7 +17,7 @@ export default async function AcademyAdmin({ searchParams }: { searchParams: Pro
   const sp = await searchParams;
   const session = devAuthEnabled() ? await getSession() : null;
   const m = session && ((sp.workspace && session.memberships.find((x) => x.tenant_slug === sp.workspace)) || session.memberships[0]);
-  if (!session || !m) return <div className="wrap page-pad"><h1>創作者學院</h1><p className="notice">需要工作空間的權限。請先到 <Link href="/admin"><u>Admin</u></Link> 登入。</p></div>;
+  if (!session || !m) return <div className="wrap page-pad"><h1>創作者學院</h1><p className="notice">需要工作空間的權限。請先到 <Link href={adminPath("/admin")}><u>Admin</u></Link> 登入。</p></div>;
   const db = await getDb();
   const perms = await withUser(db, session.user.id, async (q) =>
     (await q.query<{ permission_key: string }>(`select permission_key from role_permissions where role_key = $1`, [m.role_key])).rows.map((r) => r.permission_key));
@@ -32,7 +34,7 @@ export default async function AcademyAdmin({ searchParams }: { searchParams: Pro
 
   return (
     <div className="wrap page-pad">
-      <span className="tiny muted"><Link href={`/admin?workspace=${m.tenant_slug}`}>Admin</Link> / 創作者學院</span>
+      <span className="tiny muted"><Link href={`${adminRoot()}?workspace=${m.tenant_slug}`}>Admin</Link> / 創作者學院</span>
       <h1 style={{ margin: 0 }}>創作者學院</h1>
       <p className="small muted" style={{ marginTop: 6 }}>學習進度只記在你自己的工作空間，別人看不到；本站不追蹤讀者的閱讀紀錄。<Link href="/academy"><u>看公開的學院頁</u></Link></p>
       {sp.error && <p className="notice err" role="alert" style={{ marginTop: 12 }}>{sp.error}</p>}

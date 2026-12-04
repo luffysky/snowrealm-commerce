@@ -1,3 +1,5 @@
+
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
 import Link from 'next/link';
 import { listRetentionPolicies, listRetentionRuns, vaultKeyStatus, type VaultKeyStatus } from '@sr/core';
 import { withUser } from '@sr/db';
@@ -19,7 +21,7 @@ export default async function RetentionDesk({ searchParams }: { searchParams: Pr
   const sp = await searchParams;
   const session = devAuthEnabled() ? await getSession() : null;
   const m = session?.memberships.find((x) => x.tenant_slug === OFFICIAL_TENANT_SLUG);
-  if (!session || !m) return <div className="wrap page-pad"><h1>資料保存期限</h1><p className="notice">需要官方工作空間的權限。請先到 <Link href="/admin"><u>Admin</u></Link> 以「官方營運」登入。</p></div>;
+  if (!session || !m) return <div className="wrap page-pad"><h1>資料保存期限</h1><p className="notice">需要官方工作空間的權限。請先到 <Link href={adminPath("/admin")}><u>Admin</u></Link> 以「官方營運」登入。</p></div>;
   const db = await getDb();
   const perms = await withUser(db, session.user.id, async (q) =>
     (await q.query<{ permission_key: string }>(`select permission_key from role_permissions where role_key = $1`, [m.role_key])).rows.map((r) => r.permission_key));
@@ -30,7 +32,7 @@ export default async function RetentionDesk({ searchParams }: { searchParams: Pr
 
   return (
     <div className="wrap page-pad">
-      <span className="tiny muted"><Link href="/admin">Admin</Link> / 資料保存期限</span>
+      <span className="tiny muted"><Link href={adminPath("/admin")}>Admin</Link> / 資料保存期限</span>
       <h1 style={{ margin: 0 }}>資料保存期限</h1>
       <p className="small muted" style={{ marginTop: 6 }}>
         每天自動清理超過保存期限的資料（需設定 <code>CRON_SECRET</code>）。分析原始事件刪除前會先彙總成每日計數，成效報表的點擊數不變。

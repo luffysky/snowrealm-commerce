@@ -1,5 +1,7 @@
 'use server';
 
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
+
 import { revalidatePath } from 'next/cache';
 import { importReport, type ImportResult } from '@sr/affiliate';
 import { AffiliateImportRequest, ProblemError, zodErrors } from '@sr/contracts';
@@ -21,7 +23,7 @@ export async function importAction(_prev: ImportState, form: FormData): Promise<
     });
     if (!parsed.success) return { status: 'error', message: '欄位格式錯誤', errors: zodErrors(parsed.error) };
     const result = await withTenant(await getDb(), ctx, (q) => importReport(q, ctx.tenantId, parsed.data));
-    revalidatePath('/admin');
+    revalidatePath(adminPath('/admin'));
     return { status: 'ok', result };
   } catch (e) {
     if (e instanceof ProblemError) return { status: 'error', message: e.message, ...(e.errors ? { errors: e.errors } : {}) };

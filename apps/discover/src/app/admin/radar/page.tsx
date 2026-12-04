@@ -1,3 +1,5 @@
+
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
 import Link from 'next/link';
 import { AlertTriangle, Check, X } from 'lucide-react';
 import { withTenant, withUser } from '@sr/db';
@@ -20,7 +22,7 @@ export default async function RadarAdmin({ searchParams }: { searchParams: Promi
   const sp = await searchParams;
   const session = devAuthEnabled() ? await getSession() : null;
   const m = session?.memberships.find((x) => x.tenant_slug === OFFICIAL_TENANT_SLUG);
-  if (!session || !m) return <div className="wrap page-pad"><h1>Market Radar</h1><p className="notice">需要官方工作空間的權限。請先到 <Link href="/admin"><u>Admin</u></Link> 以「官方營運」登入。</p></div>;
+  if (!session || !m) return <div className="wrap page-pad"><h1>Market Radar</h1><p className="notice">需要官方工作空間的權限。請先到 <Link href={adminPath("/admin")}><u>Admin</u></Link> 以「官方營運」登入。</p></div>;
   const tab: Tab = sp.tab && sp.tab in TABS ? (sp.tab as Tab) : 'sources';
   const db = await getDb();
   const perms = new Set(await withUser(db, session.user.id, async (q) =>
@@ -52,7 +54,7 @@ export default async function RadarAdmin({ searchParams }: { searchParams: Promi
 
   return (
     <div className="wrap page-pad">
-      <span className="tiny muted"><Link href={`/admin?workspace=${m.tenant_slug}`}>Admin</Link> / Market Radar</span>
+      <span className="tiny muted"><Link href={`${adminRoot()}?workspace=${m.tenant_slug}`}>Admin</Link> / Market Radar</span>
       <h1 style={{ margin: 0 }}>Market Radar</h1>
       <p className="small muted" style={{ marginTop: 6 }}>
         研究流程：來源授權 → 觀測與驗證 → 商機（引用已驗證證據）→ 事前登記的實驗。來源要先通過授權審核才能使用；每種用途分開核准，未核准一律不可用。觀測資料需有網址、期間、單位與統計口徑，驗證後才算數。節日日期需對照官方公告才能確認，確認後只通知 Studio，不會自動發布。
@@ -62,7 +64,7 @@ export default async function RadarAdmin({ searchParams }: { searchParams: Promi
 
       <nav className="row small" aria-label="Market Radar" style={{ margin: '16px 0' }}>
         {(Object.keys(TABS) as Tab[]).map((t) => (
-          <Link key={t} className="chip" aria-current={t === tab ? 'page' : undefined} href={`/admin/radar?tab=${t}`}>
+          <Link key={t} className="chip" aria-current={t === tab ? 'page' : undefined} href={`${adminRoot()}/radar?tab=${t}`}>
             {TABS[t]}
             {t === 'sources' && due > 0 && <span className="badge-count" title="到期需複核">{due}</span>}
             {t === 'observations' && drafts.length > 0 && <span className="badge-count" title="待驗證">{drafts.length}</span>}

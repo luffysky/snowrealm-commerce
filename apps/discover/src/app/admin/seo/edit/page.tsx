@@ -1,3 +1,5 @@
+
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
 import Link from 'next/link';
 import { withTenant, withUser } from '@sr/db';
 import { AI_MONTHLY_LIMIT, aiUsageThisMonth, assertResource, buildSourceFacts, EMPTY_FIELDS, getEntry, listSeoResources } from '@sr/seo';
@@ -22,8 +24,8 @@ export default async function SeoEditPage({ searchParams }: { searchParams: Prom
   const { type = '', key = '' } = await searchParams;
   const session = devAuthEnabled() ? await getSession() : null;
   const m = session?.memberships.find((x) => x.tenant_slug === OFFICIAL_TENANT_SLUG);
-  if (!session || !m) return <div className="wrap page-pad"><h1>SEO 編輯</h1><p className="notice">需要官方工作空間的權限。請先到 <Link href="/admin"><u>Admin</u></Link> 以「官方營運」登入。</p></div>;
-  try { assertResource(type, key); } catch { return <div className="wrap page-pad"><h1>SEO 編輯</h1><p className="notice err">找不到這個頁面。<Link href="/admin/seo"><u>回列表</u></Link></p></div>; }
+  if (!session || !m) return <div className="wrap page-pad"><h1>SEO 編輯</h1><p className="notice">需要官方工作空間的權限。請先到 <Link href={adminPath("/admin")}><u>Admin</u></Link> 以「官方營運」登入。</p></div>;
+  try { assertResource(type, key); } catch { return <div className="wrap page-pad"><h1>SEO 編輯</h1><p className="notice err">找不到這個頁面。<Link href={adminPath("/admin/seo")}><u>回列表</u></Link></p></div>; }
 
   const db = await getDb();
   const perms = await withUser(db, session.user.id, async (q) =>
@@ -37,14 +39,14 @@ export default async function SeoEditPage({ searchParams }: { searchParams: Prom
       return { res, entry: await getEntry(q, type, key), src: await buildSourceFacts(q, type, key), used: await aiUsageThisMonth(q) };
     });
   } catch {
-    return <div className="wrap page-pad"><h1>SEO 編輯</h1><p className="notice err">找不到這個頁面或它尚未公開。<Link href="/admin/seo"><u>回列表</u></Link></p></div>;
+    return <div className="wrap page-pad"><h1>SEO 編輯</h1><p className="notice err">找不到這個頁面或它尚未公開。<Link href={adminPath("/admin/seo")}><u>回列表</u></Link></p></div>;
   }
   const { res, entry, src, used } = data;
   const aiModel = process.env.AI_GATEWAY_API_KEY && process.env.AI_SEO_MODEL ? process.env.AI_SEO_MODEL : null;
 
   return (
     <div className="wrap page-pad">
-      <span className="tiny muted"><Link href="/admin">Admin</Link> / <Link href="/admin/seo">SEO・GEO・AEO</Link> / {res.group}</span>
+      <span className="tiny muted"><Link href={adminPath("/admin")}>Admin</Link> / <Link href={adminPath("/admin/seo")}>SEO・GEO・AEO</Link> / {res.group}</span>
       <div className="row spread">
         <h1 style={{ margin: 0 }}>{res.label}</h1>
         <Link className="btn btn-outline btn-sm" href={res.path} target="_blank">查看頁面 ↗</Link>

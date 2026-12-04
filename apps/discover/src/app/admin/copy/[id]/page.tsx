@@ -1,3 +1,5 @@
+
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { CircleAlert, CircleCheck, TriangleAlert } from 'lucide-react';
@@ -57,7 +59,7 @@ export default async function CopyDraftPage({ params, searchParams }: { params: 
 
   return (
     <div className="wrap page-pad copy-page">
-      <span className="tiny muted"><Link href={`/admin?workspace=${ws.slug}`}>Admin</Link> / <Link href={`/admin/copy?workspace=${ws.slug}`}>Copy Studio</Link> / 編輯</span>
+      <span className="tiny muted"><Link href={`${adminRoot()}?workspace=${ws.slug}`}>Admin</Link> / <Link href={`${adminRoot()}/copy?workspace=${ws.slug}`}>Copy Studio</Link> / 編輯</span>
       <div className="row spread" style={{ flexWrap: 'wrap', gap: 8, alignItems: 'end' }}>
         <h1 style={{ margin: 0 }}>{d.title}</h1>
         <span className="tiny muted">{COPY_KINDS[d.kind]}{d.platform ? `・${PLATFORMS[d.platform].label}（${PLATFORMS[d.platform].style}）` : ''}・
@@ -65,7 +67,7 @@ export default async function CopyDraftPage({ params, searchParams }: { params: 
       </div>
       {sp.error && <p className="notice err" role="alert" style={{ marginTop: 12 }}>{sp.error}</p>}
       {sp.ok && <p className="notice ok" role="status" style={{ marginTop: 12 }}>{sp.ok}</p>}
-      {d.parent_id && <p className="small muted" style={{ marginTop: 8 }}>由 <Link href={`/admin/copy/${d.parent_id}?workspace=${ws.slug}`}><u>原始文案</u></Link> 轉換而來。</p>}
+      {d.parent_id && <p className="small muted" style={{ marginTop: 8 }}>由 <Link href={`${adminRoot()}/copy/${d.parent_id}?workspace=${ws.slug}`}><u>原始文案</u></Link> 轉換而來。</p>}
 
       <div className="copy-shell">
         <CopyNav ws={ws} active="drafts" />
@@ -95,7 +97,7 @@ export default async function CopyDraftPage({ params, searchParams }: { params: 
                   <button className="btn btn-ink btn-sm" type="submit" disabled={review.blocking > 0}>{review.blocking ? `還有 ${review.blocking} 個必須修正` : `核准 v${d.current_version}`}</button>
                 </form>
               ) : <p className="tiny muted" style={{ margin: 0 }}>核准需要「核准文案」權限。</p>}
-            <p className="tiny muted" style={{ margin: 0 }}>核准不會自動發布。社群發布請到 <Link href={`/admin/studio?workspace=${ws.slug}`}><u>Studio 社群排程</u></Link>。</p>
+            <p className="tiny muted" style={{ margin: 0 }}>核准不會自動發布。社群發布請到 <Link href={`${adminRoot()}/studio?workspace=${ws.slug}`}><u>Studio 社群排程</u></Link>。</p>
           </section>
 
           {seoChecks.length > 0 && (
@@ -123,7 +125,7 @@ export default async function CopyDraftPage({ params, searchParams }: { params: 
                 {performance.totals.some(t => t.orders < MIN_GROUP) && <p className="tiny muted">部分幣別未達小樣本門檻，不顯示。</p>}
               </> : <p className="small muted">尚無可顯示的歸因資料（未匯入或少於 {MIN_GROUP} 筆）。</p>}
               <p className="tiny muted">目前以文案 ID 歸因，無法區分版本；不計算未驗證的轉換率。</p>
-              <Link className="tiny" href={`/admin/product-radar/performance?workspace=${ws.slug}`}>查看完整成效報表</Link>
+              <Link className="tiny" href={`${adminRoot()}/product-radar/performance?workspace=${ws.slug}`}>查看完整成效報表</Link>
             </section>
           )}
 
@@ -139,7 +141,7 @@ export default async function CopyDraftPage({ params, searchParams }: { params: 
                 <button className="btn btn-outline btn-sm" type="submit">轉換成草稿</button>
               </form>
               {children.length > 0 && <ul className="tiny" style={{ margin: 0, paddingLeft: 18 }}>
-                {children.map((c) => <li key={c.id}><Link href={`/admin/copy/${c.id}?workspace=${ws.slug}`}>{c.platform ? PLATFORMS[c.platform].label : c.title}</Link>{c.status === 'approved' ? '・已核准' : ''}</li>)}
+                {children.map((c) => <li key={c.id}><Link href={`${adminRoot()}/copy/${c.id}?workspace=${ws.slug}`}>{c.platform ? PLATFORMS[c.platform].label : c.title}</Link>{c.status === 'approved' ? '・已核准' : ''}</li>)}
               </ul>}
             </section>
           )}
@@ -153,7 +155,7 @@ export default async function CopyDraftPage({ params, searchParams }: { params: 
                   <span className="tiny muted">{when(v.created_at)}{v.note ? `・${v.note}` : ''}</span>
                   {v.version !== d.current_version && (
                     <span className="mod-actions">
-                      <Link className="tiny" href={`/admin/copy/${id}/compare?workspace=${ws.slug}&a=${v.version}&b=${d.current_version}`}>和目前比較</Link>
+                      <Link className="tiny" href={`${adminRoot()}/copy/${id}/compare?workspace=${ws.slug}&a=${v.version}&b=${d.current_version}`}>和目前比較</Link>
                       {d.status !== 'archived' && <form action={copyAction}>{hidden({ op: 'restore', version: String(v.version) })}
                         <button className="btn btn-outline btn-sm" type="submit" aria-label={`還原 v${v.version}`}>還原</button></form>}
                     </span>

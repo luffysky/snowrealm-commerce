@@ -1,3 +1,5 @@
+
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
 import Link from 'next/link';
 import { BookOpen, FileText, Mail, Megaphone, MessageSquareText, ShoppingBag, Sparkles, Video } from 'lucide-react';
 import { COPY_KINDS, copyAiUsage, copyEntitlements, listCopyDrafts, PLATFORMS, templatesFor, type CopyKind } from '@sr/copy';
@@ -27,7 +29,7 @@ export default async function CopyHome({ searchParams }: { searchParams: Promise
 
   return (
     <div className="wrap page-pad copy-page">
-      <span className="tiny muted"><Link href={`/admin?workspace=${ws.slug}`}>Admin</Link> / Copy Studio</span>
+      <span className="tiny muted"><Link href={`${adminRoot()}?workspace=${ws.slug}`}>Admin</Link> / Copy Studio</span>
       <div className="row spread" style={{ flexWrap: 'wrap', gap: 8, alignItems: 'end' }}>
         <h1 style={{ margin: 0 }}>Copy Studio 文案工作台</h1>
         <span className="tiny muted">{ws.name}・方案 {usage.plan.toUpperCase()}（示範，未收費）</span>
@@ -75,15 +77,15 @@ export default async function CopyHome({ searchParams }: { searchParams: Promise
               <h2 id="recent-h" style={{ margin: 0 }}>{view === 'drafts' ? '我的草稿' : '最近編輯'}</h2>
               {view === 'drafts'
                 ? <nav className="mod-actions" aria-label="狀態篩選">{[['', '進行中'], ['approved', '已核准'], ['archived', '已封存']].map(([k, v]) =>
-                    <Link key={k} className={`btn btn-sm ${(sp.status ?? '') === k ? 'btn-ink' : 'btn-outline'}`} href={`/admin/copy?workspace=${ws.slug}&view=drafts${k ? `&status=${k}` : ''}`}>{v}</Link>)}</nav>
-                : <Link className="small" href={`/admin/copy?workspace=${ws.slug}&view=drafts`}>全部草稿 →</Link>}
+                    <Link key={k} className={`btn btn-sm ${(sp.status ?? '') === k ? 'btn-ink' : 'btn-outline'}`} href={`${adminRoot()}/copy?workspace=${ws.slug}&view=drafts${k ? `&status=${k}` : ''}`}>{v}</Link>)}</nav>
+                : <Link className="small" href={`${adminRoot()}/copy?workspace=${ws.slug}&view=drafts`}>全部草稿 →</Link>}
             </div>
             {drafts.length === 0 ? <div className="empty">還沒有文案。從上面選一種開始。</div> : (
               <ul className="copy-recent">
                 {drafts.map((d) => (
                   <li key={d.id}>
                     <FileText size={18} aria-hidden="true" />
-                    <span><Link href={`/admin/copy/${d.id}?workspace=${ws.slug}`}><b>{d.title}</b></Link>
+                    <span><Link href={`${adminRoot()}/copy/${d.id}?workspace=${ws.slug}`}><b>{d.title}</b></Link>
                       <span className="tiny muted">{COPY_KINDS[d.kind]}{d.platform ? `・${PLATFORMS[d.platform].label}` : ''}・{STATUS[d.status]}・v{d.current_version}・{when(d.updated_at)}</span></span>
                   </li>
                 ))}

@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next';
+import { resolveAdminRoot } from './src/lib/admin-route-policy.ts';
 
 const csp = [
   "default-src 'self'",
@@ -18,6 +19,7 @@ const config: NextConfig = {
   serverExternalPackages: ['@electric-sql/pglite'],
   poweredByHeader: false,
   async headers() {
+    const root = resolveAdminRoot(process.env.ADMIN_ROUTER, process.env.NODE_ENV !== 'production');
     return [{
       source: '/:path*',
       headers: [
@@ -30,7 +32,7 @@ const config: NextConfig = {
       // later rules win for the same header key
       source: '/admin/site/preview/frame',
       headers: [{ key: 'Content-Security-Policy', value: cspPreviewFrame }],
-    }];
+    }, ...(root && root !== '/admin' ? [{ source: root + '/site/preview/frame', headers: [{ key: 'Content-Security-Policy', value: cspPreviewFrame }] }] : [])];
   },
 };
 

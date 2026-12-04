@@ -1,5 +1,7 @@
 'use server';
 
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
+
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { ProblemError } from '@sr/contracts';
@@ -26,9 +28,9 @@ async function run(tab: string, permission: string, fn: (ctx: Awaited<ReturnType
   } catch (e) {
     msg = message(e);
   }
-  revalidatePath('/admin/radar');
+  revalidatePath(adminPath('/admin/radar'));
   revalidatePath('/calendar');
-  redirect(`/admin/radar?tab=${tab}&${msg ? `error=${encodeURIComponent(msg)}` : `ok=${encodeURIComponent(ok)}`}`);
+  redirect(`${adminRoot()}/radar?tab=${tab}&${msg ? `error=${encodeURIComponent(msg)}` : `ok=${encodeURIComponent(ok)}`}`);
 }
 
 export async function reviewSourceAction(form: FormData) {
@@ -142,13 +144,13 @@ export async function surveyAction(form: FormData) {
   const id = str(form, 'id');
   const perm = op === 'open' || op === 'close' ? 'radar:manage' : 'radar:edit';
   let msg = '';
-  let target = `/admin/radar?tab=surveys${id ? `&survey=${id}` : ''}`;
+  let target = `${adminRoot()}/radar?tab=surveys${id ? `&survey=${id}` : ''}`;
   try {
     const ctx = await requireTenant(perm, OFFICIAL_TENANT_SLUG);
     await withTenant(await getDb(), ctx, async (q): Promise<unknown> => {
       if (op === 'create') {
         const r = await radar.createFromTemplate(q, ctx, { template: str(form, 'template'), key: str(form, 'key'), title: str(form, 'title') || undefined, target_responses: num(form, 'target'), market_id: 'TW' });
-        target = `/admin/radar?tab=surveys&survey=${r.id}`;
+        target = `${adminRoot()}/radar?tab=surveys&survey=${r.id}`;
         return r;
       }
       if (op === 'open') {
@@ -167,6 +169,6 @@ export async function surveyAction(form: FormData) {
   } catch (e) {
     msg = message(e);
   }
-  revalidatePath('/admin/radar');
+  revalidatePath(adminPath('/admin/radar'));
   redirect(`${target}&${msg ? `error=${encodeURIComponent(msg)}` : `ok=${encodeURIComponent('已處理')}`}`);
 }

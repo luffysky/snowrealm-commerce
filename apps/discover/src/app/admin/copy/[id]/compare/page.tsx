@@ -1,3 +1,5 @@
+
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { diffLines, getCopyDraft, getCopyVersion } from '@sr/copy';
@@ -28,7 +30,7 @@ export default async function CompareVersions({ params, searchParams }: { params
   const added = lines.filter((l) => l.op === 'add').length, removed = lines.filter((l) => l.op === 'del').length;
   return (
     <div className="wrap page-pad copy-page">
-      <span className="tiny muted"><Link href={`/admin/copy?workspace=${ws.slug}`}>Copy Studio</Link> / <Link href={`/admin/copy/${id}?workspace=${ws.slug}`}>{data.d.title}</Link> / 比較</span>
+      <span className="tiny muted"><Link href={`${adminRoot()}/copy?workspace=${ws.slug}`}>Copy Studio</Link> / <Link href={`${adminRoot()}/copy/${id}?workspace=${ws.slug}`}>{data.d.title}</Link> / 比較</span>
       <h1 style={{ margin: 0 }}>比較 v{a} 與 v{b}</h1>
       <p className="small muted">新增 {added} 行、刪除 {removed} 行。綠色是 v{b} 新增的內容，紅色是 v{a} 有、v{b} 沒有的內容。</p>
       <ol className="copy-diff" aria-label={`v${a} 到 v${b} 的差異`}>
@@ -40,7 +42,7 @@ export default async function CompareVersions({ params, searchParams }: { params
           </li>
         ))}
       </ol>
-      <p style={{ marginTop: 16 }}><Link className="btn btn-outline btn-sm" href={`/admin/copy/${id}?workspace=${ws.slug}`}>回到編輯</Link></p>
+      <p style={{ marginTop: 16 }}><Link className="btn btn-outline btn-sm" href={`${adminRoot()}/copy/${id}?workspace=${ws.slug}`}>回到編輯</Link></p>
     </div>
   );
 }

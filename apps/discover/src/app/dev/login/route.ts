@@ -1,3 +1,4 @@
+import { adminPath } from '@/lib/admin-router.ts';
 import { DEV_SUBJECTS } from '@sr/db';
 import { NextResponse, type NextRequest } from 'next/server';
 import { DEV_COOKIE, devAuthEnabled } from '@/lib/session.ts';
@@ -11,7 +12,7 @@ export async function GET(req: NextRequest) {
   // only same-site relative paths (no protocol-relative //host) to avoid an open redirect
   const next = req.nextUrl.searchParams.get('next') ?? '';
   const target = /^\/(?![/\\])[\w\-/?=&%.]*$/.test(next) ? next : as === 'buyer' ? '/me' : '/admin';
-  const res = NextResponse.redirect(new URL(target, req.url), 303);
+  const res = NextResponse.redirect(new URL(adminPath(target), req.url), 303);
   res.cookies.set(DEV_COOKIE, subject, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 8 * 3600 });
   return res;
 }
