@@ -353,3 +353,26 @@ export async function convertToPlatforms(q: Queryable, ctx: Ctx, draftId: string
   }
   return ids;
 }
+
+export interface CopyIdea { id: string; title: string; body: string; created_at: string }
+export async function listCopyIdeas(q: Queryable): Promise<CopyIdea[]> {
+  return (await q.query<CopyIdea>('select id, title, body, created_at from copy_ideas order by created_at desc, id limit 200')).rows;
+}
+export async function addCopyIdea(q: Queryable, ctx: Ctx, title: string, body: string): Promise<string> {
+  const t = cleanLine(title, 120, '靈感標題');
+  const b = cleanBody(body, 4000).trim();
+  if (!b) throw new ProblemError('bad_request', '靈感內容不能空白');
+  const id = (await q.query<{ id: string }>('insert into copy_ideas (tenant_id,title,body,created_by) values ($1,$2,$3,$4) returning id', [ctx.tenantId,t,b,ctx.userId])).rows[0]!.id;
+  await audit(q, ctx, 'copy.idea_add', 'copy_ideas/'+id);
+  return id;
+}
+export async function deleteCopyIdea(q: Queryable, ctx: Ctx, id: string) {
+  const r = await q.query('delete from copy_ideas where id = $1 returning id', [id]);
+  if (!r.rows.length) throw new ProblemError('not_found', '找不到靈感');
+  await audit(q, ctx, 'copy.idea_delete', 'copy_ideas/'+id);
+}
+export async function draftFromCopyIdea(q: Queryable, ctx: Ctx, id: string, kind: string): Promise<string> {
+  const idea = (await q.query<CopyIdea>('select id,title,body,created_at from copy_ideas where id = $1', [id])).rows[0];
+  if (!idea) throw new ProblemError('not_found', '找不到靈感');
+  return createCopyDraft(q, ctx, { kind, title: idea.title, body: idea.body });
+}
