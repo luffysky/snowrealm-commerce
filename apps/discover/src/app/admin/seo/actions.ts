@@ -1,5 +1,7 @@
 'use server';
 
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
+
 import { revalidatePath } from 'next/cache';
 import { ProblemError } from '@sr/contracts';
 import { withTenant } from '@sr/db';
@@ -48,7 +50,7 @@ export async function saveSeoAction(type: string, key: string, baseVersion: numb
     assertResource(type, key);
     const ctx = await requireTenant('content:edit', OFFICIAL_TENANT_SLUG);
     const r = await withTenant(await getDb(), ctx, (q) => saveEntry(q, ctx, { type, key, base_version: baseVersion, fields, ai_provider: aiProvider }));
-    revalidatePath('/admin/seo');
+    revalidatePath(adminPath('/admin/seo'));
     return { ok: true, ...r };
   } catch (e) {
     return fail(e);
@@ -60,7 +62,7 @@ export async function publishSeoAction(type: string, key: string, version: numbe
     assertResource(type, key);
     const ctx = await requireTenant('content:publish', OFFICIAL_TENANT_SLUG);
     await withTenant(await getDb(), ctx, (q) => (unpublish ? unpublishEntry(q, ctx, type, key) : publishEntry(q, ctx, type, key, version)));
-    revalidatePath('/admin/seo');
+    revalidatePath(adminPath('/admin/seo'));
     revalidatePath(pathFor(type, key));
     return { ok: true };
   } catch (e) {

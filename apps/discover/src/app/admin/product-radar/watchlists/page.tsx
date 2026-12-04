@@ -1,3 +1,5 @@
+
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
 import Link from 'next/link';
 import { formatMinor } from '@sr/contracts/money';
 import { withTenant, withUser } from '@sr/db';
@@ -16,7 +18,7 @@ export default async function Watchlists({ searchParams }: { searchParams: Promi
   const sp = await searchParams;
   const session = devAuthEnabled() ? await getSession() : null;
   const m = session && ((sp.workspace && session.memberships.find((x) => x.tenant_slug === sp.workspace)) || session.memberships[0]);
-  if (!session || !m) return <div className="wrap page-pad"><h1>候選清單</h1><p className="notice">需要工作空間的權限。請先到 <Link href="/admin"><u>Admin</u></Link> 登入。</p></div>;
+  if (!session || !m) return <div className="wrap page-pad"><h1>候選清單</h1><p className="notice">需要工作空間的權限。請先到 <Link href={adminPath("/admin")}><u>Admin</u></Link> 登入。</p></div>;
   const db = await getDb();
   const perms = new Set(await withUser(db, session.user.id, async (q) =>
     (await q.query<{ permission_key: string }>(`select permission_key from role_permissions where role_key = $1`, [m.role_key])).rows.map((r) => r.permission_key)));
@@ -28,7 +30,7 @@ export default async function Watchlists({ searchParams }: { searchParams: Promi
 
   return (
     <div className="wrap page-pad">
-      <span className="tiny muted"><Link href={`/admin?workspace=${ws}`}>Admin</Link> / <Link href={`/admin/product-radar?workspace=${ws}`}>Product Radar</Link> / 候選清單</span>
+      <span className="tiny muted"><Link href={`${adminRoot()}?workspace=${ws}`}>Admin</Link> / <Link href={`${adminRoot()}/product-radar?workspace=${ws}`}>Product Radar</Link> / 候選清單</span>
       <h1 style={{ margin: 0 }}>候選清單</h1>
       <p className="small muted" style={{ marginTop: 6 }}>
         商機分數只用來排你自己的研究順序（買家看到的推薦不依分數或佣金）。六項：{FACTORS.map((f) => `${FACTOR_LABEL[f]} ${WEIGHTS[f]}%`).join('、')}；

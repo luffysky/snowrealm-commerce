@@ -1,3 +1,5 @@
+
+import { adminPath, adminRoot } from '@/lib/admin-router.ts';
 import Link from 'next/link';
 import { CalendarClock } from 'lucide-react';
 import { withTenant, withUser } from '@sr/db';
@@ -19,7 +21,7 @@ export default async function Schedules({ searchParams }: { searchParams: Promis
   const sp = await searchParams;
   const session = devAuthEnabled() ? await getSession() : null;
   const m = session && ((sp.workspace && session.memberships.find((x) => x.tenant_slug === sp.workspace)) || session.memberships[0]);
-  if (!session || !m) return <div className="wrap page-pad"><h1>定時搜尋</h1><p className="notice">需要工作空間的權限。請先到 <Link href="/admin"><u>Admin</u></Link> 登入。</p></div>;
+  if (!session || !m) return <div className="wrap page-pad"><h1>定時搜尋</h1><p className="notice">需要工作空間的權限。請先到 <Link href={adminPath("/admin")}><u>Admin</u></Link> 登入。</p></div>;
   const db = await getDb();
   const perms = new Set(await withUser(db, session.user.id, async (q) =>
     (await q.query<{ permission_key: string }>(`select permission_key from role_permissions where role_key = $1`, [m.role_key])).rows.map((r) => r.permission_key)));
@@ -34,7 +36,7 @@ export default async function Schedules({ searchParams }: { searchParams: Promis
 
   return (
     <div className="wrap page-pad radar-desk">
-      <span className="tiny muted"><Link href={`/admin?workspace=${ws}`}>Admin</Link> / <Link href={`/admin/product-radar?workspace=${ws}`}>Product Radar</Link> / 定時搜尋</span>
+      <span className="tiny muted"><Link href={`${adminRoot()}?workspace=${ws}`}>Admin</Link> / <Link href={`${adminRoot()}/product-radar?workspace=${ws}`}>Product Radar</Link> / 定時搜尋</span>
       <h1 style={{ margin: 0 }}><CalendarClock size={26} aria-hidden="true" />定時搜尋</h1>
       <p className="small muted" style={{ marginTop: 6 }}>
         固定時間重新搜尋同一組條件，價格與佣金會更新到探索結果。每個工作空間最多 {MAX_SCHEDULES} 個、每 24 小時最多執行 {DAILY_SCHEDULED_RUNS} 次；
@@ -86,7 +88,7 @@ export default async function Schedules({ searchParams }: { searchParams: Promis
                 <p className="small">
                   上次：{s.last_run_at ? <>{when(s.last_run_at)}・{LAST_STATE_LABEL[s.last_state ?? ''] ?? '—'}</> : '還沒執行'}
                   {s.consecutive_failures > 0 && <span style={{ color: 'var(--danger)' }}>・連續失敗 {s.consecutive_failures} 次</span>}
-                  {s.last_job_id && <>・<Link href={`/admin/product-radar?workspace=${ws}&job=${s.last_job_id}&q=${encodeURIComponent(s.query.keywords)}`}><u>看結果</u></Link></>}
+                  {s.last_job_id && <>・<Link href={`${adminRoot()}/product-radar?workspace=${ws}&job=${s.last_job_id}&q=${encodeURIComponent(s.query.keywords)}`}><u>看結果</u></Link></>}
                 </p>
                 {canWrite && (
                   <span className="mod-actions">
