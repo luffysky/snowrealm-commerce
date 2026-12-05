@@ -2,6 +2,9 @@ import 'server-only';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { STEP_UP_MAX_AGE_MS } from '@sr/privacy';
+import { emailStepUp } from '@sr/db';
+import { getDb } from './db.ts';
+import { AUTH_COOKIE, emailAuthConfigured } from './email-auth.ts';
 import { devAuthEnabled } from './session.ts';
 
 /**
@@ -19,12 +22,12 @@ function secret(): string | null {
 const sign = (key: string, payload: string) => createHmac('sha256', key).update(payload).digest('base64url');
 
 export function stepUpAvailable(): boolean {
-  return devAuthEnabled(); // real re-authentication needs Identity OIDC (SR-002)
+  return devAuthEnabled() || emailAuthConfigured();
 }
 
 export async function issueStepUp(userId: string, now = Date.now()): Promise<void> {
   const key = secret();
-  if (!key || !stepUpAvailable()) throw new Error('step-up is not available');
+  if (!key || !devAuthEnabled()) throw new Error('step-up is not available');
   const payload = `${userId}.${now}`;
   (await cookies()).set(STEPUP_COOKIE, `${payload}.${sign(key, payload)}`, {
     httpOnly: true, sameSite: 'strict', path: '/', maxAge: Math.floor(STEP_UP_MAX_AGE_MS / 1000), secure: process.env.NODE_ENV === 'production',
@@ -33,6 +36,10 @@ export async function issueStepUp(userId: string, now = Date.now()): Promise<voi
 
 /** Returns when the step-up happened, if the cookie is valid for this user and recent enough. */
 export async function readStepUp(userId: string, now = Date.now()): Promise<Date | null> {
+  if (!devAuthEnabled()) {
+    const token = (await cookies()).get(AUTH_COOKIE)?.value;
+    return token && emailAuthConfigured() ? emailStepUp(await getDb(),token,userId,process.env.AUTH_SESSION_SECRET!) : null;
+  }
   const key = secret();
   const raw = (await cookies()).get(STEPUP_COOKIE)?.value;
   if (!key || !raw) return null;
@@ -49,4 +56,10 @@ export async function readStepUp(userId: string, now = Date.now()): Promise<Date
 
 export async function clearStepUp(): Promise<void> {
   (await cookies()).delete(STEPUP_COOKIE);
+}
+
+export async function consumeStepUp(userId:string):Promise<Date|null> {
+  if(devAuthEnabled()) { const at=await readStepUp(userId); if(at) await clearStepUp(); return at; }
+  const token=(await cookies()).get(AUTH_COOKIE)?.value;
+  return token && emailAuthConfigured() ? emailStepUp(await getDb(),token,userId,process.env.AUTH_SESSION_SECRET!,true) : null;
 }

@@ -126,7 +126,7 @@ export default async function BuyerCenter({ searchParams }: { searchParams: Prom
                 <span className="tiny muted">身分驗證於 {when(stepUp.toISOString())} 完成，10 分鐘內有效。</span>
               </form>
             ) : stepUpAvailable() ? (
-              <form action={stepUpAction}><button className="btn btn-outline btn-sm" type="submit"><KeyRound size={15} aria-hidden="true" />先重新驗證身分（開發用）</button></form>
+              <form action={stepUpAction}><button className="btn btn-outline btn-sm" type="submit"><KeyRound size={15} aria-hidden="true" />{devAuthEnabled() ? '先重新驗證身分（開發用）' : '以電子郵件重新驗證身分'}</button></form>
             ) : <span className="small muted">需要正式登入服務才能重新驗證身分，目前尚未開放。</span>}
           </div>
         </div>

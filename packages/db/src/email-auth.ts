@@ -75,3 +75,41 @@ export async function purgeEmailAuth(db:Db) {
     return {challenges:challenges.rows.length,sessions:sessions.rows.length};
   });
 }
+
+/** A step-up challenge is distinct from login and bound to an existing session. */
+export function stepUpBrowser(token: string, secret: string) { return mac(secret,'step-up:'+token); }
+export async function emailForSession(db: Db, token: string, secret: string, userId: string) {
+  if (!/^[a-f0-9]{64}$/.test(token)) return null;
+  return (await db.query<{email:string}>(`select a.email from email_auth_sessions s join email_auth_accounts a on a.user_id=s.user_id join users u on u.id=s.user_id
+    where s.token_hash=$1 and s.user_id=$2 and s.revoked_at is null and s.expires_at>now() and u.status='active'`,[mac(secret,'session:'+token),userId])).rows[0]?.email??null;
+}
+export async function verifyEmailStepUp(db:Db, token:string, userId:string, code:string, otpSecret:string, sessionSecret:string) {
+  if (!/^[a-f0-9]{64}$/.test(token) || !/^\d{6}$/.test(code)) return false;
+  return db.transaction(async q=>{
+    await q.query('select pg_advisory_xact_lock(386001)');
+    const hash=mac(sessionSecret,'session:'+token);
+    const s=(await q.query<{email:string}>(`select a.email from email_auth_sessions s join email_auth_accounts a on a.user_id=s.user_id join users u on u.id=s.user_id
+      where s.token_hash=$1 and s.user_id=$2 and s.revoked_at is null and s.expires_at>now() and u.status='active' for update of s`,[hash,userId])).rows[0];
+    if(!s) return false;
+    const r=(await q.query<{id:string;code_hash:string}>(`select id,code_hash from email_auth_challenges where email_key=$1 and browser_hash=$2 and consumed_at is null and expires_at>now() and attempts<5 order by created_at desc limit 1 for update`,[mac(otpSecret,'email:'+s.email),mac(otpSecret,'browser:'+stepUpBrowser(token,sessionSecret))])).rows[0];
+    if(!r) return false;
+    if(!same(r.code_hash,mac(otpSecret,'code:'+r.id+':'+code))) {
+      await q.query('update email_auth_challenges set attempts=attempts+1 where id=$1',[r.id]);
+      return false;
+    }
+    await q.query('update email_auth_challenges set consumed_at=now() where id=$1',[r.id]);
+    await q.query('update email_auth_sessions set step_up_at=now() where token_hash=$1',[hash]);
+    return true;
+  });
+}
+export async function emailStepUp(db:Db,token:string,userId:string,secret:string,consume=false):Promise<Date|null> {
+  if(!/^[a-f0-9]{64}$/.test(token)) return null;
+  const where="s.token_hash=$1 and s.user_id=$2 and s.revoked_at is null and s.expires_at>now() and s.step_up_at>now()-interval '10 minutes' and exists(select 1 from users u where u.id=s.user_id and u.status='active')";
+  const params=[mac(secret,'session:'+token),userId];
+  return db.transaction(async q=>{
+    const r=(await q.query<{step_up_at:string}>(`select step_up_at from email_auth_sessions s where ${where} for update`,params)).rows[0];
+    if(!r) return null;
+    if(consume) await q.query('update email_auth_sessions set step_up_at=null where token_hash=$1',[params[0]]);
+    return new Date(r.step_up_at);
+  });
+}

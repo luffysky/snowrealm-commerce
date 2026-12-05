@@ -154,3 +154,6 @@ pnpm exec playwright install chromium && pnpm e2e    # 沒有本機 Chrome 時�
 
 ## 第 38C 輪
 Owner 現有兩組驗證密鑰以 32-byte Base64 生成；舊格式閘門僅支援 Hex，導致登入不可用。相容 Hex/Base64/Base64URL，檢查解碼長度與兩組材料不同，不改原始 HMAC 輸入，無需輪替 ENV。38B PR #4/main CI 全綠，正式部署 bb7a0a6 READY，AUTH_EMAIL_ENABLED 已改 true；待 38C CI 與實際寄信驗證。
+
+## 第 39 輪
+38C PR #5/main CI PASS，c5c1776 Production READY；實寄未驗證。正式買家重新驗證採用既有帳號 Email OTP、獨立 Session-bound challenge，10 分鐘一次性 DB proof，刪除請求前原子消耗，不以新登入或其他帳號替代。管理員授權保持封鎖，待安全 Owner provisioning。

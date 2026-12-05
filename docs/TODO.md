@@ -184,4 +184,6 @@
 
 - [~] 第 38B：Email OTP 買家註冊、登入、登出、Resend、限流、Session、個資匯出及清理已實作；PR #4／main CI 已全綠，bb7a0a6 已部署；正式寄信及雙帳號驗證待完成。管理員與創作者後台仍保持正式環境封鎖。
 
-- [~] 第 38C：相容既有 32-byte Base64/Base64URL 與 Hex 金鑰，拒絕非正規編碼及相同金鑰材料；待 CI、部署與正式登入驗證。
+- [~] 第 38C：相容既有 32-byte Base64/Base64URL 與 Hex 金鑰，拒絕非正規編碼及相同金鑰材料；PR #5、main CI 通過，c5c1776 Production READY；正式收信及登入待驗證。
+
+- [~] 第 39 輪：正式會員敏感操作 Email OTP 重新驗證，綁定既有 Session、10 分鐘單次證明；待 CI 與正式實寄。Owner/創作者後台授權仍未開放。
