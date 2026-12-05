@@ -2469,6 +2469,10 @@ create policy email_auth_self_read on email_auth_accounts for select to app_runt
 grant select (user_id,email,verified_at) on email_auth_accounts to app_runtime;
 `;
 
+const m0037_email_step_up = `
+alter table email_auth_sessions add column step_up_at timestamptz;
+`;
+
 export const MIGRATIONS: Migration[] = [
   { id: '0001_core', sql: m0001_core },
   { id: '0002_merchandising', sql: m0002_merchandising },
@@ -2506,4 +2510,5 @@ export const MIGRATIONS: Migration[] = [
   { id: '0034_radar_conversions', sql: m0034_radar_conversions },
   { id: '0035_copy_ideas', sql: m0035_copy_ideas },
   { id: '0036_email_auth', sql: m0036_email_auth },
+  { id: '0037_email_step_up', sql: m0037_email_step_up },
 ];
